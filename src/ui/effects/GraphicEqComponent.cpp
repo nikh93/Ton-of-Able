@@ -72,7 +72,7 @@ GraphicEqComponent::GraphicEqComponent()
         auto& label = labels[band];
         label.setText(bandName(Processor::frequencies[band]), juce::dontSendNotification);
         label.setJustificationType(juce::Justification::centred);
-        label.setFont(juce::FontOptions(10.5f));
+        label.setFont(juce::FontOptions(11.5f));
         label.setColour(juce::Label::textColourId, Theme::subduedText());
         addAndMakeVisible(label);
     }
@@ -100,11 +100,9 @@ juce::Rectangle<int> GraphicEqComponent::curveArea() const
 
 void GraphicEqComponent::paint(juce::Graphics& g)
 {
-    g.setColour(juce::Colour(0xff1d1814));
-    g.fillRoundedRectangle(getLocalBounds().toFloat(), 8.0f);
+    Theme::drawInsetCard(g, getLocalBounds().toFloat());
     const auto area = curveArea().toFloat();
-    g.setColour(juce::Colour(0xff15110d));
-    g.fillRoundedRectangle(area, 4.0f);
+    Theme::drawWell(g, area, 5.0f);
     g.setColour(juce::Colours::white.withAlpha(0.08f));
     g.drawHorizontalLine(static_cast<int>(area.getCentreY()), area.getX(), area.getRight());
 

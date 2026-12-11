@@ -27,7 +27,7 @@ DiagnosticsPanel::DiagnosticsPanel(PerformanceProvider newPerformanceProvider,
     {
         label->setColour(juce::Label::textColourId, AmberTheme::text());
         label->setJustificationType(juce::Justification::centredLeft);
-        label->setFont(juce::FontOptions { 13.0f });
+        label->setFont(AmberTheme::font(13.5f));
         addAndMakeVisible(*label);
     }
 
@@ -35,10 +35,9 @@ DiagnosticsPanel::DiagnosticsPanel(PerformanceProvider newPerformanceProvider,
     logView.setReadOnly(true);
     logView.setScrollbarsShown(true);
     logView.setCaretVisible(false);
-    logView.setColour(juce::TextEditor::backgroundColourId, AmberTheme::surface());
+    logView.setColour(juce::TextEditor::backgroundColourId, AmberTheme::well());
     logView.setColour(juce::TextEditor::textColourId, AmberTheme::subduedText());
-    logView.setColour(juce::TextEditor::outlineColourId, AmberTheme::surfaceRaised());
-    logView.setFont(juce::FontOptions { 12.0f });
+    logView.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain)));
     addAndMakeVisible(logView);
 
     refresh();
@@ -52,24 +51,27 @@ DiagnosticsPanel::~DiagnosticsPanel()
 
 void DiagnosticsPanel::paint(juce::Graphics& graphics)
 {
-    graphics.setColour(AmberTheme::surfaceRaised());
-    graphics.fillRoundedRectangle(getLocalBounds().toFloat(), 5.0f);
-    graphics.setColour(AmberTheme::amber().withAlpha(0.7f));
-    graphics.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 5.0f, 1.0f);
-
-    graphics.setColour(AmberTheme::amberBright());
-    graphics.setFont(juce::FontOptions { 13.0f, juce::Font::bold });
-    graphics.drawText("DIAGNOSE", 10, 7, getWidth() - 20, 18, juce::Justification::centredLeft);
+    // Floats above the view: an opaque raised card with a clear frame.
+    const auto bounds = getLocalBounds().toFloat();
+    graphics.setGradientFill({ AmberTheme::surfaceRaised().brighter(0.03f), 0.0f, 0.0f, AmberTheme::surface(), 0.0f, bounds.getBottom(), false });
+    graphics.fillRoundedRectangle(bounds, AmberTheme::cardRadius);
+    graphics.setColour(juce::Colours::white.withAlpha(0.16f));
+    graphics.drawRoundedRectangle(bounds.reduced(0.5f), AmberTheme::cardRadius, 1.0f);
+    AmberTheme::drawCaption(graphics, "DIAGNOSE", getLocalBounds().reduced(16, 0).removeFromTop(38));
 }
 
 void DiagnosticsPanel::resized()
 {
-    auto bounds = getLocalBounds().reduced(10);
-    bounds.removeFromTop(22);
-    loadLabel.setBounds(bounds.removeFromTop(20));
-    timingLabel.setBounds(bounds.removeFromTop(20));
-    blockLabel.setBounds(bounds.removeFromTop(20));
-    bounds.removeFromTop(4);
+    auto bounds = getLocalBounds().reduced(16, 0);
+    bounds.removeFromTop(38);
+    bounds.removeFromBottom(14);
+    // The three readings side by side, the log below.
+    auto readings = bounds.removeFromTop(22);
+    const auto third = readings.getWidth() / 3;
+    loadLabel.setBounds(readings.removeFromLeft(third));
+    timingLabel.setBounds(readings.removeFromLeft(third + 30));
+    blockLabel.setBounds(readings);
+    bounds.removeFromTop(8);
     logView.setBounds(bounds);
 }
 
@@ -78,7 +80,7 @@ void DiagnosticsPanel::refresh()
     if (performanceProvider != nullptr)
     {
         const auto snapshot = performanceProvider();
-        loadLabel.setText("Echtzeit-Auslastung: " + juce::String(snapshot.realtimeLoad * 100.0, 1) + " %", juce::dontSendNotification);
+        loadLabel.setText("Auslastung: " + juce::String(snapshot.realtimeLoad * 100.0, 1) + " %", juce::dontSendNotification);
         timingLabel.setText("Block: " + formatMilliseconds(snapshot.averageMilliseconds)
                                 + " Mittel / " + formatMilliseconds(snapshot.peakMilliseconds) + " Spitze",
                             juce::dontSendNotification);

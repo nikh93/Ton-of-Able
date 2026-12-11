@@ -85,9 +85,9 @@ void ChordTrackBar::paint(juce::Graphics& g)
     g.fillAll(Theme::panel());
     auto label = getLocalBounds().removeFromLeft(labelWidth).reduced(10, 0);
     g.setColour(Theme::subduedText());
-    g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+    g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
     g.drawText(text("AKKORDE"), label, juce::Justification::centredLeft);
-    g.setFont(juce::FontOptions(11.0f));
+    g.setFont(juce::FontOptions(12.0f));
     g.drawText(text("Editor …"), label, juce::Justification::centredRight);
 
     juce::Graphics::ScopedSaveState save(g);
@@ -108,7 +108,7 @@ void ChordTrackBar::paint(juce::Graphics& g)
         g.setColour(valid ? Theme::amber().withAlpha(0.22f) : Theme::danger().withAlpha(0.25f));
         g.fillRoundedRectangle(cell, 3.0f);
         g.setColour(valid ? Theme::amberBright() : Theme::danger());
-        g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
+        g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
         g.drawText(chord.name, cell.reduced(6.0f, 0.0f).toNearestInt(), juce::Justification::centredLeft, true);
     }
 }
@@ -141,7 +141,7 @@ void ChordTrackBar::startEditing(double bar, double length)
     editBar = bar;
     editLength = length;
     editor = std::make_unique<Editor>();
-    editor->setFont(juce::FontOptions(13.0f, juce::Font::bold));
+    editor->setFont(juce::FontOptions(14.0f, juce::Font::bold));
     editor->setColour(juce::TextEditor::backgroundColourId, Theme::well());
     editor->setColour(juce::TextEditor::textColourId, Theme::amberBright());
     editor->setColour(juce::TextEditor::outlineColourId, Theme::amber());

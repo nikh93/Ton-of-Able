@@ -10,7 +10,7 @@
 
 namespace nam::ui
 {
-/** Background of one effect card: flat, with an accent bar while the effect is on. */
+/** Background of one effect card: a raised inset with an accent bar while the effect is on. */
 class GlassEffectSurface final : public juce::Component
 {
 public:
@@ -64,6 +64,8 @@ private:
     void publish();
     void layoutEffect(juce::Rectangle<int> area,
                       std::initializer_list<RotaryParameterControl*> controls);
+    /** Height of a card's parameters when it is fully open. */
+    [[nodiscard]] int expandedHeight(int card) const;
 
     SoundState currentState;
     SoundState lastPublishedState;
@@ -78,7 +80,7 @@ private:
     juce::ComboBox effectPresets[numCards];
     void applyEffectPreset(int effect, int preset);
     RotaryParameterControl driveAmount { "DRIVE" }, driveTone { "TONE" }, driveCharacter { "WARMTH" }, driveSustain { "SUSTAIN" }, driveLevel { "LEVEL" }, driveMix { "MIX" };
-    juce::ToggleButton wahDirection { "UP" };
+    juce::ToggleButton wahDirection { juce::String(juce::CharPointer_UTF8("Aufw\xc3\xa4rts")) };
     RotaryParameterControl wahSensitivity { "SENS" }, wahAttack { "ATTACK" }, wahRelease { "RELEASE" },
         wahMin { "MIN Hz" }, wahMax { "MAX Hz" }, wahQ { "Q" }, wahMix { "MIX" };
     RotaryParameterControl chorusRate { "RATE" }, chorusDepth { "DEPTH" }, chorusDelay { "DELAY" },
@@ -87,10 +89,10 @@ private:
         delayLowCut { "LOW CUT" }, delayHighCut { "HIGH CUT" };
     RotaryParameterControl reverbSize { "SIZE" }, reverbDecay { "DECAY" }, reverbDamping { "DAMP" },
         reverbPreDelay { "PRE DELAY" }, reverbMix { "MIX" }, reverbLowCut { "LOW CUT" }, reverbHighCut { "HIGH CUT" };
-    juce::ToggleButton compressorPreAmp { "VOR AMP" };
+    juce::ToggleButton compressorPreAmp { "Vor dem Amp" };
     RotaryParameterControl compressorThreshold { "THRESHOLD" }, compressorRatio { "RATIO" }, compressorAttack { "ATTACK" },
         compressorRelease { "RELEASE" }, compressorKnee { "KNEE" }, compressorMakeup { "MAKEUP" }, compressorMix { "MIX" };
-    juce::ToggleButton wahMouse { "MAUS" };
+    juce::ToggleButton wahMouse { "Maus steuert (W)" };
     RotaryParameterControl wahPosition { "POSITION" }, wahHeel { "HEEL" }, wahToe { "TOE" }, wahPedalQ { "Q" }, wahPedalMix { "MIX" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectParameterPanel)

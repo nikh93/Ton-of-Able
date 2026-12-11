@@ -69,8 +69,9 @@ public:
             auto folder = juce::File(commandLine.fromFirstOccurrenceOf("=", false, false).unquoted());
             juce::Timer::callAfterDelay(1800, [this, folder] {
                 if (auto* c = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
-                    c->exportDesignPreviews(folder);
-                quit();
+                    c->exportDesignPreviews(folder, [] { quit(); });
+                else
+                    quit();
             });
         }
     }
@@ -83,7 +84,7 @@ private:
     {
     public:
         explicit MainWindow(const juce::String& name)
-            : DocumentWindow(name, juce::Colour(0xff17130f), DocumentWindow::allButtons)
+            : DocumentWindow(name, nam::ui::AmberTheme::background(), DocumentWindow::allButtons)
         {
             setUsingNativeTitleBar(true);
             setResizable(true, true);
@@ -103,6 +104,7 @@ private:
                 content->appSettings().saveWindowBounds(getBounds());
         }
 
+        void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
         void closeButtonPressed() override
         {
             JUCEApplication::getInstance()->systemRequestedQuit();

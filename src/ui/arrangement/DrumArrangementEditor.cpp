@@ -56,10 +56,10 @@ public:
         g.fillAll(selected ? Theme::amber().withAlpha(0.25f) : (row % 2 == 0 ? Theme::well() : Theme::panel()));
         auto area = juce::Rectangle<int>(0, 0, width, height).reduced(8, 2);
         g.setColour(Theme::amberBright());
-        g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
+        g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
         g.drawText(section.name, area.removeFromLeft(100), juce::Justification::centredLeft, true);
         g.setColour(Theme::subduedText());
-        g.setFont(juce::FontOptions(12.0f));
+        g.setFont(juce::FontOptions(13.0f));
         g.drawText(text("Takt ") + juce::String(section.firstBar + 1) + text("–") + juce::String(section.firstBar + section.bars),
                    area.removeFromLeft(86), juce::Justification::centredLeft, true);
         g.setColour(Theme::text());
@@ -90,10 +90,10 @@ public:
         auto area = juce::Rectangle<int>(0, 0, width, height).reduced(8, 4);
         auto top = area.removeFromTop(18);
         g.setColour(Theme::amberBright());
-        g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
+        g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
         g.drawText(entry.pattern.name + (entry.fill ? text("  · Fill") : juce::String()), top, juce::Justification::centredLeft, true);
         g.setColour(Theme::subduedText());
-        g.setFont(juce::FontOptions(11.0f));
+        g.setFont(juce::FontOptions(12.0f));
         const auto [low, high] = grooves::tempoRange(entry.genre);
         g.drawText(juce::String(low) + text("–") + juce::String(high) + text(" BPM") + (entry.pattern.swing > 0.0f ? text(" · Swing") : juce::String()),
                    top, juce::Justification::centredRight);
@@ -120,7 +120,7 @@ DrumArrangementEditor::DrumArrangementEditor(daw::ArrangementController& c, cons
     const auto title = [this](juce::Label& label, const juce::String& name)
     {
         label.setText(name, juce::dontSendNotification);
-        label.setFont(juce::FontOptions(12.0f, juce::Font::bold));
+        label.setFont(juce::FontOptions(13.0f, juce::Font::bold));
         label.setColour(juce::Label::textColourId, Theme::subduedText());
         addAndMakeVisible(label);
     };
@@ -138,7 +138,7 @@ DrumArrangementEditor::DrumArrangementEditor(daw::ArrangementController& c, cons
         addAndMakeVisible(*label);
     }
     info.setColour(juce::Label::textColourId, Theme::subduedText().withAlpha(0.85f));
-    info.setFont(juce::FontOptions(12.0f));
+    info.setFont(juce::FontOptions(13.0f));
     info.setMinimumHorizontalScale(1.0f);
     info.setJustificationType(juce::Justification::topLeft);
     addAndMakeVisible(info);

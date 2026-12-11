@@ -1,14 +1,46 @@
-# UI redesign
+# UI design
 
-Implemented from UI Design überarbeiten.txt:
+Current design (December 2026): warm charcoal layers with one amber accent, the system UI
+typeface (Segoe UI on Windows), cards with a soft shadow and a lit top edge, recessed wells
+for displays, machined knobs. Everything is drawn in code: `AmberTheme` holds the palette and
+the surfaces (`drawCard`, `drawInsetCard`, `drawWell`, `drawCaption`, `drawLed`),
+`StudioLookAndFeel` the controls (buttons, knobs, sliders, combo boxes, rounded menus,
+call-outs, alerts, tooltips, progress bars).
 
-- Walnut sound panel and darker wood transport panel, procedural grain, inset glass meters, gradient glass preset/effect surfaces, raised buttons and rotary controls.
-- Bounded content size, fixed-size main knobs, separate sound / preset / source / effect groups.
-- Removed duplicate main Save and A/B controls; preset component retains Save, Save As, Load, Rename, Delete, A/B.
-- Effect bypass controls live in the effect rack. Fixed the layout loop that hid expanded parameters.
-- NAM/IR import, library management, settings, diagnostics, source switching, WAV transport and recording remain accessible.
-- MSVC /utf-8 guarantees the encoding of source literals.
+## Structure
 
-Verification: Release build and existing CTest suite passed. Native Windows screenshot capture failed twice with SetIsBorderRequired / E_NOINTERFACE. Actual JUCE component snapshots were exported instead, from the running application at widths 1020, 1280 and 1800, for all four expanded effects and collapsed state. These are rendering checks, not an OS DPI or audio hardware certification.
+- **Top bar**: brand, navigation (RIG / ARRANGEMENT / BIBLIOTHEK) as a segmented pill, the audio
+  device as a status chip (click: audio settings), keyboard shortcuts, settings.
+- **Status bar**: messages on the left; latency, load, dropouts and the diagnostics switch on the right.
+- **Rig**, top to bottom:
+  1. sound bar: preset selector, Laden, Speichern, a menu (Speichern unter, Umbenennen, Löschen),
+     A/B, and the complete rigs on the right;
+  2. the signal chain;
+  3. amp (model › configuration, the five main knobs between the input and output meters)
+     above the source (LIVE with a level history of input and output, WAV with the player and
+     the file list, REC), and the effects as collapsible cards on the right.
+- **Arrangement** and **Bibliothek** use the whole window below the top bar. The library has a
+  search field per list.
+- On large windows the rig is drawn enlarged (up to 140 %) instead of leaving empty margins.
+- Native title bars use the dark system look (`useDarkTitleBar`).
 
-The initial screenshots were reviewed and the large-window content width and A/B highlight adjusted. Final captures are in design-final. The installed executable supports --design-preview="absolute output directory" for repeating these rendering checks.
+## What changed against the previous design
+
+- The procedural wood panels, the green glass surfaces and the mixed panel styles are gone;
+  one set of surfaces is used everywhere, including the separate windows.
+- Presets moved from a two-row panel in the middle to one row at the top. "Speichern" without a
+  selected preset asks for a name; the rarer actions live in the menu.
+- The rig selector lost its own row and its info text (now the selector's tooltip and the info button).
+- Effect cards are a single header row when closed (the preset selector moved into the card), so
+  all seven fit without scrolling; knob rows are centred.
+- WAV transport uses icon buttons; the live hint is one line and the card shows the level history.
+- "Einstellungen" became the gear button; the shortcut overview moved from the arrangement toolbar
+  to the top bar, so it is reachable from every view.
+- Meters are vertical LED columns beside the knobs.
+
+## Verification
+
+`"Ton of Able.exe" --design-preview="absolute output directory"` writes component snapshots of
+every view at 1020, 1280, 1800 and 2560 px width, of the separate windows and of a real menu and
+call-out, then quits. Snapshots of the current design are in `docs/design-2026-12`. These are
+rendering checks, not an OS DPI or audio hardware certification.

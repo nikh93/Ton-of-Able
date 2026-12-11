@@ -11,7 +11,8 @@
 namespace nam::ui
 {
 /**
-    Reusable browser for a LibraryManager-derived NAM or IR library.
+    Reusable browser for a LibraryManager-derived NAM or IR library: a
+    searchable list on a card with the actions below it.
 
     The component deliberately owns no library data.  It calls the supplied
     LibraryManager for mutations and reports each user action through callbacks,
@@ -57,6 +58,12 @@ private:
     void listBoxItemDoubleClicked(int row, const juce::MouseEvent&) override;
 
     const LibraryItem* selectedItem() const noexcept;
+    /** Rebuilds the rows that match the search text (name, tags, file name). */
+    void applyFilter();
+    [[nodiscard]] const LibraryItem* itemAtRow(int row) const;
+    /** Re-marks the selected item after the rows changed, without reporting a new selection. */
+    void syncSelection();
+    void updateButtons();
     void importFile();
     void chooseImport(bool folders);
     void relinkFile();
@@ -72,6 +79,8 @@ private:
     Callbacks callbacks;
     juce::String heading;
     juce::ListBox list { "library items", this };
+    juce::TextEditor search;
+    juce::Array<int> rows; // indices into manager.items() that match the search
     juce::TextButton importButton { "Importieren" };
     juce::TextButton renameButton { "Umbenennen" };
     juce::TextButton tagsButton { "Tags" };

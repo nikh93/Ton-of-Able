@@ -12,7 +12,7 @@ TrackHeaderComponent::TrackHeaderComponent(daw::ArrangementController& c, const 
     : controller(c), id(trackId)
 {
     name.setEditable(false, true, false);
-    name.setFont(juce::FontOptions(13.5f, juce::Font::bold));
+    name.setFont(juce::FontOptions(14.5f, juce::Font::bold));
     name.setMinimumHorizontalScale(0.8f);
     name.setColour(juce::Label::textColourId, Theme::text());
     name.setTooltip("Doppelklick zum Umbenennen");
@@ -106,7 +106,7 @@ TrackHeaderComponent::TrackHeaderComponent(daw::ArrangementController& c, const 
     chordBadge.setColour(juce::TextButton::textColourOffId, Theme::onText());
     chordBadge.onClick = [this] { if (onEditAccompaniment) onEditAccompaniment(id); };
     addChildComponent(chordBadge);
-    role.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+    role.setFont(juce::FontOptions(12.5f, juce::Font::bold));
     role.setColour(juce::Label::textColourId, Theme::subduedText());
     role.setInterceptsMouseClicks(false, false);
     addChildComponent(role);
@@ -235,7 +235,7 @@ void TrackHeaderComponent::updateMeter()
 void TrackHeaderComponent::paint(juce::Graphics& g)
 {
     auto bounds = getLocalBounds().toFloat();
-    g.setColour(isSelected ? juce::Colour(0xff2b241e) : Theme::panel());
+    g.setColour(isSelected ? juce::Colour(0xff27231e) : Theme::panel());
     g.fillRect(bounds);
     if (isSelected)
     {
@@ -451,7 +451,7 @@ public:
                                   : text("Post-Fader: der Send folgt Lautstärke, Panorama und Mute der Spur."),
                      juce::dontSendNotification);
         hint.setColour(juce::Label::textColourId, Theme::subduedText());
-        hint.setFont(juce::FontOptions(12.0f));
+        hint.setFont(juce::FontOptions(13.0f));
         addAndMakeVisible(hint);
         setSize(360, 34 + static_cast<int>(std::max<size_t>(rows.size(), 1)) * 30);
     }

@@ -44,12 +44,12 @@ public:
         g.setColour(juce::Colours::black.withAlpha(0.4f));
         g.drawHorizontalLine(top.getBottom() - 1, 0.0f, static_cast<float>(getWidth()));
         g.setColour(Theme::subduedText());
-        g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+        g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
         g.drawText("SPUREN  " + juce::String(view.controller.state().tracks.size()), top.reduced(12, 0), juce::Justification::centredLeft);
         if (view.controller.state().tracks.empty())
         {
             g.setColour(Theme::subduedText().withAlpha(0.6f));
-            g.setFont(juce::FontOptions(12.0f));
+            g.setFont(juce::FontOptions(13.0f));
             g.drawFittedText(text("Doppelklick hier oder „+ Spur“\nlegt eine Spur an."),
                              getLocalBounds().withTrimmedTop(TimelineComponent::rulerHeight + 16).reduced(12, 0).removeFromTop(40),
                              juce::Justification::centredTop, 2);
@@ -118,10 +118,9 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
     importButton.setTooltip(text("Audio oder Video importieren (Ctrl+I) – auch per Drag & Drop auf die Timeline"));
     exportButton.setTooltip(text("Mix, Stems oder einzelne Spuren exportieren – im Bereich des Export-Balkens unten"));
     projectButton.setTooltip(text("Projekt: Neu, Öffnen, Speichern, Speichern unter …"));
-    shortcutsButton.setTooltip(text("Tastenkürzel ansehen und frei belegen (F1)"));
 
     for (auto* button : { &toStart, &play, &stopButton, &record, &loop, &metronome, &countIn, &pointerTool, &splitTool, &stretchTool,
-                          &zoomOut, &zoomIn, &zoomFit, &undo, &redo, &importButton, &exportButton, &projectButton, &shortcutsButton })
+                          &zoomOut, &zoomIn, &zoomFit, &undo, &redo, &importButton, &exportButton, &projectButton })
     {
         button->setWantsKeyboardFocus(false);
         addAndMakeVisible(*button);
@@ -200,7 +199,6 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
     importButton.onClick = [this] { chooseImport(); };
     exportButton.onClick = [this] { showExportMenu(); };
     projectButton.onClick = [this] { showProjectMenu(); };
-    shortcutsButton.onClick = [this] { if (onShowShortcuts) onShowShortcuts(); };
 
     position.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 19.0f, juce::Font::bold));
     position.setColour(juce::Label::textColourId, Theme::amberBright());
@@ -232,7 +230,7 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
     for (auto* label : { &bpmLabel, &masterLabel })
     {
         label->setColour(juce::Label::textColourId, Theme::subduedText());
-        label->setFont(juce::FontOptions(10.5f, juce::Font::bold));
+        label->setFont(juce::FontOptions(11.5f, juce::Font::bold));
         label->setJustificationType(juce::Justification::centredLeft);
         addAndMakeVisible(*label);
     }
@@ -294,6 +292,7 @@ public:
         setResizeLimits(940, 760, 1800, 1300);
         centreWithSize(getWidth(), getHeight());
     }
+    void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
     void closeButtonPressed() override { setVisible(false); }
 };
 } // namespace
@@ -664,8 +663,6 @@ void ArrangementView::resized()
     place(metronome, 40);
     place(countIn, 40, 14);
 
-    shortcutsButton.setBounds(row.removeFromRight(40));
-    row.removeFromRight(14);
     master.setBounds(row.removeFromRight(juce::jlimit(60, 160, row.getWidth() - 52)));
     masterLabel.setBounds(row.removeFromRight(52));
 

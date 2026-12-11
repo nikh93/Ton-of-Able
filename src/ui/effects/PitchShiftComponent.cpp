@@ -39,7 +39,7 @@ PitchShiftComponent::PitchShiftComponent()
     for (auto* label : { &semitoneLabel, &mixLabel, &info })
     {
         label->setColour(juce::Label::textColourId, Theme::subduedText());
-        label->setFont(juce::FontOptions(12.0f));
+        label->setFont(juce::FontOptions(13.0f));
         addAndMakeVisible(*label);
     }
 
@@ -116,8 +116,7 @@ void PitchShiftComponent::timerCallback()
 
 void PitchShiftComponent::paint(juce::Graphics& g)
 {
-    g.setColour(juce::Colour(0xff1d1814));
-    g.fillRoundedRectangle(getLocalBounds().toFloat(), 8.0f);
+    Theme::drawInsetCard(g, getLocalBounds().toFloat());
 }
 
 void PitchShiftComponent::resized()

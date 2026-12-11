@@ -17,7 +17,7 @@ AccompanimentPanel::AccompanimentPanel(daw::ArrangementController& c, const juce
     const auto current = editing ? edited->accompaniment->style : daw::AccompanimentStyle {};
 
     heading.setText(editing ? text("Begleitung: ") + edited->name : text("Begleitung aus Akkorden"), juce::dontSendNotification);
-    heading.setFont(juce::FontOptions(17.0f, juce::Font::bold));
+    heading.setFont(juce::FontOptions(18.0f, juce::Font::bold));
     heading.setColour(juce::Label::textColourId, Theme::amberBright());
     const auto chords = controller.state().chords.size();
     summary.setText(editing ? text("Die Spur folgt den Akkorden. Änderungen hier erzeugen sie neu.")

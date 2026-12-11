@@ -40,23 +40,63 @@ void AudioMeter::clearClipIndicator() noexcept
 
 void AudioMeter::paint(juce::Graphics& g)
 {
-    auto r = getLocalBounds().toFloat().reduced(1);
-    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff343c36), 0, 0, juce::Colour(0xff121915), 0, float(getHeight()), false));
-    g.fillRoundedRectangle(r, 8);
-    g.setColour(juce::Colours::white.withAlpha(.13f)); g.drawRoundedRectangle(r, 8, 1);
-    auto db = [](float p) { return 20.0f * std::log10(juce::jmax(.000001f, p)); };
-    g.setFont(juce::FontOptions(10, juce::Font::bold)); g.setColour(AmberTheme::subduedText());
-    auto text = getLocalBounds().reduced(9,4).removeFromTop(16);
-    g.drawText(label, text.removeFromLeft(48), juce::Justification::left);
-    g.drawText(juce::String(db(displayedPeak),1) + " dB  /  PK " + juce::String(db(heldPeak),1), text, juce::Justification::centred);
-    auto bar = getLocalBounds().reduced(10).withTrimmedTop(14).withHeight(7);
-    for (int i=0; i<32; ++i)
+    const auto toDb = [](float peak) { return 20.0f * std::log10(juce::jmax(0.000001f, peak)); };
+    const auto toLevel = [&toDb](float peak) { return juce::jlimit(0.0f, 1.0f, (toDb(peak) + 60.0f) / 60.0f); };
+    const auto level = toLevel(displayedPeak), held = toLevel(heldPeak);
+    const auto heldDb = toDb(heldPeak);
+    const auto readout = clipping ? juce::String("CLIP") : heldDb <= -59.5f ? juce::String(juce::CharPointer_UTF8("\xe2\x80\x93\xe2\x88\x9e")) : juce::String(heldDb, 1);
+    // Amber up to the last quarter, brighter towards full scale, red at the top.
+    const auto segmentColour = [](float fraction)
     {
-        g.setColour(i < int(32*juce::jlimit(0.f,1.f,(db(displayedPeak)+60)/60)) ?
-            (i>28 ? AmberTheme::danger() : AmberTheme::amber()) : juce::Colour(0xff41473b));
-        g.fillRect(bar.getX()+i*bar.getWidth()/32, bar.getY(), juce::jmax(1,bar.getWidth()/32-2), 7);
+        return fraction > 0.94f ? AmberTheme::danger() : fraction > 0.76f ? AmberTheme::amberBright() : AmberTheme::amber();
+    };
+    auto bounds = getLocalBounds();
+    const auto vertical = getHeight() > getWidth();
+
+    g.setFont(AmberTheme::captionFont(10.5f));
+    if (vertical)
+    {
+        g.setColour(AmberTheme::subduedText());
+        g.drawText(label, bounds.removeFromTop(16), juce::Justification::centred, false);
+        g.setColour(clipping ? AmberTheme::danger() : AmberTheme::subduedText());
+        g.setFont(AmberTheme::font(11.5f, clipping));
+        g.drawText(readout, bounds.removeFromBottom(16), juce::Justification::centred, false);
+        const auto column = bounds.reduced(0, 5).toFloat().withSizeKeepingCentre(std::min(16.0f, static_cast<float>(getWidth()) - 6.0f), static_cast<float>(bounds.getHeight() - 10));
+        AmberTheme::drawWell(g, column, 5.0f);
+        const auto inner = column.reduced(3.0f);
+        const auto count = std::max(8, static_cast<int>(inner.getHeight() / 5.0f));
+        const auto step = inner.getHeight() / static_cast<float>(count);
+        const auto lit = juce::roundToInt(level * static_cast<float>(count));
+        const auto peakSegment = juce::roundToInt(held * static_cast<float>(count)) - 1;
+        for (int index = 0; index < count; ++index)
+        {
+            const auto fraction = static_cast<float>(index + 1) / static_cast<float>(count);
+            const auto on = index < lit || (index == peakSegment && peakSegment > 0);
+            g.setColour(on ? segmentColour(fraction).withAlpha(index < lit ? 1.0f : 0.7f) : juce::Colours::white.withAlpha(0.055f));
+            g.fillRoundedRectangle(inner.getX(), inner.getBottom() - static_cast<float>(index + 1) * step + 1.0f, inner.getWidth(), step - 2.0f, 1.0f);
+        }
+        return;
     }
-    if (clipping) { g.setColour(AmberTheme::danger()); g.drawText("CLIP", getLocalBounds().removeFromRight(40), juce::Justification::centred); }
+
+    g.setColour(AmberTheme::subduedText());
+    g.drawText(label, bounds.removeFromLeft(52), juce::Justification::centredLeft, false);
+    g.setColour(clipping ? AmberTheme::danger() : AmberTheme::subduedText());
+    g.setFont(AmberTheme::font(11.5f, clipping));
+    g.drawText(readout, bounds.removeFromRight(44), juce::Justification::centredRight, false);
+    const auto row = bounds.reduced(4, 0).toFloat().withSizeKeepingCentre(static_cast<float>(bounds.getWidth() - 8), std::min(14.0f, static_cast<float>(getHeight())));
+    AmberTheme::drawWell(g, row, 5.0f);
+    const auto inner = row.reduced(3.0f);
+    const auto count = std::max(8, static_cast<int>(inner.getWidth() / 6.0f));
+    const auto step = inner.getWidth() / static_cast<float>(count);
+    const auto lit = juce::roundToInt(level * static_cast<float>(count));
+    const auto peakSegment = juce::roundToInt(held * static_cast<float>(count)) - 1;
+    for (int index = 0; index < count; ++index)
+    {
+        const auto fraction = static_cast<float>(index + 1) / static_cast<float>(count);
+        const auto on = index < lit || (index == peakSegment && peakSegment > 0);
+        g.setColour(on ? segmentColour(fraction).withAlpha(index < lit ? 1.0f : 0.7f) : juce::Colours::white.withAlpha(0.055f));
+        g.fillRoundedRectangle(inner.getX() + static_cast<float>(index) * step + 1.0f, inner.getY(), step - 2.0f, inner.getHeight(), 1.0f);
+    }
 }
 void AudioMeter::resized() {}
 
@@ -76,5 +116,118 @@ void AudioMeter::timerCallback()
     heldPeak = juce::jmax(peak, heldPeak - decayPerTick * 0.18f);
     displayedPeak = juce::jmax(juce::jlimit(0.0f, 1.0f, peak), displayedPeak - decayPerTick);
     repaint();
+}
+
+//==============================================================================
+LevelHistory::LevelHistory(const std::atomic<float>* inputPeak, const std::atomic<float>* outputPeak)
+    : input(inputPeak), output(outputPeak)
+{
+    setInterceptsMouseClicks(false, false);
+}
+
+LevelHistory::~LevelHistory() { stopTimer(); }
+
+void LevelHistory::setLabels(juce::String inputName, juce::String outputName)
+{
+    inputLabel = std::move(inputName);
+    outputLabel = std::move(outputName);
+    repaint();
+}
+
+void LevelHistory::visibilityChanged()
+{
+    if (isShowing())
+        startTimerHz(30);
+    else
+        stopTimer();
+}
+
+void LevelHistory::timerCallback()
+{
+    if (! isShowing())
+    {
+        stopTimer();
+        return;
+    }
+    const auto toLevel = [](const std::atomic<float>* source)
+    {
+        const auto peak = source != nullptr ? source->load(std::memory_order_relaxed) : 0.0f;
+        return juce::jlimit(0.0f, 1.0f, (20.0f * std::log10(juce::jmax(0.000001f, peak)) + 60.0f) / 60.0f);
+    };
+    // A short release, so single peaks stay visible as they scroll.
+    inputNow = juce::jmax(toLevel(input), inputNow - 0.03f);
+    outputNow = juce::jmax(toLevel(output), outputNow - 0.03f);
+    inputLevels[static_cast<size_t>(head)] = inputNow;
+    outputLevels[static_cast<size_t>(head)] = outputNow;
+    head = (head + 1) % numPoints;
+    repaint();
+}
+
+void LevelHistory::paint(juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    AmberTheme::drawWell(g, bounds, 8.0f);
+    if (getHeight() < 36 || getWidth() < 120)
+        return;
+    auto plot = bounds.reduced(10.0f, 9.0f);
+    const auto scale = plot.removeFromLeft(26.0f);
+
+    // The scale: every 12 dB.
+    g.setFont(AmberTheme::font(10.5f));
+    for (const auto db : { 0, -12, -24, -36, -48 })
+    {
+        const auto y = plot.getY() + plot.getHeight() * static_cast<float>(-db) / 60.0f;
+        g.setColour(juce::Colours::white.withAlpha(db == 0 ? 0.09f : 0.04f));
+        g.drawHorizontalLine(juce::roundToInt(y), plot.getX(), plot.getRight());
+        if (plot.getHeight() >= 80.0f || db == 0 || db == -24 || db == -48)
+        {
+            g.setColour(AmberTheme::faintText());
+            g.drawText(juce::String(db), juce::Rectangle<float>(scale.getX(), y - 6.0f, scale.getWidth() - 6.0f, 12.0f), juce::Justification::centredRight, false);
+        }
+    }
+
+    const auto curve = [this, plot](const std::array<float, numPoints>& levels)
+    {
+        juce::Path path;
+        for (int index = 0; index < numPoints; ++index)
+        {
+            const auto level = levels[static_cast<size_t>((head + index) % numPoints)];
+            const auto x = plot.getX() + plot.getWidth() * static_cast<float>(index) / static_cast<float>(numPoints - 1);
+            const auto y = plot.getBottom() - plot.getHeight() * level;
+            if (index == 0) path.startNewSubPath(x, y);
+            else path.lineTo(x, y);
+        }
+        return path;
+    };
+    {
+        juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(plot.toNearestInt());
+        const auto out = curve(outputLevels);
+        auto area = out;
+        area.lineTo(plot.getRight(), plot.getBottom());
+        area.lineTo(plot.getX(), plot.getBottom());
+        area.closeSubPath();
+        g.setGradientFill({ AmberTheme::amber().withAlpha(0.3f), 0.0f, plot.getY(), AmberTheme::amber().withAlpha(0.02f), 0.0f, plot.getBottom(), false });
+        g.fillPath(area);
+        g.setColour(AmberTheme::subduedText().withAlpha(0.75f));
+        g.strokePath(curve(inputLevels), juce::PathStrokeType(1.2f, juce::PathStrokeType::curved));
+        g.setColour(AmberTheme::amber());
+        g.strokePath(out, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved));
+    }
+
+    // Legend, top right.
+    g.setFont(AmberTheme::font(12.0f));
+    auto legend = plot.removeFromTop(16.0f).translated(0.0f, 2.0f);
+    const auto entry = [&g, &legend](const juce::String& name, juce::Colour colour)
+    {
+        const auto width = juce::GlyphArrangement::getStringWidth(AmberTheme::font(12.0f), name) + 6.0f;
+        g.setColour(AmberTheme::subduedText());
+        g.drawText(name, legend.removeFromRight(width), juce::Justification::centredRight, false);
+        g.setColour(colour);
+        g.fillRoundedRectangle(legend.removeFromRight(12.0f).withSizeKeepingCentre(10.0f, 3.0f), 1.5f);
+        legend.removeFromRight(14.0f);
+    };
+    entry(outputLabel, AmberTheme::amber());
+    entry(inputLabel, AmberTheme::subduedText());
 }
 } // namespace nam::ui

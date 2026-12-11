@@ -64,7 +64,7 @@ void ExportRangeBar::paint(juce::Graphics& g)
 
     auto label = getLocalBounds().removeFromLeft(labelWidth).reduced(10, 0);
     g.setColour(Theme::subduedText());
-    g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+    g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
     g.drawText(text("EXPORT-BEREICH"), label, juce::Justification::centredLeft);
 
     g.saveState();
@@ -83,7 +83,7 @@ void ExportRangeBar::paint(juce::Graphics& g)
         const auto caption = (explicitRange ? text("Export ") : text("Ganzer Song "))
                            + grid.formatPosition(from) + text(" – ") + grid.formatPosition(to);
         g.setColour(explicitRange ? Theme::onText() : Theme::text());
-        g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+        g.setFont(juce::FontOptions(12.5f, juce::Font::bold));
         g.drawText(caption, bar.reduced(10.0f, 0.0f).toNearestInt(), juce::Justification::centredLeft, true);
     }
     g.restoreState();

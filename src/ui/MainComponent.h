@@ -5,6 +5,7 @@
 #include "audio/AudioEngine.h"
 #include "ui/components/AmberTheme.h"
 #include "ui/components/Icons.h"
+#include "ui/components/HeaderControls.h"
 #include "ui/components/AudioMeter.h"
 #include "ui/components/RotaryParameterControl.h"
 #include "ui/diagnostics/DiagnosticsPanel.h"
@@ -44,7 +45,8 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
-    void exportDesignPreviews(const juce::File&);
+    /** Writes snapshots of every view and window into the folder, then calls done. */
+    void exportDesignPreviews(const juce::File&, std::function<void()> done);
     bool isInterestedInFileDrag(const juce::StringArray&) override;
     void filesDropped(const juce::StringArray&, int, int) override;
     /** Opens a .tonproj (e.g. passed on the command line) in the arrangement view. */
@@ -87,6 +89,10 @@ private:
     void switchAB(bool useA);
     void showAudioSettings();
     juce::String audioSummary() const;
+    void updateAudioChip();
+    /** Lays out the live rig below the top bar: sound bar, signal chain, amp, source, effects.
+        The area is in the rig's own (unscaled) coordinates, see rigScale. */
+    void layoutRig(juce::Rectangle<int> area);
     void configureArrangement();
     /** Main views, chosen with the tabs in the header. */
     enum class View { rig, arrangement, library };
@@ -130,9 +136,6 @@ private:
     daw::ArrangementController arrangementController { audioEngine.arrangement(), audioEngine.deviceManager(),
                                                        [this] { return audioEngine.rigLatencySamples(); } };
     nam::ui::ArrangementView arrangementView { arrangementController };
-    juce::TextButton viewToggle { "ARRANGEMENT" };
-    juce::TextButton graphicEqButton { "GRAPHIC EQ" };
-    juce::TextButton pitchButton { "PITCH" };
     juce::File modelFolderRoot;
     std::shared_ptr<juce::FileChooser> modelChooser;
     PluginCatalog pluginCatalog;
@@ -146,7 +149,7 @@ private:
     View view = View::rig;
     nam::ui::SignalChainStrip chainStrip;
     juce::Viewport chainViewport;
-    juce::TextButton tabRig { "RIG" }, tabArrangement { "ARRANGEMENT" }, tabLibrary { "BIBLIOTHEK" };
+    nam::ui::SegmentedTabs tabs;
     NamPedalPanel pedalPanel { audioEngine };
     std::unique_ptr<juce::DocumentWindow> pedalWindow;
     juce::ApplicationCommandManager commandManager;
@@ -164,45 +167,36 @@ private:
     CuratedAmpLibrary curatedAmpLibrary;
     RigLibrary rigLibrary;
     juce::ComboBox rigSelector;
-    juce::TextButton loadRigButton {"Rig laden"};
-    juce::TextButton rigDetailsButton {"Details"};
-    juce::Label rigInfo;
+    juce::TextButton loadRigButton { "Laden" };
+    nam::ui::IconButton rigDetailsButton { nam::ui::Icon::info };
     juce::Uuid loadedPreset;
     SoundState currentSound;
     ABState abState;
     bool abInitialised = false;
-    juce::Label title;
     juce::Label status;
     juce::Label latency;
-    /** Audio device summary in the header; a click opens the settings. */
-    struct ClickableLabel final : juce::Label
-    {
-        std::function<void()> onClick;
-        void mouseUp(const juce::MouseEvent& event) override { if (onClick && event.mouseWasClicked()) onClick(); }
-    };
-    ClickableLabel audioSummaryLabel;
-    juce::TextButton configureAudio { "Einstellungen" };
-    juce::TextButton selectNam { "NAM importieren" };
-    juce::TextButton selectIr { "IR importieren" };
+    /** Audio device summary in the top bar; a click opens the settings. */
+    nam::ui::StatusChip audioChip;
+    nam::ui::IconButton settingsButton { nam::ui::Icon::gear };
+    nam::ui::IconButton shortcutsButton { nam::ui::Icon::keyboard };
+    nam::ui::IconButton selectNam { nam::ui::Icon::importFile, "NAM" };
+    nam::ui::IconButton selectIr { nam::ui::Icon::importFile, "IR" };
     juce::ComboBox ampSelector;
     juce::ComboBox configurationSelector;
     juce::TextButton liveMode { "LIVE" };
     juce::TextButton wavMode { "WAV" };
-    juce::TextButton openWav { "WAV Oeffnen" };
-    juce::TextButton chooseWavFolder { "Ordner" };
-    juce::TextButton playWav { "Abspielen" };
-    juce::TextButton pauseWav { "Pause" };
-    juce::TextButton stopWav { "Stopp" };
-    juce::ToggleButton loopWav { "Schleife" };
+    nam::ui::IconButton openWav { nam::ui::Icon::importFile, "Datei" };
+    nam::ui::IconButton chooseWavFolder { nam::ui::Icon::folder, "Ordner" };
+    nam::ui::IconButton playWav { nam::ui::Icon::play };
+    nam::ui::IconButton pauseWav { nam::ui::Icon::pause };
+    nam::ui::IconButton stopWav { nam::ui::Icon::stop };
+    nam::ui::IconButton loopWav { nam::ui::Icon::loop };
     juce::Label liveHint;
     juce::Slider wavTimeline;
     juce::ToggleButton namEnabled { "NAM" };
     juce::ToggleButton irEnabled { "IR" };
     nam::ui::IconButton record { nam::ui::Icon::record, "REC" };
-    juce::TextButton savePreset { "Save" };
-    juce::TextButton toggleAB { "A" };
-    juce::ToggleButton diagnosticsToggle { "Diagnose" };
-    juce::ToggleButton librariesToggle { "Bibliotheken" };
+    juce::TextButton diagnosticsToggle { "Diagnose" };
     juce::ToggleButton wahEnabled { "Auto-Wah" };
     juce::ToggleButton chorusEnabled { "Chorus" };
     juce::ToggleButton delayEnabled { "Delay" };
@@ -214,6 +208,8 @@ private:
     nam::ui::RotaryParameterControl outputGain { "OUTPUT" };
     nam::ui::AudioMeter inputMeter { &audioEngine.inputPeakSource() };
     nam::ui::AudioMeter outputMeter { &audioEngine.outputPeakSource() };
+    /** Live mode: what arrives from the guitar and what leaves the rig. */
+    nam::ui::LevelHistory levelHistory { &audioEngine.inputPeakSource(), &audioEngine.outputPeakSource() };
     nam::ui::DiagnosticsPanel diagnosticsPanel {
         [this] { return audioEngine.performanceSnapshot(); },
         [this] { return audioEngine.recentLogEntries(); }
@@ -225,7 +221,15 @@ private:
     std::shared_ptr<juce::FileChooser> wavDirectoryChooser;
     std::shared_ptr<juce::FileChooser> recordChooser;
     nam::ui::StudioLookAndFeel lookAndFeel;
-    juce::Rectangle<int> soundPanel, transportPanel;
+    // Painted surfaces of the current layout (empty while their view is hidden).
+    juce::Rectangle<int> topBar, statusBar, soundBar, chainCard, ampCard, sourceCard;
+    juce::Rectangle<int> brandArea, selectorArrow, rigCaption;
+    int soundDivider = 0;
+    /** On large windows the whole rig is drawn enlarged instead of leaving empty margins. */
+    float rigScale = 1.0f;
+    std::vector<int> knobDividers;      // x positions between INPUT | tone | OUTPUT
+    juce::Rectangle<int> knobZone;
+    juce::String chainHint;
     juce::StringArray curatedAmpIds;
     juce::StringArray curatedConfigurationIds;
     // On the desktop (no parent), so tooltips also work in the separate windows.

@@ -14,6 +14,13 @@ juce::String unit(double value, const juce::String& suffix)
     return juce::String(value, value >= 100.0 ? 0 : 1) + suffix;
 }
 
+constexpr int headerHeight = 46;  // a collapsed card
+constexpr int cardGap = 8;
+constexpr int knobRowHeight = 92;
+
+/** Knobs per row: up to four in one row, more are split evenly over two. */
+int knobsPerRow(int count) { return count <= 4 ? std::max(1, count) : (count + 1) / 2; }
+
 void configure(RotaryParameterControl& control, double minimum, double maximum,
                std::function<juce::String(double)> formatter)
 {
@@ -45,7 +52,7 @@ EffectParameterPanel::EffectParameterPanel()
         effectPresets[i].addItemList(presetNames[i], 1);
         effectPresets[i].setTextWhenNothingSelected("Eigene Einstellung");
         effectPresets[i].setTooltip(juce::String(juce::CharPointer_UTF8("Vorgabe ausw\xc3\xa4hlen \xe2\x80\x93 schaltet den Effekt dabei ein")));
-        surfaces[i].addAndMakeVisible(effectPresets[i]);
+        parameters[i].addAndMakeVisible(effectPresets[i]);
         effectPresets[i].onChange = [this, i] { if (effectPresets[i].getSelectedId() > 0) applyEffectPreset(i, effectPresets[i].getSelectedId()); };
         power[i].setTooltip("Effekt an/aus");
         power[i].setLookAndFeel(&headerLook);
@@ -123,7 +130,7 @@ void EffectParameterPanel::previewExpanded(int index)
     expandedCard = index;
     for (int i=0; i<numCards; ++i) openness[i] = i == index ? 1.f : 0.f;
     resized();
-    cardViewport.setViewPosition(0, juce::jmax(0, index) * 92);
+    cardViewport.setViewPosition(0, juce::jmax(0, index) * (headerHeight + cardGap));
 }
 
 void EffectParameterPanel::showCard(int index)
@@ -153,15 +160,12 @@ void EffectParameterPanel::timerCallback()
 
 void GlassEffectSurface::paint(juce::Graphics& g)
 {
-    auto r = getLocalBounds().toFloat().reduced(1.0f, 3.0f);
-    g.setColour(active ? juce::Colour(0xff2e261e) : juce::Colour(0xff25201b));
-    g.fillRoundedRectangle(r, 10.0f);
-    g.setColour(active ? AmberTheme::amber().withAlpha(0.35f) : juce::Colours::white.withAlpha(0.06f));
-    g.drawRoundedRectangle(r.reduced(0.5f), 10.0f, 1.0f);
+    const auto r = getLocalBounds().toFloat();
+    AmberTheme::drawInsetCard(g, r, 9.0f, active);
     if (active)
     {
         g.setColour(AmberTheme::amber());
-        g.fillRoundedRectangle(r.getX() + 1.0f, r.getY() + 12.0f, 3.0f, 24.0f, 1.5f);
+        g.fillRoundedRectangle(r.getX() + 1.0f, r.getY() + 13.0f, 3.0f, static_cast<float>(headerHeight) - 26.0f, 1.5f);
     }
 }
 
@@ -169,14 +173,14 @@ void GlassHeaderLook::drawButtonBackground(juce::Graphics& g, juce::Button& b, c
 {
     if (hover || down)
     {
-        g.setColour(juce::Colours::white.withAlpha(down ? .08f : .04f));
-        g.fillRoundedRectangle(b.getLocalBounds().toFloat().reduced(2), 8);
+        g.setColour(juce::Colours::white.withAlpha(down ? .07f : .035f));
+        g.fillRoundedRectangle(b.getLocalBounds().toFloat().reduced(3.0f, 5.0f), 7.0f);
     }
 }
 
 void GlassHeaderLook::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool hover, bool)
 {
-    auto area = b.getLocalBounds().toFloat().reduced(10.0f, 0.0f);
+    auto area = b.getLocalBounds().toFloat().reduced(12.0f, 0.0f);
     const auto expanded = static_cast<bool>(b.getProperties().getWithDefault("expanded", false));
     const auto chevronArea = area.removeFromRight(16.0f).withSizeKeepingCentre(10.0f, 10.0f);
     juce::Path chevron;
@@ -192,38 +196,43 @@ void GlassHeaderLook::drawButtonText(juce::Graphics& g, juce::TextButton& b, boo
         chevron.lineTo(chevronArea.getCentreX(), chevronArea.getBottom() - 2.0f);
         chevron.lineTo(chevronArea.getRight(), chevronArea.getY() + 3.0f);
     }
-    g.setColour(AmberTheme::subduedText().withAlpha(hover ? 1.0f : 0.7f));
+    g.setColour(AmberTheme::subduedText().withAlpha(hover ? 1.0f : 0.65f));
     g.strokePath(chevron, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-    // "NAME · detail": the name bold, the detail quieter.
+    // "NAME · detail": the name in spaced capitals, the detail quieter.
     const auto textValue = b.getButtonText();
     const auto split = textValue.indexOf(juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")));
     const auto name = split < 0 ? textValue : textValue.substring(0, split);
     const auto detail = split < 0 ? juce::String() : textValue.substring(split + 3);
-    const juce::Font bold(juce::FontOptions(13.5f, juce::Font::bold));
-    g.setFont(bold);
+    const auto nameFont = AmberTheme::captionFont(12.5f);
+    g.setFont(nameFont);
     g.setColour(b.findColour(juce::TextButton::textColourOffId));
-    const auto nameWidth = std::min(area.getWidth(), juce::GlyphArrangement::getStringWidth(bold, name) + 2.0f);
+    const auto nameWidth = std::min(area.getWidth(), juce::GlyphArrangement::getStringWidth(nameFont, name) + 3.0f);
     g.drawText(name, area.removeFromLeft(nameWidth), juce::Justification::centredLeft, true);
     if (detail.isNotEmpty())
     {
-        g.setFont(juce::FontOptions(12.5f));
+        g.setFont(AmberTheme::font(13.0f));
         g.setColour(AmberTheme::subduedText());
-        g.drawFittedText(detail, area.withTrimmedLeft(8.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+        g.drawFittedText(detail, area.withTrimmedLeft(9.0f).withTrimmedRight(4.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
     }
 }
 
 void GlassHeaderLook::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, bool hover, bool)
 {
-    // A pill switch: knob right and amber when on.
+    // A pill switch: the knob sits right and the track glows amber when on.
     const auto on = b.getToggleState();
-    const auto track = b.getLocalBounds().toFloat().withSizeKeepingCentre(36.0f, 20.0f);
-    g.setColour(on ? AmberTheme::amber() : AmberTheme::well());
-    g.fillRoundedRectangle(track, 10.0f);
-    g.setColour(on ? AmberTheme::amber().brighter(0.3f) : juce::Colours::white.withAlpha(hover ? 0.3f : 0.16f));
-    g.drawRoundedRectangle(track.reduced(0.5f), 10.0f, 1.0f);
-    const auto knob = juce::Rectangle<float>(14.0f, 14.0f).withCentre({ on ? track.getRight() - 10.0f : track.getX() + 10.0f, track.getCentreY() });
-    g.setColour(on ? AmberTheme::onText() : AmberTheme::subduedText());
+    const auto track = b.getLocalBounds().toFloat().withSizeKeepingCentre(34.0f, 19.0f);
+    if (on)
+        g.setGradientFill({ AmberTheme::amber().brighter(0.1f), 0.0f, track.getY(), AmberTheme::amber().darker(0.15f), 0.0f, track.getBottom(), false });
+    else
+        g.setColour(AmberTheme::well());
+    g.fillRoundedRectangle(track, 9.5f);
+    g.setColour(on ? AmberTheme::amberBright().withAlpha(0.7f) : juce::Colours::white.withAlpha(hover ? 0.32f : 0.16f));
+    g.drawRoundedRectangle(track.reduced(0.5f), 9.5f, 1.0f);
+    const auto knob = juce::Rectangle<float>(13.0f, 13.0f).withCentre({ on ? track.getRight() - 9.5f : track.getX() + 9.5f, track.getCentreY() });
+    g.setColour(juce::Colours::black.withAlpha(0.35f));
+    g.fillEllipse(knob.translated(0.0f, 1.0f));
+    g.setColour(on ? juce::Colour(0xfffff4e2) : AmberTheme::subduedText());
     g.fillEllipse(knob);
 }
 
@@ -469,41 +478,49 @@ void EffectParameterPanel::publish()
 void EffectParameterPanel::layoutEffect(juce::Rectangle<int> area,
                                         std::initializer_list<RotaryParameterControl*> controls)
 {
-    area.removeFromTop(20);
-    constexpr int columns = 3;
-    const auto rows = static_cast<int>((controls.size() + columns - 1) / columns);
-    const auto cellWidth = area.getWidth() / columns;
-    const auto cellHeight = rows > 0 ? area.getHeight() / rows : area.getHeight();
+    // Centred rows, so an odd knob never sits alone on the left.
+    const auto count = static_cast<int>(controls.size());
+    const auto perRow = knobsPerRow(count);
+    const auto rows = (count + perRow - 1) / perRow;
+    const auto cellWidth = juce::jmin(112, area.getWidth() / perRow);
+    const auto cellHeight = area.getHeight() / juce::jmax(1, rows);
     int index = 0;
     for (auto* control : controls)
     {
-        const auto row = index / columns;
-        const auto column = index % columns;
-        control->setBounds(area.getX() + column * cellWidth, area.getY() + row * cellHeight,
-                           cellWidth, cellHeight);
+        const auto row = index / perRow;
+        const auto column = index % perRow;
+        const auto inRow = juce::jmin(perRow, count - row * perRow);
+        const auto left = area.getX() + (area.getWidth() - inRow * cellWidth) / 2;
+        control->setBounds(left + column * cellWidth, area.getY() + row * cellHeight, cellWidth, cellHeight);
         ++index;
     }
 }
 
+int EffectParameterPanel::expandedHeight(int card) const
+{
+    // Preset row, the drive type, the knob rows and the switch row of the cards that have one.
+    const int knobs[numCards] = { currentState.driveType == 0 ? 5 : currentState.driveType == 2 ? 7 : 6, 7, 5, 5, 7, 7, 5 };
+    const auto perRow = knobsPerRow(knobs[card]);
+    const auto rows = (knobs[card] + perRow - 1) / perRow;
+    const auto hasSwitch = card == 1 || card == 5 || card == 6;
+    return 36 + (card == 0 ? 34 : 0) + rows * knobRowHeight + (hasSwitch ? 30 : 0) + 12;
+}
+
 void EffectParameterPanel::paint(juce::Graphics& g)
 {
-    g.setColour(AmberTheme::panel());
-    g.fillRoundedRectangle(getLocalBounds().toFloat(), 10.0f);
-    g.setColour(juce::Colours::white.withAlpha(0.07f));
-    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 10.0f, 1.0f);
-    g.setColour(AmberTheme::subduedText());
-    g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
-    g.drawText("EFFEKTE", 18, 13, 210, 18, juce::Justification::left);
+    // The owner draws the surface behind the panel; here only the title.
+    AmberTheme::drawCaption(g, "EFFEKTE", getLocalBounds().reduced(18, 0).removeFromTop(40));
 }
 
 void EffectParameterPanel::resized()
 {
     updateCardLabels();
-    cardViewport.setBounds(getLocalBounds().reduced(14).withTrimmedTop(30));
-    float totalOpen = 0.0f;
-    for (const auto open : openness)
-        totalOpen += open;
-    cardContent.setSize(juce::jmax(240, cardViewport.getWidth()-16), numCards*92 + juce::roundToInt(350*totalOpen));
+    cardViewport.setBounds(getLocalBounds().reduced(12, 0).withTrimmedTop(40).withTrimmedBottom(12));
+    int total = 0;
+    for (int i = 0; i < numCards; ++i)
+        total += headerHeight + cardGap + juce::roundToInt(static_cast<float>(expandedHeight(i)) * openness[i]);
+    const auto scrolls = total - cardGap > cardViewport.getHeight();
+    cardContent.setSize(juce::jmax(240, cardViewport.getWidth() - (scrolls ? 13 : 0)), total);
     auto area = cardContent.getLocalBounds();
     juce::TextButton* cards[numCards] = { &driveCard, &wahCard, &chorusCard, &delayCard, &reverbCard, &compressorCard, &wahPedalCard };
     std::initializer_list<RotaryParameterControl*> groups[numCards - 1] = {
@@ -528,22 +545,24 @@ void EffectParameterPanel::resized()
     parameters[5].addAndMakeVisible(compressorPreAmp);
     for (int i=0; i<numCards; ++i)
     {
-        const int height = juce::roundToInt(350*openness[i]);
-        surfaces[i].setBounds(area.removeFromTop(82+height));
-        auto header = surfaces[i].getLocalBounds().removeFromTop(48).reduced(8,0);
+        const auto fullHeight = expandedHeight(i);
+        const int height = juce::roundToInt(static_cast<float>(fullHeight) * openness[i]);
+        surfaces[i].setBounds(area.removeFromTop(headerHeight + height));
+        auto header = surfaces[i].getLocalBounds().removeFromTop(headerHeight).reduced(4, 0);
         surfaces[i].addAndMakeVisible(*cards[i]);
-        power[i].setBounds(header.removeFromRight(48));
+        power[i].setBounds(header.removeFromRight(52));
         cards[i]->setBounds(header);
         cards[i]->setColour(juce::TextButton::textColourOffId, power[i].getToggleState() ? AmberTheme::amberBright() : AmberTheme::text());
-        effectPresets[i].setBounds(12, 46, surfaces[i].getWidth()-24, 28);
-        reveals[i].setBounds(8,82, surfaces[i].getWidth()-16,height);
+        reveals[i].setBounds(10, headerHeight, surfaces[i].getWidth() - 20, height);
         reveals[i].setVisible(height>0);
-        parameters[i].setBounds(0,0,reveals[i].getWidth(),350);
+        parameters[i].setBounds(0, 0, reveals[i].getWidth(), fullHeight);
         parameters[i].setAlpha(.25f+.75f*openness[i]);
-        auto content = parameters[i].getLocalBounds();
+        auto content = parameters[i].getLocalBounds().withTrimmedBottom(12);
+        effectPresets[i].setBounds(content.removeFromTop(30).reduced(2, 0));
+        content.removeFromTop(6);
         if (i == 0)
         {
-            driveType.setVisible(height > 0); driveType.setBounds(content.removeFromTop(30).reduced(4, 1)); content.removeFromTop(4);
+            driveType.setVisible(height > 0); driveType.setBounds(content.removeFromTop(30).reduced(2, 0)); content.removeFromTop(4);
             const auto show = [this, height](RotaryParameterControl& control) { control.setVisible(height > 0); parameters[0].addAndMakeVisible(control); };
             show(driveAmount); show(driveTone); show(driveLevel); show(driveMix); show(ampPush);
             if (currentState.driveType != 0) show(driveCharacter);
@@ -556,13 +575,14 @@ void EffectParameterPanel::resized()
         else
         {
             for (auto* c : groups[i - 1]) { parameters[i].addAndMakeVisible(*c); c->setVisible(height > 0); }
-            auto direction = content.removeFromBottom(26);
+            const auto hasSwitch = i == 1 || i == 5 || i == 6;
+            auto switches = hasSwitch ? content.removeFromBottom(30).withTrimmedTop(6).reduced(4, 0) : juce::Rectangle<int>();
             layoutEffect(content, groups[i - 1]);
-            if (i == 1) { wahDirection.setVisible(height > 0); wahDirection.setBounds(direction.removeFromRight(70)); }
-            if (i == 5) { compressorPreAmp.setVisible(height > 0); compressorPreAmp.setBounds(direction.removeFromRight(110)); }
-            if (i == 6) { wahMouse.setVisible(height > 0); wahMouse.setBounds(direction.removeFromRight(90)); }
+            if (i == 1) { wahDirection.setVisible(height > 0); wahDirection.setBounds(switches.removeFromLeft(150)); }
+            if (i == 5) { compressorPreAmp.setVisible(height > 0); compressorPreAmp.setBounds(switches.removeFromLeft(170)); }
+            if (i == 6) { wahMouse.setVisible(height > 0); wahMouse.setBounds(switches.removeFromLeft(190)); }
         }
-        area.removeFromTop(10);
+        area.removeFromTop(cardGap);
     }
 }
 } // namespace nam::ui

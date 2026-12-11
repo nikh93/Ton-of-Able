@@ -22,10 +22,10 @@ constexpr int laneWidth = 120;
 DrumMachineComponent::DrumMachineComponent(daw::ArrangementController& c, const juce::Uuid& id, int patternIndex, Host h)
     : controller(c), trackId(id), host(std::move(h)), selected(juce::jlimit(0, 7, patternIndex))
 {
-    title.setFont(juce::FontOptions(18.0f, juce::Font::bold));
+    title.setFont(juce::FontOptions(19.0f, juce::Font::bold));
     title.setColour(juce::Label::textColourId, Theme::text());
     info.setColour(juce::Label::textColourId, Theme::subduedText());
-    info.setFont(juce::FontOptions(12.0f));
+    info.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(title);
     addAndMakeVisible(info);
 
@@ -418,7 +418,7 @@ void DrumMachineComponent::paint(juce::Graphics& g)
     const auto* t = track();
     const auto colour = t != nullptr ? t->colour : Theme::amber();
 
-    g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
+    g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
     const auto laneHeight = gridArea.getHeight() / daw::numDrumLanes;
     for (int lane = 0; lane < daw::numDrumLanes; ++lane)
     {
@@ -435,7 +435,7 @@ void DrumMachineComponent::paint(juce::Graphics& g)
         {
             const auto cell = cellBounds(lane, step).reduced(2).toFloat();
             const auto beat = (step / 4) % 2 == 0;
-            g.setColour(beat ? juce::Colour(0xff2a221b) : juce::Colour(0xff221c17));
+            g.setColour(beat ? juce::Colour(0xff27231f) : juce::Colour(0xff1e1b18));
             g.fillRoundedRectangle(cell, 3.0f);
             const auto velocity = p->velocity[static_cast<size_t>(lane)][static_cast<size_t>(step)];
             if (velocity > 0)
@@ -457,7 +457,7 @@ void DrumMachineComponent::paint(juce::Graphics& g)
     }
     // Beat numbers above the grid.
     g.setColour(Theme::subduedText());
-    g.setFont(juce::FontOptions(11.0f));
+    g.setFont(juce::FontOptions(12.0f));
     for (int step = 0; step < p->steps; step += 4)
         g.drawText(juce::String(step / 4 + 1), cellBounds(0, step).withY(gridArea.getY() - 16).withHeight(14), juce::Justification::centredLeft);
 

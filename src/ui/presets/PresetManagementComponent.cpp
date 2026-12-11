@@ -23,14 +23,21 @@ PresetManagementComponent::PresetManagementComponent()
     bButton.setTooltip(juce::String(juce::CharPointer_UTF8("Klang B \xe2\x80\x93 zum schnellen Vergleich mit A")));
     presetSelector.onChange = [this] { choosePreset(presetSelector.getSelectedId()); };
 
-    for (auto* button : { &saveButton, &saveAsButton, &loadButton, &renameButton, &deleteButton, &aButton, &bButton })
-    {
+    for (auto* button : std::initializer_list<juce::Button*> { &saveButton, &loadButton, &moreButton, &aButton, &bButton })
         addAndMakeVisible(*button);
-        button->setColour(juce::TextButton::buttonColourId, AmberTheme::surfaceRaised());
-        button->setColour(juce::TextButton::textColourOffId, AmberTheme::text());
-    }
+    moreButton.setTooltip(juce::String(juce::CharPointer_UTF8("Speichern unter \xe2\x80\xa6, umbenennen, l\xc3\xb6schen")));
+    moreButton.onClick = [this] { showMoreMenu(); };
 
-    saveButton.onClick = [this] { if (! selectedPreset.isNull() && onSave) onSave(selectedPreset); };
+    // Without a selected preset "Speichern" asks for a name, so saving never is a dead end.
+    saveButton.onClick = [this]
+    {
+        if (presetManager != nullptr && presetManager->find(selectedPreset) != nullptr)
+        {
+            if (onSave) onSave(selectedPreset);
+        }
+        else if (saveAsButton.onClick)
+            saveAsButton.onClick();
+    };
     saveAsButton.onClick = [this] {
         requestName(juce::String(juce::CharPointer_UTF8("Preset speichern unter")), "Neues Preset", [this] (juce::String name) { if (onSaveAs) onSaveAs(std::move(name)); });
     };
@@ -82,8 +89,6 @@ void PresetManagementComponent::setUsingA(bool shouldUseA, juce::NotificationTyp
     usingA = shouldUseA;
     aButton.setToggleState(usingA, juce::dontSendNotification);
     bButton.setToggleState(!usingA, juce::dontSendNotification);
-    aButton.setColour(juce::TextButton::textColourOffId, usingA ? AmberTheme::background() : AmberTheme::text());
-    bButton.setColour(juce::TextButton::textColourOffId, usingA ? AmberTheme::text() : AmberTheme::background());
     if (changed && notification != juce::dontSendNotification && onABSelectionChanged)
         onABSelectionChanged(usingA);
 }
@@ -101,7 +106,9 @@ void PresetManagementComponent::choosePreset(int comboBoxId)
 void PresetManagementComponent::updateControlState()
 {
     const bool validSelection = presetManager != nullptr && presetManager->find(selectedPreset) != nullptr;
-    saveButton.setEnabled(validSelection && static_cast<bool>(onSave));
+    saveButton.setEnabled(validSelection ? static_cast<bool>(onSave) : static_cast<bool>(onSaveAs));
+    saveButton.setTooltip(validSelection ? juce::String(juce::CharPointer_UTF8("Aktuellen Klang ins ausgew\xc3\xa4hlte Preset schreiben"))
+                                         : juce::String(juce::CharPointer_UTF8("Aktuellen Klang als neues Preset speichern")));
     loadButton.setEnabled(validSelection && static_cast<bool>(onLoad));
     renameButton.setEnabled(validSelection && static_cast<bool>(onRename));
     deleteButton.setEnabled(validSelection && static_cast<bool>(onDelete));
@@ -138,34 +145,36 @@ void PresetManagementComponent::requestDeleteConfirmation()
         [self, id] (int result) { if (self != nullptr && result == 1 && self->onDelete) self->onDelete(id); });
 }
 
+void PresetManagementComponent::showMoreMenu()
+{
+    const auto validSelection = presetManager != nullptr && presetManager->find(selectedPreset) != nullptr;
+    juce::PopupMenu menu;
+    menu.addItem(juce::String(juce::CharPointer_UTF8("Speichern unter \xe2\x80\xa6")), saveAsButton.isEnabled(), false, [this] { if (saveAsButton.onClick) saveAsButton.onClick(); });
+    menu.addSeparator();
+    menu.addItem(juce::String(juce::CharPointer_UTF8("Umbenennen \xe2\x80\xa6")), validSelection && static_cast<bool>(onRename), false, [this] { if (renameButton.onClick) renameButton.onClick(); });
+    menu.addItem(juce::String(juce::CharPointer_UTF8("L\xc3\xb6schen \xe2\x80\xa6")), validSelection && static_cast<bool>(onDelete), false, [this] { if (deleteButton.onClick) deleteButton.onClick(); });
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&moreButton));
+}
+
 void PresetManagementComponent::paint(juce::Graphics& g)
 {
-    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3e433c), 0, 0,
-        juce::Colour(0xff232822), 0, float(getHeight()), false));
-    g.fillRoundedRectangle(getLocalBounds().toFloat(), 6.0f);
-    g.setColour(juce::Colours::white.withAlpha(.12f));
-    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 6, 1);
-    g.setColour(AmberTheme::subduedText());
-    g.setFont(13.0f);
-    g.drawText("PRESETS", 10, 6, 120, 20, juce::Justification::centredLeft);
-    g.drawText("A / B", getWidth() - 80, 6, 70, 20, juce::Justification::centred);
+    // One row on the owner's surface: caption, selector, actions, A/B.
+    AmberTheme::drawCaption(g, "PRESET", getLocalBounds().removeFromLeft(captionWidth));
 }
 
 void PresetManagementComponent::resized()
 {
-    auto area = getLocalBounds().reduced(10);
-    area.removeFromTop(22);
-    auto top = area.removeFromTop(28);
-    loadButton.setBounds(top.removeFromRight(70));
-    top.removeFromRight(6);
-    presetSelector.setBounds(top);
-    area.removeFromTop(6);
-    auto bottom = area.removeFromTop(28);
-    saveButton.setBounds(bottom.removeFromLeft(86)); bottom.removeFromLeft(4);
-    saveAsButton.setBounds(bottom.removeFromLeft(132)); bottom.removeFromLeft(4);
-    renameButton.setBounds(bottom.removeFromLeft(100)); bottom.removeFromLeft(4);
-    deleteButton.setBounds(bottom.removeFromLeft(74));
-    bottom.removeFromLeft(juce::jmax(4, bottom.getWidth() - 58));
-    aButton.setBounds(bottom.removeFromLeft(29)); bButton.setBounds(bottom.removeFromLeft(29));
+    auto area = getLocalBounds();
+    area.removeFromLeft(captionWidth);
+    bButton.setBounds(area.removeFromRight(32));
+    aButton.setBounds(area.removeFromRight(32));
+    area.removeFromRight(10);
+    moreButton.setBounds(area.removeFromRight(34));
+    area.removeFromRight(6);
+    saveButton.setBounds(area.removeFromRight(92));
+    area.removeFromRight(6);
+    loadButton.setBounds(area.removeFromRight(68));
+    area.removeFromRight(8);
+    presetSelector.setBounds(area);
 }
 } // namespace nam::ui
