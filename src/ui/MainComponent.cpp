@@ -871,7 +871,7 @@ juce::File MainComponent::defaultAssetsDirectory() const
     const auto executable = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
     candidates.add(executable.getSiblingFile("resources").getChildFile("defaults"));
     candidates.add(executable.getParentDirectory().getParentDirectory()
-                       .getChildFile("share").getChildFile("NamTestProgram")
+                       .getChildFile("share").getChildFile("JamFoundry")
                        .getChildFile("resources").getChildFile("defaults"));
     candidates.add(juce::File::getCurrentWorkingDirectory().getChildFile("resources").getChildFile("defaults"));
     for (const auto& candidate : candidates)

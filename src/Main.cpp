@@ -9,7 +9,7 @@
 #include "../tests/DrumInstrumentChecks.h"
 #include "../tests/ChainRoutingChecks.h"
 
-class NamTestProgramApplication final : public juce::JUCEApplication
+class JamFoundryApplication final : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "JamFoundry"; }
@@ -124,4 +124,4 @@ private:
     std::unique_ptr<MainWindow> mainWindow;
 };
 
-START_JUCE_APPLICATION(NamTestProgramApplication)
+START_JUCE_APPLICATION(JamFoundryApplication)

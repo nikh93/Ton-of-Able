@@ -9,9 +9,6 @@ legt einen Startmenue-Eintrag an, auf Wunsch ein Desktop-Symbol, verknuepft
 .tonproj-Projekte und kann die Supermassive-Presets einrichten.
 Deinstallieren: Windows-Einstellungen > Apps > JamFoundry. Einstellungen,
 Projekte und der Modellordner unter Dokumente\JamFoundry bleiben erhalten.
-Bis v0.3.0 hiess das Programm "Ton of Able": Der Installer aktualisiert eine
-solche Installation, alte Projekte lassen sich weiter oeffnen, und ein
-vorhandener Ordner Dokumente\Ton of Able wird weiter benutzt.
 
 Der Installer ist nicht signiert. Windows SmartScreen meldet deshalb
 "Der Computer wurde durch Windows geschuetzt": "Weitere Informationen" und

@@ -65,7 +65,7 @@ double harmonics(const std::vector<float>& signal)
 class DriveVoicingTests final : public juce::UnitTest
 {
 public:
-    DriveVoicingTests() : UnitTest("Drive musical behaviour", "NAM Test Program") {}
+    DriveVoicingTests() : UnitTest("Drive musical behaviour", "JamFoundry") {}
     void runTest() override
     {
         beginTest("Warm drive audibly saturates quiet signals and follows picking strength");
@@ -146,7 +146,7 @@ DriveVoicingTests driveVoicingTests;
 class NamPedalStateTests final : public juce::UnitTest
 {
 public:
-    NamPedalStateTests() : UnitTest("NAM pedal preset state", "NAM Test Program") {}
+    NamPedalStateTests() : UnitTest("NAM pedal preset state", "JamFoundry") {}
 
     void runTest() override
     {

@@ -65,11 +65,9 @@ juce::PropertiesFile::Options AppSettings::defaultOptions()
    #else
     const auto parent = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
    #endif
-    // An installation from before the rename keeps its folder and its settings file.
-    const auto name = apppaths::folderNameIn(parent);
-    options.applicationName = name;
+    options.applicationName = apppaths::appName;
     options.filenameSuffix = ".settings";
-    options.folderName = name;
+    options.folderName = apppaths::appName;
     options.osxLibrarySubFolder = "Application Support";
     options.storageFormat = juce::PropertiesFile::storeAsXML;
     options.millisecondsBeforeSaving = 1000;
