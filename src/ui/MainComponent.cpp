@@ -2019,6 +2019,77 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
     });
 }
 
+namespace
+{
+/** The logo in the top bar: an anvil with level bars inside a steel pick outline,
+    the name and the tagline. Same shapes and colours as packaging/icon/app-icon.svg. */
+void drawBrand(juce::Graphics& g, juce::Rectangle<int> area)
+{
+    const auto markArea = area.removeFromLeft(34).toFloat().withSizeKeepingCentre(32.0f, 37.0f);
+
+    // All shapes in the 1024-unit grid of the icon.
+    juce::Path pick;
+    pick.startNewSubPath(512.0f, 954.0f);
+    pick.cubicTo(407.6f, 954.0f, 132.0f, 506.1f, 132.0f, 317.5f);
+    pick.cubicTo(132.0f, 128.9f, 320.5f, 70.0f, 512.0f, 70.0f);
+    pick.cubicTo(703.5f, 70.0f, 892.0f, 128.9f, 892.0f, 317.5f);
+    pick.cubicTo(892.0f, 506.1f, 616.4f, 954.0f, 512.0f, 954.0f);
+    pick.closeSubPath();
+
+    juce::Path anvil;
+    const juce::Point<float> outline[] = { { 168, 330 }, { 800, 330 }, { 800, 450 }, { 660, 450 }, { 610, 510 }, { 610, 590 }, { 710, 650 },
+                                           { 710, 730 }, { 330, 730 }, { 330, 650 }, { 430, 590 }, { 430, 510 }, { 370, 450 }, { 330, 450 } };
+    anvil.startNewSubPath(outline[0]);
+    for (size_t i = 1; i < std::size(outline); ++i)
+        anvil.lineTo(outline[i]);
+    anvil.closeSubPath();
+    const float barHeights[] = { 130, 250, 340, 210, 300, 170, 100 };
+    for (size_t i = 0; i < std::size(barHeights); ++i)
+        anvil.addRoundedRectangle(338.0f + 66.0f * static_cast<float>(i), 275.0f - barHeights[i], 46.0f, barHeights[i], 15.0f);
+    // The anvil and its bars sit in the upper, wide part of the pick.
+    anvil.applyTransform(juce::AffineTransform::translation(-496.0f, 65.0f).scaled(0.67f).translated(512.0f, 172.0f));
+
+    const auto toMark = pick.getTransformToScaleToFit(markArea.reduced(1.0f), true);
+    pick.applyTransform(toMark);
+    anvil.applyTransform(toMark);
+
+    // Dark at the sides, almost white in the middle: glowing metal for the anvil, steel for the frame.
+    const auto across = [&markArea](std::initializer_list<juce::Colour> colours)
+    {
+        juce::ColourGradient gradient(*colours.begin(), markArea.getX(), 0.0f, *colours.begin(), markArea.getRight(), 0.0f, false);
+        const double stops[] = { 0.25, 0.42, 0.5, 0.58, 0.75 };
+        const auto* c = colours.begin();
+        gradient.addColour(stops[0], c[1]); gradient.addColour(stops[1], c[2]); gradient.addColour(stops[2], c[3]);
+        gradient.addColour(stops[3], c[2]); gradient.addColour(stops[4], c[1]);
+        return gradient;
+    };
+    g.setColour(juce::Colour(0x8c1a0f0c));
+    g.fillPath(pick);
+    g.setGradientFill(across({ juce::Colour(0xff3a2c28), juce::Colour(0xff6f625c), juce::Colour(0xffb9aea6), juce::Colour(0xfffff6ea) }));
+    g.strokePath(pick, juce::PathStrokeType(1.7f, juce::PathStrokeType::curved));
+    g.setGradientFill(across({ juce::Colour(0xffa32a1c), juce::Colour(0xffe4572b), juce::Colour(0xffffb03b), juce::Colour(0xfffff3c9) }));
+    g.fillPath(anvil);
+
+    // "Jam" in light steel, "Foundry" glowing, the tagline underneath.
+    area.removeFromLeft(9);
+    auto text = area.withSizeKeepingCentre(area.getWidth(), 34);
+    const auto nameFont = Theme::font(18.5f, true);
+    auto name = text.removeFromTop(22).toFloat();
+    const auto jamWidth = juce::GlyphArrangement::getStringWidth(nameFont, "Jam");
+    const auto foundryWidth = juce::GlyphArrangement::getStringWidth(nameFont, "Foundry");
+    g.setFont(nameFont);
+    g.setColour(juce::Colour(0xffefe6da));
+    g.drawText("Jam", name.removeFromLeft(jamWidth), juce::Justification::centredLeft, false);
+    juce::ColourGradient glow(juce::Colour(0xffffd27a), name.getX(), 0.0f, juce::Colour(0xffd8452a), name.getX() + foundryWidth, 0.0f, false);
+    glow.addColour(0.55, juce::Colour(0xffff8a2e));
+    g.setGradientFill(glow);
+    g.drawText("Foundry", name, juce::Justification::centredLeft, false);
+    g.setColour(juce::Colour(0xfff0843a));
+    g.setFont(Theme::font(8.5f, true).withExtraKerningFactor(0.22f));
+    g.drawText(juce::String::fromUTF8("AMP \xc2\xb7 JAM \xc2\xb7 RECORD"), text.translated(1, 0), juce::Justification::centredLeft, false);
+}
+} // namespace
+
 void MainComponent::paint(juce::Graphics& g)
 {
     Theme::fillBackdrop(g, getLocalBounds());
@@ -2030,27 +2101,7 @@ void MainComponent::paint(juce::Graphics& g)
     g.setColour(juce::Colours::black.withAlpha(0.55f));
     g.drawHorizontalLine(topBar.getBottom() - 1, 0.0f, width);
     {
-        auto brand = brandArea;
-        const auto mark = brand.removeFromLeft(28).toFloat().withSizeKeepingCentre(27.0f, 27.0f);
-        g.setGradientFill({ Theme::amberBright(), mark.getX(), mark.getY(), Theme::amber().darker(0.25f), mark.getRight(), mark.getBottom(), false });
-        g.fillRoundedRectangle(mark, 7.5f);
-        g.setColour(juce::Colours::white.withAlpha(0.3f));
-        g.drawRoundedRectangle(mark.reduced(0.5f), 7.5f, 1.0f);
-        // A plucked wave: the mark of the app.
-        const auto y = mark.getCentreY();
-        juce::Path wave;
-        wave.startNewSubPath(mark.getX() + 5.0f, y);
-        wave.lineTo(mark.getX() + 9.0f, y);
-        wave.lineTo(mark.getX() + 11.8f, y - 6.5f);
-        wave.lineTo(mark.getX() + 15.2f, y + 6.5f);
-        wave.lineTo(mark.getX() + 18.0f, y);
-        wave.lineTo(mark.getX() + 22.0f, y);
-        g.setColour(Theme::onText());
-        g.strokePath(wave, juce::PathStrokeType(2.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        brand.removeFromLeft(11);
-        g.setColour(Theme::text());
-        g.setFont(Theme::font(16.5f, true).withExtraKerningFactor(0.13f));
-        g.drawText("JAMFOUNDRY", brand, juce::Justification::centredLeft, false);
+        drawBrand(g, brandArea);
     }
 
     // Status bar.
