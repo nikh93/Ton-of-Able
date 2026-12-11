@@ -28,6 +28,7 @@ jobs:
       # Windows plugins (Valhalla Supermassive and its presets) come from this release; they run through yabridge.
       PLUGIN_SOURCE_RELEASE: v0.1.0
       DRAGONFLY: '3.2.10'
+      TONE3000: 'v0.0.12'
       BYOD: '1.3.0'
       YABRIDGE: '5.1.1'
     steps:
@@ -86,6 +87,12 @@ jobs:
           tar xf dragonfly.tar.xz
           cp -r dragonfly-reverb-$DRAGONFLY/*.vst3 "$pkg/"
           curl -sSfL -o "$pkg/licenses/DragonflyReverb-GPL3.txt" "https://raw.githubusercontent.com/michaelwillis/dragonfly-reverb/$DRAGONFLY/LICENSE"
+
+          # TONE3000 (MIT): the official NAM plugin with the TONE3000 tone library (Linux build).
+          curl -sSfL -o tone3000.tar.gz "https://github.com/tone-3000/tone3000-plugin/releases/download/$TONE3000/TONE3000-$TONE3000-linux-x64.tar.gz"
+          mkdir tone3000 && tar xzf tone3000.tar.gz -C tone3000
+          cp -r tone3000/*/TONE3000.vst3 "$pkg/"
+          curl -sSfL -o "$pkg/licenses/TONE3000-MIT.txt" "https://raw.githubusercontent.com/tone-3000/tone3000-plugin/$TONE3000/LICENSE"
 
           # yabridge: Windows plugins through Wine; the app installs it to ~/.local/share/yabridge.
           curl -sSfL -o yabridge.tar.gz "https://github.com/robbert-vdh/yabridge/releases/download/$YABRIDGE/yabridge-$YABRIDGE.tar.gz"
