@@ -144,11 +144,16 @@ struct DrumSection
 /** How a track accompanies the lead sheet ("Begleitung aus Akkorden"). */
 struct AccompanimentStyle
 {
-    enum class Layer { pad, bass, shimmer };
+    // pad, bass and shimmer are the atmospheric synth layers; guitar, rockBass
+    // and organ are the rock mode (power chords, a bass that plays with the kick drum, held organ chords).
+    enum class Layer { pad, bass, shimmer, guitar, rockBass, organ };
     Layer layer = Layer::pad;
     int range = 1;   // 0 low, 1 middle, 2 high
     int colour = 1;  // 0 as written, 1 subtle (add9), 2 rich (7, 9, 11, 13)
-    int rhythm = 1;  // shimmer: 0 quarters, 1 eighths, 2 sixteenths
+    int rhythm = 1;  // shimmer: 0 quarters, 1 eighths, 2 sixteenths; rock guitar and organ: 0 as in a verse, 1 by song part, 2 as in a chorus
+    int take = 0;    // rock guitar: doubled tracks play different takes (timing and dynamics differ)
+    int riff = 0;    // rock guitar: the rhythm it plays (accompaniment::riffNames)
+    [[nodiscard]] bool isRock() const noexcept { return layer == Layer::guitar || layer == Layer::rockBass || layer == Layer::organ; }
     bool operator==(const AccompanimentStyle&) const = default;
 };
 
@@ -225,6 +230,7 @@ struct Track
     bool drums = false;              // drum track: pattern clips played by its instrument
     bool midi = false;               // MIDI track: MIDI clips played by its instrument
     std::vector<DrumPattern> patterns;
+    bool humanise = false;           // drum track: the patterns are played with small, repeatable variations of timing and force
     std::shared_ptr<InstrumentSlot> instrument = std::make_shared<InstrumentSlot>();
     int returnSlot = -1;             // >= 0: return track (send effect A-D), fed only by sends
     std::shared_ptr<const FrozenRender> frozen;

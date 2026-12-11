@@ -229,7 +229,9 @@ Rechtsklick auf den Kopf einer Drum-Spur (oder in ihre Spur) → **Drum-Arrangem
 
 ## Begleitung aus Akkorden
 
-Rechtsklick in die Akkordleiste → **Begleitung aus Akkorden erzeugen …** macht aus den Akkorden eine sphärische Synth-Begleitung. Jede gewählte Ebene wird eine eigene MIDI-Spur:
+Rechtsklick in die Akkordleiste → **Begleitung aus Akkorden erzeugen …** macht aus den Akkorden eine Begleitung. Oben im Dialog wählt man den **Stil**: **Sphärisch** (Synth-Flächen, wie unten beschrieben) oder **Rock** (Gitarren über Verstärker-Modelle, Bass und Schlagzeug – siehe [Rock-Modus](#rock-modus-gitarren-über-nam-bass-schlagzeug)). Beide lassen sich nebeneinander verwenden.
+
+Im Stil *Sphärisch* wird jede gewählte Ebene eine eigene MIDI-Spur:
 
 | Ebene | Was sie spielt | Klang |
 |---|---|---|
@@ -244,10 +246,71 @@ Rechtsklick in die Akkordleiste → **Begleitung aus Akkorden erzeugen …** mac
 - Takte ohne Akkord, `N.C.` und rot markierte (unbekannte) Akkorde sind Pausen; zwischen solchen Lücken entstehen getrennte Clips. Statt des eingebauten Synths kann jede Spur über den Instrument-Knopf auch ein VST3-Instrument spielen – die Noten bleiben verknüpft.
 - Erzeugen, Ändern und jedes Nachziehen nach einer Akkordänderung sind ein gemeinsamer Schritt für Rückgängig (Strg+Z).
 
+### Rock-Modus: Gitarren über NAM, Bass, Schlagzeug
+
+Stil **Rock** im selben Dialog baut aus den Akkorden eine Band. Ein Verstärker-Modell erzeugt keine Gitarre – es reagiert auf ein trockenes Gitarrensignal. Deshalb spielt hier eine gesampelte **DI-Gitarre** (direkt aufgenommen, ohne Verstärker), und der Klang entsteht wie beim eigenen Spielen in der Effektkette der Spur: NAM-Modell und Box.
+
+| Spur | Was sie spielt | Klang |
+|---|---|---|
+| **Rhythmusgitarre L / R** | Powerchords (Grundton, Quinte, Oktave) auf den tiefen Saiten. Zwei Spuren, hart links und rechts – nicht kopiert, sondern zweimal verschieden „eingespielt“ (anderes Timing, andere Anschläge, andere Samples), so wie man Rhythmusgitarren im Studio doppelt. | Instrument „E-Gitarre (DI)“, in den Spur-Effekten links Peavey 6505+ (Red) und rechts Marshall JCM2000, beide über die 4x12 mit unterschiedlichem Mikrofon |
+| **E-Bass** | spielt mit der Bassdrum: jeder Kick der Drum-Spur ist ein Basston auf dem Grundton (bei `G/H` das H). Strophe: dazu kurze Vorschläge, auf der Snare ist Pause. Refrain: zusätzlich die Zählzeiten, gebunden. Weitere Teile: treibende Achtel. Am Phrasenende Quinte und Oktave | Instrument „E-Bass (Plektrum)“, ohne Effekte |
+| **Orgel** (im Dialog zuschaltbar) | die rechte Hand einer Hammond: Akkorde in enger Lage zwischen H3 und H5 – über den Powerchords der Gitarren, damit die Orgel neben ihnen zu hören ist –, von Akkord zu Akkord mit möglichst kurzen Wegen. Erste Strophe: liegend, **leises Register**, Leslie langsam. Refrain und weitere Teile: **volles Register**, jeder Takt neu angeschlagen, mit Oktave obenauf, Leslie schnell. Strophen nach dem ersten Refrain behalten das volle Register und die Oktave (Leslie wieder langsam) – der Song baut sich auf. Auf dem letzten Schlag vor einem lauteren Teil dreht der Leslie schon hoch – so wie ein Organist einen Schlag früher schaltet. | Instrument „Hammond-Orgel: Rock“ (leise 88 8000 000, voll 88 8800 000, heiße Zerre, Leslie) |
+| **Drums (Rock)** | der Auto-Modus des Drum-Arrangements im Stil Rock: geschlossene HiHat zur Strophe, Ride zum Refrain, Fills und Crashs an den Übergängen, Schlusstakt; „Menschlich“ ist eingeschaltet | SM Drums |
+
+- **Songteile:** Gitarre, Bass und Schlagzeug lesen die Form des Songs gleich – aus den Abschnitten des Akkordfolgen-Editors (die erste Art von Teil ist die Strophe, die zweite der Refrain, weitere Teile werden mit durchgehenden offenen Abschlägen gespielt, ein Schluss/Outro wie ein Refrain), ohne Abschnitte als Strophe, Strophe, Refrain, Refrain in 8-Takt-Teilen (bei kurzen Songs 4). Im letzten Takt wird der Akkord einmal angeschlagen und klingt aus.
+  - **Strophe:** Palm Mutes mit offenen Akzenten, im gewählten **Riff**.
+  - **Refrain:** offen geschlagen, Ab- und Aufschläge; Aufschläge treffen nur die hohen Saiten. Das Schlagmuster passt zum Riff der Strophe.
+  - Jeder vierte Takt eines Teils und sein letzter bekommen eine Variation.
+- **Riff** (im 4/4-Takt, auf Sechzehnteln geschrieben; je zwei Takte, die einander antworten):
+
+  | Riff | Strophe |
+  |---|---|
+  | **Klassisch** | gedämpfte Achtel, Akzente 3 + 3 + 2 |
+  | **Galopp** | Achtel und zwei Sechzehntel („dam da-da“), der zweite Takt bricht mit Akzenten aus |
+  | **Synkopen und Stopps** | drei kurz abgestoppte Akkordschläge gegen den Takt, dann Palm Mutes; am Phrasenende eine Pause vor den letzten Akzenten |
+  | **Mit der Kick** (Standard) | Palm-Mute-Achtel, offene Akzente genau dort, wo die Bassdrum der Drum-Spur schlägt; der zweite Takt läuft mit einem Sechzehntel in die Akzente |
+  | **Halten und Chug** | ein stehender Akkord, darauf eine gedämpfte Antwort |
+
+  Andere Taktarten bekommen ein Achtel-Muster mit Akzenten in Dreier- und Zweiergruppen.
+- **Zusammenspiel:** Bass und Gitarre lesen Kick und Snare aus der ersten Drum-Spur mit Clips – egal ob vom Rock-Modus angelegt oder selbst programmiert. Ändert man dort ein Pattern oder das Drum-Arrangement, ziehen Bass und (beim Riff *Mit der Kick*) Gitarre mit. Ohne Drum-Spur gilt die Kick eines schlichten Rock-Grooves (1, 3, 3+). Eine durchgetretene Doublebass spielt der Bass nicht mit, er bleibt auf den Achteln.
+- **Gitarren:** *Nach Songteil* (Standard), *Durchgehend gedämpft* oder *Durchgehend offen*, dazu das Riff – nachträglich über das Schild **AKKORDE** einer Gitarrenspur änderbar; die Änderung gilt für beide Gitarrenspuren, damit sie dasselbe spielen.
+- **So gespielt wie notiert:** Jede Saite eines Anschlags ist eine eigene Note, wenige Millisekunden nach der vorigen. In der Piano-Roll gilt: **Anschlag unter 64 = Palm Mute, ab 64 = offen** (je höher, desto härter). Eine Note-Off dämpft die Saite, derselbe Ton zweimal hintereinander nimmt nie dasselbe Sample.
+- **Anderer Sound:** Die Gitarrenspuren sind normale Spuren mit Effektkette – im Spur-Effektfenster ein anderes NAM-Modell, eine andere Box, Drive davor oder den Sound des Live-Rigs übernehmen. Die DI-Gitarre kommt mit dem Pegel einer kräftig gespielten Gitarre an (Abschlag über drei Saiten um −18 dBFS). Wer sie ohne Verstärker hört, hört sie trocken.
+- **Verknüpft** wie die Synth-Ebenen: Gitarren und Bass folgen jeder Änderung der Akkorde und der Abschnitte, bis man ihre Noten von Hand bearbeitet. Das **Schlagzeug** ist ein normales Drum-Arrangement und folgt Änderungen der Akkorde nicht von selbst – im Drum-Arrangement-Editor neu würfeln (Stil Rock, „Akkord-Abschnitte folgen“) oder von Hand anpassen.
+- **Orgel in der Piano-Roll:** Orgeltasten kennen keine Anschlagstärke. Der Anschlag einer Note ist stattdessen die andere Hand des Organisten: **unter 64 das leise Register, ab 64 das volle, ab 96 dazu Leslie schnell** – Horn und Trommel brauchen dann wie beim echten Gerät ihre Zeit, um hoch- und herunterzudrehen. Die Zugriegel wechseln wie am Instrument für alle klingenden Tasten.
+- Die Spurlautstärken sind so gesetzt, dass der Mix ausgewogen ist und der Master nicht übersteuert (Drums −4 dB, Gitarren, Bass und Orgel −2 dB). Die Orgel ist so gepegelt, dass sie im Refrain etwa so laut ist wie eine der beiden Gitarren und knapp unter beiden zusammen liegt.
+- Die beiden Instrumente stehen auch jeder anderen MIDI-Spur zur Verfügung (Instrument-Knopf im Spurkopf → *Gesampelte Instrumente*), zum Selberspielen und -schreiben.
+
 ## MIDI-Spuren und Piano-Roll
 
-**+ Spur → MIDI-Spur** legt eine Instrumentspur an. Ihr Klang kommt vom Knopf im Spurkopf: der **eingebaute Synth** (Pad, Keys, Bass, Lead – funktioniert ohne Plugins) oder ein **VST3-Instrument** wie Vital oder Surge XT (dort auch „Plugin-Fenster öffnen“). VST3-Instrumente empfangen die Noten auf MIDI-Kanal 1.
+**+ Spur → MIDI-Spur** legt eine Instrumentspur an. Ihr Klang kommt vom Knopf im Spurkopf: der **eingebaute Synth** (Pad, Keys, Bass, Lead – funktioniert ohne Plugins), ein **gesampeltes Instrument** – die trockene **E-Gitarre (DI)** für Verstärker-Modelle in den Spur-Effekten (Anschlag unter 64 = Palm Mute) oder der **E-Bass (Plektrum)** –, die **Hammond-Orgel mit Leslie** oder ein **VST3-Instrument** wie Vital oder Surge XT (dort auch „Plugin-Fenster öffnen“). VST3-Instrumente empfangen die Noten auf MIDI-Kanal 1.
 
+- **Hammond-Orgel:** eine Tonrad-Orgel mit neun Zugriegeln, Percussion, Tastenklick, Scanner-Vibrato/Chorus, Röhrenzerre und Leslie – gerechnet vom Klangkern von [setBfree](https://github.com/pantherb/setBfree) (GPL). Jede Orgel hat **zwei Register**, zwischen denen der Anschlag der Noten umschaltet – so wie ein Organist zwischen Strophe und Refrain Zugriegel nachzieht und den Leslie umlegt:
+
+  | Anschlag | Register | Schweller | Leslie (Einstellung „Nach Anschlag“) |
+  |---|---|---|---|
+  | unter 64 | leise | etwas zurück (ca. −2,5 dB, weniger Zerre) | langsam |
+  | 64–95 | voll | offen | langsam |
+  | ab 96 | voll | offen | schnell |
+
+  Der Instrument-Knopf bietet fertige Registrierungen an (leise / voll), zusammengestellt nach dem, was Rock-, Blues- und Gospel-Organisten als ihre Einstellungen beschreiben:
+
+  | Registrierung | leise | voll | Dazu |
+  |---|---|---|---|
+  | **Rock** | 88 8000 000 | 88 8800 000 | heiße Zerre. Die ersten drei Zugriegel sind der Grundklang, der vierte (4') gibt die Durchsetzung neben verzerrten Gitarren. |
+  | **Hard Rock** | 88 8800 000 | 88 8888 888 | heiße Zerre, Percussion auf der zweiten Harmonischen |
+  | **Rock, schneidend** | 88 8000 000 | 88 8000 008 | heiße Zerre; der 1'-Zugriegel pfeift über der Band |
+  | **Rockballade** | 68 8000 000 | 68 8600 000 | clean, weich; neben verzerrten Gitarren die leiseste Registrierung |
+  | **Blues / R&B** | 80 3600 000 | 88 8800 000 | Chorus C3, Röhrenzerre |
+  | **Soul, erdig** | 88 0000 220 | 88 8000 220 | Chorus C3, Zerre |
+  | **Gospel** | 80 8800 600 | 66 8848 588 | Chorus C3, Zerre |
+  | **Jazz** | 88 8000 000 | 88 8800 000 | Percussion (dritte Harmonische, leise, kurz), Chorus C3, clean |
+
+  **Zugriegel, Leslie und Zerre einstellen …** (ganz oben im Instrument-Menü) öffnet den Orgel-Editor: beide Zugriegelsätze zum Ziehen (Maus oder Mausrad; ziehen = lauter), Percussion (aus / 2. / 3. Harmonische, leise, kurz), Vibrato/Chorus (V1–C3), Leslie (nach Anschlag / steht / langsam / schnell) und Zerre (clean / Röhrenzerre / heiß). Jede Änderung klingt sofort, auch während der Song läuft; die Knöpfe unter den Zugriegeln halten einen Akkord zum Anhören – leise, voll, und voll mit schnellem Leslie. Nur eine andere Zerr-Stufe startet die Orgel neu (kurze Unterbrechung). „Wie voll“ gleicht das leise Register dem vollen an, dann ändert der Anschlag nur noch Schweller und Leslie.
+
+  **Zerre und Durchsetzung:** Eine cleane Orgel hat oberhalb von etwa 1 kHz kaum Anteile und verschwindet hinter verzerrten Gitarren. Erst die Röhrenstufe erzeugt die Obertöne, mit denen sie im Mix zu hören ist – deshalb laufen die Rock-Registrierungen mit heißer Zerre, und alle drei Stufen sind auf etwa gleiche Lautstärke abgeglichen. Wer die Orgel clean will, spielt sie höher oder zieht die oberen Zugriegel.
+
+  Gespielt wird das obere Manual (61 Tasten, MIDI 36–96; Noten darunter oder darüber erklingen in der nächsten Oktave des Manuals). Für noch mehr Rock – Jon Lord spielte seine Orgel über Marshall-Türme – in den Spur-Effekten ein Verstärker-Modell dahinter setzen. Der Tastenklick ist zufällig wie beim Original, deshalb sind zwei Exporte nicht bis aufs Sample gleich. Eine Note beginnt mit dem nächsten Rechenblock der Orgel, höchstens 2,7 ms nach ihrem Zeitpunkt.
 - **MIDI-Clip anlegen:** Doppelklick in die leere Spur (4 Takte ab diesem Takt) oder Rechtsklick → *MIDI-Clip einfügen*. Clips lassen sich wie Audio verschieben, kürzen, teilen, kopieren und einfrieren; sie folgen dem Tempo.
 - **Piano-Roll** (Doppelklick auf den Clip): links die Tastatur (Klick spielt den Ton), in der Mitte die Noten, unten der Anschlag.
   - Klick ins Leere zeichnet eine Note, Ziehen bestimmt ihre Länge. Die nächste Note bekommt die zuletzt verwendete Länge.
@@ -269,6 +332,7 @@ Rechtsklick in die Akkordleiste → **Begleitung aus Akkorden erzeugen …** mac
 - **8 bis 64 Schritte** (Sechzehntel) und **Swing**.
 - **Bedienung im Raster:** Klick schaltet einen Schritt an/aus, Ziehen malt, Shift setzt einen Akzent, Rechtsklick wechselt die Anschlagstärke (ghost/normal/Akzent/aus). Ein Klick auf den Instrumentnamen hört den Klang vor.
 - **▶ Vorhören** spielt das Pattern bei gestopptem Transport in Schleife.
+- **Menschlich** (gilt für die ganze Spur): jeder Schlag kommt minimal früher oder später und etwas härter oder weicher – auf den Zählzeiten weniger als dazwischen. Die Abweichung hängt an der Stelle im Song, klingt also bei jedem Durchlauf und im Export gleich. Aus ist der Standard; der Rock-Modus der Begleitung schaltet es ein.
 - **In Arrangement einfügen** legt einen Pattern-Clip über 1–32 Takte an der Abspielposition an. Pattern-Clips lassen sich verschieben, kopieren, kürzen, teilen und duplizieren wie Audio-Clips. Rechtsklick → **Pattern wechseln**. Sie folgen dem Projekttempo und werden deshalb nicht gestretcht.
 - Mix, Stems und Einzelspur-Export rendern Drum-Spuren mit, auch mit VST3-Instrumenten. Dafür wird eine unabhängige Kopie des Instruments benutzt.
 
@@ -311,5 +375,6 @@ Technisch sind es konstant-Q-RBJ-Peaking-Filter aus JUCEs `dsp::IIR::ArrayCoeffi
 
 ## Lizenzen
 
+- **Gitarren- und Bass-Samples** (`resources/guitars`): „EGuitar FSBS direct“ (Version 2022-09-11) und „Picked Bass YR“ (Version 2019-09-30, Andrea Biasior) aus dem [FreePats](http://freepats.zenvoid.org/)-Projekt, beide **CC0 1.0** (gemeinfrei). Für die App gekürzt und neu verpackt mit `tools/guitars/convert_freepats.py`; der Lizenztext liegt jeweils im Ordner.
 - **Rubber Band Library** (Breakfast Quay / Particular Programs, <https://breakfastquay.com/rubberband/>) liegt als Submodul unter `third_party/rubberband` (v4.0.0) und wird über den Single-File-Build einkompiliert. Lizenz: GPL-2.0-or-later. Wer die Anwendung unter anderen Bedingungen als der GPL verbreiten will, braucht eine kommerzielle Rubber-Band-Lizenz.
 - **FFmpeg** wird als externes Programm aufgerufen. Das Windows-Paket aus dem Release-Workflow legt einen statischen LGPL-Build (`ffmpeg.exe`) neben die exe, die Lizenz steht in `licenses/FFmpeg-LICENSE.txt`. Bei eigener Weitergabe gelten die Bedingungen des verwendeten Builds (LGPL/GPL).

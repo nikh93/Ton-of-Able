@@ -45,6 +45,8 @@ public:
     std::function<void(const juce::Uuid& trackId, juce::Component& target)> showInstrumentMenu;
     /** Effect settings for the "Atmo-Hall" return of accompaniments (e.g. Valhalla Supermassive). */
     std::function<juce::ValueTree()> createSpaceEffect;
+    /** Effect settings of the rock accompaniment's guitars: an amp model and a cabinet for the left (0) and right (1) one. */
+    std::function<juce::ValueTree(int side)> createGuitarSound;
     /** "Begleitung aus Akkorden": creates tracks (null id) or edits one accompaniment track. */
     void openAccompaniment(const juce::Uuid& trackId);
     /** The chord progression editor (sections, library, auto mode), starting at bar. */

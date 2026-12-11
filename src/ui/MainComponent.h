@@ -74,6 +74,7 @@ private:
     void loadSelectedRig();
     juce::File defaultAssetsDirectory() const;
     juce::File drumKitsDirectory() const;
+    juce::File guitarBanksDirectory() const;
     void registerBundledDefaults();
     void timerCallback() override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -129,7 +130,10 @@ private:
     juce::Result setInstrumentSource(const juce::Uuid& trackId, const juce::PluginDescription* description);
     /** The instrument menu of a MIDI track (synth presets, VST3 instruments, plugin window). */
     juce::ValueTree spaceReverbSettings();
+    /** The amp and cabinet of a rock accompaniment guitar (0 left, 1 right); invalid if the bundled models are gone. */
+    juce::ValueTree rockGuitarSettings(int side);
     void showInstrumentMenu(const juce::Uuid& trackId, juce::Component& target);
+    void openOrganEditor(const juce::Uuid& trackId);
     [[nodiscard]] nam::ui::TrackFxComponent::Sources trackFxSources();
     void applyTrackSound(RigChain& chain, const SoundState& sound);
     [[nodiscard]] std::vector<juce::Component*> rigComponents();

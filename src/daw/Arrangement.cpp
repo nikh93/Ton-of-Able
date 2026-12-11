@@ -164,6 +164,8 @@ juce::String freezeSignature(const Track& track, const ArrangementState& state)
             for (const auto& note : *clip.notes)
                 text << ";n" << note.start << ',' << note.length << ',' << note.pitch << ',' << note.velocity;
     }
+    if (track.drums && track.humanise)
+        text << "|h";
     if (track.drums)
         for (const auto& pattern : track.patterns)
             text << "|p" << pattern.toValueTree().toXmlString(juce::XmlElement::TextFormat().singleLine());
@@ -778,6 +780,8 @@ juce::ValueTree toValueTree(const ArrangementState& state, const juce::File& pro
         if (track.drums)
         {
             node.setProperty("drums", true, nullptr);
+            if (track.humanise)
+                node.setProperty("humanise", true, nullptr);
             juce::ValueTree patterns("Patterns");
             for (const auto& pattern : track.patterns)
                 patterns.addChild(pattern.toValueTree(), -1, nullptr);
@@ -807,6 +811,10 @@ juce::ValueTree toValueTree(const ArrangementState& state, const juce::File& pro
             tree.setProperty("range", accompaniment.style.range, nullptr);
             tree.setProperty("colour", accompaniment.style.colour, nullptr);
             tree.setProperty("rhythm", accompaniment.style.rhythm, nullptr);
+            if (accompaniment.style.take != 0)
+                tree.setProperty("take", accompaniment.style.take, nullptr);
+            if (accompaniment.style.riff != 0)
+                tree.setProperty("riff", accompaniment.style.riff, nullptr);
             tree.setProperty("linked", accompaniment.linked, nullptr);
             tree.setProperty("signature", accompaniment.signature, nullptr);
             node.addChild(tree, -1, nullptr);
@@ -912,6 +920,7 @@ ArrangementState fromValueTree(const juce::ValueTree& root, const juce::File& pr
         }
         track.drums = static_cast<bool>(node.getProperty("drums", false));
         track.midi = ! track.drums && static_cast<bool>(node.getProperty("midi", false));
+        track.humanise = track.drums && static_cast<bool>(node.getProperty("humanise", false));
         if (track.midi)
         {
             track.instrument->settings = synthInstrumentSettings();
@@ -920,10 +929,12 @@ ArrangementState fromValueTree(const juce::ValueTree& root, const juce::File& pr
             if (const auto tree = node.getChildWithName("Accompaniment"); tree.isValid())
             {
                 Accompaniment accompaniment;
-                accompaniment.style.layer = static_cast<AccompanimentStyle::Layer>(juce::jlimit(0, 2, static_cast<int>(tree.getProperty("layer", 0))));
+                accompaniment.style.layer = static_cast<AccompanimentStyle::Layer>(juce::jlimit(0, 5, static_cast<int>(tree.getProperty("layer", 0))));
                 accompaniment.style.range = juce::jlimit(0, 2, static_cast<int>(tree.getProperty("range", 1)));
                 accompaniment.style.colour = juce::jlimit(0, 2, static_cast<int>(tree.getProperty("colour", 1)));
                 accompaniment.style.rhythm = juce::jlimit(0, 2, static_cast<int>(tree.getProperty("rhythm", 1)));
+                accompaniment.style.take = juce::jlimit(0, 7, static_cast<int>(tree.getProperty("take", 0)));
+                accompaniment.style.riff = juce::jlimit(0, 4, static_cast<int>(tree.getProperty("riff", 0)));
                 accompaniment.linked = tree.getProperty("linked", true);
                 accompaniment.signature = tree.getProperty("signature").toString();
                 track.accompaniment = accompaniment;

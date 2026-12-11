@@ -331,7 +331,7 @@ void ArrangementView::openPianoRoll(const juce::Uuid& clipId)
 
 void ArrangementView::openAccompaniment(const juce::Uuid& trackId)
 {
-    auto panel = std::make_unique<AccompanimentPanel>(controller, trackId, createSpaceEffect);
+    auto panel = std::make_unique<AccompanimentPanel>(controller, trackId, createSpaceEffect, createGuitarSound);
     panel->onDone = [this] { juce::MessageManager::callAsync([safe = juce::Component::SafePointer<ArrangementView>(this)] { if (safe != nullptr) safe->accompanimentWindow.reset(); }); };
     const auto size = panel->getBounds();
     auto window = std::make_unique<FxWindow>(std::move(panel));
@@ -389,7 +389,7 @@ void ArrangementView::openDrumMachine(const juce::Uuid& trackId, int pattern)
         }
     auto window = std::make_unique<FxWindow>(createDrumEditor(trackId, pattern));
     window->setName(daw::text("Drumcomputer"));
-    window->setResizeLimits(900, 480, 1800, 1200);
+    window->setResizeLimits(1080, 480, 1800, 1200);
     window->setVisible(true);
     window->toFront(true);
     drumWindows[trackId] = std::move(window);

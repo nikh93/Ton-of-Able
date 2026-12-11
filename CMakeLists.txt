@@ -34,6 +34,35 @@ if (MSVC)
     set_source_files_properties(${RUBBERBAND_SOURCES} PROPERTIES COMPILE_OPTIONS "/W1")
 endif()
 
+# setBfree (GPL-2.0-or-later): the sound core of its tonewheel organ - tone
+# generator, scanner vibrato, overdrive and rotary speaker - compiled unmodified
+# as the engine of daw::Organ. SetBfreeHost.c stands in for the rest of the
+# original program (controller table, configuration file, global sample rate).
+set(SETBFREE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/setBfree")
+set(SETBFREE_INCLUDES "${SETBFREE_DIR}/src" "${SETBFREE_DIR}/b_whirl" "${SETBFREE_DIR}/b_overdrive" "${SETBFREE_DIR}/b_reverb")
+add_library(setbfree_core STATIC
+    ${SETBFREE_DIR}/src/tonegen.c
+    ${SETBFREE_DIR}/src/vibrato.c
+    ${SETBFREE_DIR}/b_whirl/whirl.c
+    ${SETBFREE_DIR}/b_whirl/eqcomp.c
+    ${SETBFREE_DIR}/b_overdrive/overdrive.c
+    src/daw/organ/SetBfreeHost.c
+    src/daw/organ/SetBfreeHost.h
+)
+target_include_directories(setbfree_core PRIVATE ${SETBFREE_INCLUDES} src/daw/organ)
+set_target_properties(setbfree_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if (MSVC)
+    # MSVC has no <strings.h>; the stand-in lives in src/daw/organ/msvc.
+    target_include_directories(setbfree_core PRIVATE src/daw/organ/msvc)
+    target_compile_definitions(setbfree_core PRIVATE _USE_MATH_DEFINES _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(setbfree_core PRIVATE /W1)
+else()
+    target_compile_options(setbfree_core PRIVATE -w)
+    target_link_libraries(setbfree_core PRIVATE m)
+endif()
+# Only the organ sees the headers of the core (they have common names such as main.h and midi.h).
+set_source_files_properties(src/daw/Organ.cpp PROPERTIES INCLUDE_DIRECTORIES "${SETBFREE_INCLUDES}")
+
 set(DAW_SOURCES
     src/daw/Arrangement.cpp
     src/daw/Arrangement.h
@@ -62,6 +91,10 @@ set(DAW_SOURCES
     src/presets/ChainLayout.h
     src/daw/SampleKit.cpp
     src/daw/SampleKit.h
+    src/daw/GuitarSampler.cpp
+    src/daw/GuitarSampler.h
+    src/daw/Organ.cpp
+    src/daw/Organ.h
     src/daw/TimeStretcher.cpp
     src/daw/TimeStretcher.h
 )
@@ -179,6 +212,8 @@ target_sources(NamTestProgram PRIVATE
     src/ui/arrangement/DrumArrangementEditor.h
     src/ui/arrangement/AccompanimentPanel.cpp
     src/ui/arrangement/AccompanimentPanel.h
+    src/ui/arrangement/OrganEditor.cpp
+    src/ui/arrangement/OrganEditor.h
     src/ui/arrangement/TrackHeaderComponent.h
     ${DAW_SOURCES}
     ${RUBBERBAND_SOURCES}
@@ -213,6 +248,7 @@ target_compile_definitions(NamTestProgram PRIVATE
 )
 
 target_link_libraries(NamTestProgram PRIVATE
+    setbfree_core
     juce::juce_audio_basics
     juce::juce_audio_devices
     juce::juce_audio_utils
@@ -264,6 +300,8 @@ if (NAM_TEST_PROGRAM_BUILD_TESTS)
         tests/BundledModelTests.cpp
         tests/MixingTests.cpp
         tests/DrumKitTests.cpp
+        tests/RockAccompanimentTests.cpp
+        tests/OrganTests.cpp
         tests/ChainLayoutTests.cpp
         tests/TunerTests.cpp
         src/audio/plugins/PluginCatalog.cpp
@@ -279,6 +317,7 @@ if (NAM_TEST_PROGRAM_BUILD_TESTS)
     target_compile_definitions(NamTestProgramTests PRIVATE JUCE_USE_CURL=0 NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST NOMINMAX WIN32_LEAN_AND_MEAN
         JAMFOUNDRY_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources")
     target_link_libraries(NamTestProgramTests PRIVATE
+        setbfree_core
         juce::juce_audio_devices
         juce::juce_audio_processors
         juce::juce_audio_formats
@@ -304,6 +343,18 @@ target_compile_definitions(DriveAudition PRIVATE NAM_SAMPLE_FLOAT NAM_ENABLE_A2_
 target_link_libraries(DriveAudition PRIVATE juce::juce_audio_formats juce::juce_dsp)
 if (MSVC)
     target_compile_options(DriveAudition PRIVATE /utf-8)
+endif()
+# Offline audition of the rock accompaniment (stems and mix as WAV files).
+juce_add_console_app(RockAudition)
+set_target_properties(RockAudition PROPERTIES EXCLUDE_FROM_ALL TRUE)
+target_sources(RockAudition PRIVATE tests/RockAudition.cpp ${DAW_SOURCES} ${RUBBERBAND_SOURCES} ${NAM_CORE_SOURCES})
+target_include_directories(RockAudition PRIVATE src third_party/rubberband third_party/NeuralAmpModelerCore
+    third_party/NeuralAmpModelerCore/Dependencies/eigen third_party/NeuralAmpModelerCore/Dependencies/nlohmann)
+target_compile_definitions(RockAudition PRIVATE NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST JUCE_USE_CURL=0 NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(RockAudition PRIVATE setbfree_core juce::juce_audio_devices juce::juce_audio_processors juce::juce_audio_formats
+    juce::juce_data_structures juce::juce_dsp juce::juce_events juce::juce_graphics juce::juce_gui_extra)
+if (MSVC)
+    target_compile_options(RockAudition PRIVATE /utf-8 /bigobj)
 endif()
 install(TARGETS NamTestProgram
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

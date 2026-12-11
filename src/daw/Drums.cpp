@@ -110,7 +110,7 @@ std::vector<DrumPattern> defaultDrumPatterns()
 
 int collectPatternEvents(const DrumPattern& pattern, double samplesPerStep,
                          juce::int64 clipStart, juce::int64 clipEnd, double patternOffset,
-                         juce::int64 position, int length, DrumEvent* out, int maxEvents) noexcept
+                         juce::int64 position, int length, DrumEvent* out, int maxEvents, bool humanise) noexcept
 {
     const auto from = std::max(position, clipStart);
     const auto to = std::min(position + length, clipEnd);
@@ -130,22 +130,41 @@ int collectPatternEvents(const DrumPattern& pattern, double samplesPerStep,
         const auto offset = static_cast<int>(blockBase + static_cast<juce::int64>(std::floor(time - a)));
         out[count++] = { juce::jlimit(0, length - 1, offset), static_cast<juce::uint8>(note), static_cast<juce::uint8>(velocity) };
     };
-    const auto firstCycle = static_cast<juce::int64>(std::floor((a - gate) / patternLength));
-    const auto lastCycle = static_cast<juce::int64>(std::floor(b / patternLength));
+    // Humanised hits move by a few percent of a step, but stay inside their clip.
+    const auto wander = humanise ? 0.045 * samplesPerStep : 0.0;
+    const auto clipFirst = patternOffset, clipLast = patternOffset + static_cast<double>(clipEnd - clipStart) - 1.0;
+    const auto firstCycle = static_cast<juce::int64>(std::floor((a - gate - wander) / patternLength));
+    const auto lastCycle = static_cast<juce::int64>(std::floor((b + wander) / patternLength));
     for (auto cycle = firstCycle; cycle <= lastCycle; ++cycle)
         for (int step = 0; step < pattern.steps; ++step)
         {
             const auto swingDelay = step % 2 == 1 ? static_cast<double>(pattern.swing) * samplesPerStep : 0.0;
             const auto onTime = static_cast<double>(cycle) * patternLength + step * samplesPerStep + swingDelay;
-            if (onTime + gate < a || onTime >= b)
+            if (onTime + gate + wander < a || onTime - wander >= b)
                 continue;
             for (size_t lane = 0; lane < pattern.velocity.size(); ++lane)
                 if (const auto velocity = pattern.velocity[lane][static_cast<size_t>(step)]; velocity > 0)
                 {
                     const auto note = drumLanes()[lane].note;
-                    emit(onTime, note, velocity);
+                    auto time = onTime;
+                    int force = velocity;
+                    if (humanise && onTime >= clipFirst && onTime <= clipLast) // hits of the neighbouring clips are theirs
+                    {
+                        // Keyed by the place in the song, so every pass (and the export) plays the same.
+                        const auto songStep = static_cast<juce::int64>(std::llround((static_cast<double>(clipStart) + onTime - patternOffset) / samplesPerStep));
+                        auto hash = static_cast<juce::uint64>(songStep) * 0x9e3779b97f4a7c15ull + (lane + 1) * 0xbf58476d1ce4e5b9ull;
+                        hash ^= hash >> 30;
+                        hash *= 0x94d049bb133111ebull;
+                        hash ^= hash >> 31;
+                        const auto first = static_cast<double>(hash & 0xffffff) / 8388607.5 - 1.0;
+                        const auto second = static_cast<double>((hash >> 24) & 0xffffff) / 8388607.5 - 1.0;
+                        // The beats are held more tightly than what lies between them.
+                        time = juce::jlimit(clipFirst, std::max(clipFirst, clipLast), onTime + first * wander * (step % 4 == 0 ? 0.4 : 1.0));
+                        force = juce::jlimit(1, 127, static_cast<int>(std::lround(velocity * (1.0 + 0.1 * second))));
+                    }
+                    emit(time, note, force);
                     if (onTime >= patternOffset) // only release notes this clip played
-                        emit(onTime + gate, note, 0);
+                        emit(time + gate, note, 0);
                 }
         }
     return count;

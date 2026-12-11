@@ -1,4 +1,8 @@
 #include "MainComponent.h"
+#include "daw/Accompaniment.h"
+#include "daw/GuitarSampler.h"
+#include "daw/Organ.h"
+#include "ui/arrangement/OrganEditor.h"
 #include "daw/SampleKit.h"
 #include "ui/rig/ChainBlocks.h"
 
@@ -103,6 +107,22 @@ public:
 
 private:
     std::shared_ptr<PluginInstrument> instrument;
+};
+
+// The drawbars and switches of a track's built-in tonewheel organ.
+class OrganEditorWindow final : public juce::DocumentWindow
+{
+public:
+    OrganEditorWindow(daw::ArrangementController& controller, const juce::Uuid& trackId)
+        : DocumentWindow(uiText("Hammond-Orgel"), Theme::surface(), closeButton)
+    {
+        setUsingNativeTitleBar(true);
+        setContentOwned(new nam::ui::OrganEditor(controller, trackId), true);
+        setResizable(false, false);
+        centreWithSize(getWidth(), getHeight());
+    }
+    void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
+    void closeButtonPressed() override { setVisible(false); }
 };
 
 class ShortcutWindow final : public juce::DocumentWindow
@@ -667,6 +687,12 @@ juce::File MainComponent::drumKitsDirectory() const
     return defaultAssetsDirectory().getParentDirectory().getChildFile("drums");
 }
 
+juce::File MainComponent::guitarBanksDirectory() const
+{
+    // resources/guitars: the sampled DI guitar and the bass of the rock accompaniment.
+    return defaultAssetsDirectory().getParentDirectory().getChildFile("guitars");
+}
+
 juce::File MainComponent::defaultAssetsDirectory() const
 {
     juce::Array<juce::File> candidates;
@@ -1222,6 +1248,14 @@ void MainComponent::configureArrangement()
             status.setText(uiText("Drum-Kit nicht verfügbar (") + error + uiText("), internes Synth-Kit wird verwendet."), juce::dontSendNotification);
             return std::make_shared<daw::DrumSynth>();
         }
+        if (settings.getProperty("type").toString() == "guitar")
+        {
+            juce::String error;
+            if (auto sampler = daw::GuitarSampler::load(guitarBanksDirectory(), settings, error))
+                return sampler;
+            status.setText(uiText("Gitarren-Samples nicht verfügbar (") + error + uiText("), der eingebaute Synth wird verwendet."), juce::dontSendNotification);
+            return std::make_shared<daw::Synth>(daw::Synth::Preset::keys);
+        }
         if (settings.getProperty("type").toString() != "vst3")
             return std::make_shared<daw::DrumSynth>();
         juce::String error;
@@ -1232,6 +1266,7 @@ void MainComponent::configureArrangement()
     });
     arrangementView.showInstrumentMenu = [this](const juce::Uuid& trackId, juce::Component& target) { showInstrumentMenu(trackId, target); };
     arrangementView.createSpaceEffect = [this] { return spaceReverbSettings(); };
+    arrangementView.createGuitarSound = [this](int side) { return rockGuitarSettings(side); };
     arrangementView.createDrumEditor = [this](const juce::Uuid& trackId, int pattern) -> std::unique_ptr<juce::Component>
     {
         nam::ui::DrumMachineComponent::Host host;
@@ -1569,6 +1604,19 @@ void MainComponent::openInstrumentEditor(const juce::Uuid& trackId)
     instrumentEditors[trackId] = std::move(window);
 }
 
+void MainComponent::openOrganEditor(const juce::Uuid& trackId)
+{
+    if (const auto existing = instrumentEditors.find(trackId); existing != instrumentEditors.end() && dynamic_cast<OrganEditorWindow*>(existing->second.get()) != nullptr)
+    {
+        existing->second->setVisible(true);
+        existing->second->toFront(true);
+        return;
+    }
+    auto window = std::make_unique<OrganEditorWindow>(arrangementController, trackId);
+    window->setVisible(true);
+    instrumentEditors[trackId] = std::move(window);
+}
+
 juce::ValueTree MainComponent::spaceReverbSettings()
 {
     // The "Atmo-Hall" return of accompaniments: Valhalla Supermassive if it is
@@ -1620,6 +1668,32 @@ juce::ValueTree MainComponent::spaceReverbSettings()
     return sound.toValueTree();
 }
 
+juce::ValueTree MainComponent::rockGuitarSettings(int side)
+{
+    const auto& rig = daw::accompaniment::rockGuitarRig(side);
+    const auto find = [this](const auto& library, const char* name) -> juce::String
+    {
+        const auto file = defaultAssetsDirectory().getChildFile(name);
+        for (const auto& item : library.items())
+            if (item.linkedFile == file && ! item.isMissing())
+                return item.id.toString();
+        return {};
+    };
+    auto sound = SoundState::defaults();
+    sound.namId = find(namLibrary, rig.model);
+    sound.irId = find(irLibrary, rig.cabinet);
+    if (sound.namId.isEmpty())
+        return {};
+    sound.outputGainDb = rig.outputDb;
+    if (const auto* model = curatedAmpLibrary.findByFile(rig.model))
+    {
+        sound.ampId = model->ampId;
+        sound.configurationId = model->configurationId;
+    }
+    sound.irBypassed = sound.irId.isEmpty();
+    return sound.toValueTree();
+}
+
 void MainComponent::showInstrumentMenu(const juce::Uuid& trackId, juce::Component& target)
 {
     const auto* track = arrangementController.state().findTrack(trackId);
@@ -1627,7 +1701,50 @@ void MainComponent::showInstrumentMenu(const juce::Uuid& trackId, juce::Componen
         return;
     const auto settings = track->instrument->settings;
     const auto isSynth = settings.getProperty("type").toString() == "synth";
+    const auto isSampled = settings.getProperty("type").toString() == "guitar";
+    const auto isOrgan = settings.getProperty("type").toString() == "organ";
     juce::PopupMenu menu;
+    menu.addSectionHeader(uiText("Hammond-Orgel mit Leslie (setBfree)"));
+    menu.addItem(uiText("Zugriegel, Leslie und Zerre einstellen …"), [this, trackId, isOrgan]
+    {
+        if (! isOrgan)
+        {
+            instrumentEditors.erase(trackId);
+            if (const auto result = arrangementController.setTrackInstrument(trackId, daw::Organ::settingsFor(daw::Organ::rockPresetId())); result.failed())
+            {
+                status.setText(result.getErrorMessage(), juce::dontSendNotification);
+                return;
+            }
+        }
+        openOrganEditor(trackId);
+    });
+    for (const auto& preset : daw::Organ::presets())
+    {
+        const juce::String id(preset.id);
+        menu.addItem(uiText(preset.name), true, isOrgan && settings.getProperty("preset").toString() == id, [this, trackId, id]
+        {
+            // An open editor follows the new registration.
+            const auto editor = instrumentEditors.find(trackId);
+            const auto wasOpen = editor != instrumentEditors.end() && editor->second->isVisible();
+            instrumentEditors.erase(trackId);
+            if (const auto result = arrangementController.setTrackInstrument(trackId, daw::Organ::settingsFor(id)); result.failed())
+                status.setText(result.getErrorMessage(), juce::dontSendNotification);
+            else if (wasOpen)
+                openOrganEditor(trackId);
+        });
+    }
+    menu.addSectionHeader(uiText("Gesampelte Instrumente"));
+    for (const auto& bank : daw::GuitarSampler::bundledBanks())
+    {
+        const juce::String id(bank.id);
+        menu.addItem(uiText(bank.name) + (bank.pickupFilter ? uiText(" – trocken, für Amp-Modelle in den Spur-Effekten") : juce::String()), true,
+                     isSampled && settings.getProperty("bank").toString() == id, [this, trackId, id]
+        {
+            instrumentEditors.erase(trackId);
+            if (const auto result = arrangementController.setTrackInstrument(trackId, daw::GuitarSampler::settingsFor(id)); result.failed())
+                status.setText(result.getErrorMessage(), juce::dontSendNotification);
+        });
+    }
     menu.addSectionHeader(uiText("Eingebauter Synth"));
     for (int index = 0; index < daw::Synth::numPresets; ++index)
     {
@@ -1642,7 +1759,7 @@ void MainComponent::showInstrumentMenu(const juce::Uuid& trackId, juce::Componen
     const auto instruments = pluginCatalog.instruments();
     for (const auto& description : instruments)
         menu.addItem(description.name + (description.manufacturerName.isNotEmpty() ? "  (" + description.manufacturerName + ")" : juce::String()), true,
-                     ! isSynth && settings.getProperty("name").toString() == description.name, [this, trackId, description]
+                     ! isSynth && ! isSampled && settings.getProperty("name").toString() == description.name, [this, trackId, description]
                      {
                          if (const auto result = setInstrumentSource(trackId, &description); result.failed())
                              status.setText(result.getErrorMessage(), juce::dontSendNotification);
@@ -1650,7 +1767,7 @@ void MainComponent::showInstrumentMenu(const juce::Uuid& trackId, juce::Componen
     if (instruments.isEmpty())
         menu.addItem(uiText("(keine gefunden – Plugins verwalten …)"), false, false, [] {});
     menu.addSeparator();
-    menu.addItem(uiText("Plugin-Fenster öffnen"), ! isSynth, false, [this, trackId] { openInstrumentEditor(trackId); });
+    menu.addItem(uiText("Plugin-Fenster öffnen"), ! isSynth && ! isSampled, false, [this, trackId] { openInstrumentEditor(trackId); });
     menu.addItem(uiText("Plugins verwalten / importieren …"), [this] { showPluginManager(); });
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target));
 }
@@ -1944,6 +2061,23 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
             trackFx.setSize(980, 780);
             snapshotOf(trackFx, "window-track-fx");
         }
+        {
+            nam::ui::AccompanimentPanel accompaniment(arrangementController, juce::Uuid::null(), {}, {});
+            snapshotOf(accompaniment, "window-accompaniment");
+            accompaniment.setRockMode(true);
+            snapshotOf(accompaniment, "window-accompaniment-rock");
+            nam::ui::OrganEditor organ(arrangementController, juce::Uuid::null());
+            for (auto* child : organ.getChildren())
+                child->setEnabled(true);
+            snapshotOf(organ, "window-organ");
+        }
+        for (const auto& track : arrangementController.state().tracks)
+            if (track.drums && arrangementView.createDrumEditor)
+            {
+                const auto drumMachine = arrangementView.createDrumEditor(track.id, 0);
+                snapshotOf(*drumMachine, "window-drum-machine");
+                break;
+            }
         juce::AlertWindow alert(uiText("Preset löschen"), uiText("Das ausgewählte Preset löschen?"), juce::MessageBoxIconType::WarningIcon);
         alert.addButton(uiText("Löschen"), 1);
         alert.addButton("Abbrechen", 0);

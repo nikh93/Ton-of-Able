@@ -57,6 +57,7 @@ public:
         bool midi = false;            // MIDI track: armed, it plays the MIDI keyboards
         TrackInstrument* instrument = nullptr;
         const std::vector<DrumPattern>* patterns = nullptr;
+        bool humanise = false;        // drum patterns with small variations of timing and force
         int returnSlot = -1;          // >= 0: return track fed by the sends
         bool frozen = false;          // clips hold the frozen render, chain and instrument are skipped
     };

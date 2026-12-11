@@ -8,6 +8,9 @@
 
 #include "AudioCodecs.h"
 #include "DawText.h"
+#include "DrumStyles.h"
+#include "GuitarSampler.h"
+#include "Organ.h"
 #include "Synth.h"
 
 namespace daw
@@ -690,6 +693,8 @@ std::shared_ptr<TrackInstrument> ArrangementController::createInstrument(const j
     std::shared_ptr<TrackInstrument> instrument;
     if (settings.getProperty("type").toString() == "synth")
         instrument = std::make_shared<Synth>(Synth::presetFromSettings(settings));
+    else if (settings.getProperty("type").toString() == "organ")
+        instrument = std::make_shared<Organ>(settings);
     else if (instrumentFactory)
         instrument = instrumentFactory(settings);
     if (instrument == nullptr)
@@ -727,6 +732,8 @@ juce::Result ArrangementController::setTrackInstrument(const juce::Uuid& trackId
     std::shared_ptr<TrackInstrument> instrument;
     if (type == "synth")
         instrument = std::make_shared<Synth>(Synth::presetFromSettings(settings));
+    else if (type == "organ")
+        instrument = std::make_shared<Organ>(settings);
     else if (instrumentFactory)
         instrument = instrumentFactory(settings);
     if (instrument == nullptr && type != "builtin")
@@ -740,6 +747,22 @@ juce::Result ArrangementController::setTrackInstrument(const juce::Uuid& trackId
     track->instrument->settings = settings.createCopy();
     dirty = true;
     publish();
+    if (onChanged)
+        onChanged();
+    return juce::Result::ok();
+}
+
+juce::Result ArrangementController::setOrganSettings(const juce::Uuid& trackId, const Organ::Settings& settings)
+{
+    auto* track = current.findTrack(trackId);
+    if (track == nullptr || ! track->hasInstrument())
+        return juce::Result::fail(text("Keine Drum- oder MIDI-Spur."));
+    // Drawbars and switches move while the organ sounds; another overdrive is another instrument.
+    auto* organ = dynamic_cast<Organ*>(track->instrument->instrument.get());
+    if (organ == nullptr || ! organ->change(settings))
+        return setTrackInstrument(trackId, Organ::settingsFor(settings, Organ::presetIdOf(settings)));
+    track->instrument->settings = organ->currentSettings();
+    dirty = true;
     if (onChanged)
         onChanged();
     return juce::Result::ok();
@@ -823,14 +846,84 @@ std::vector<juce::Uuid> ArrangementController::createAccompaniment(const Accompa
     return ids;
 }
 
+std::vector<juce::Uuid> ArrangementController::createRockAccompaniment(const RockRequest& request)
+{
+    std::vector<juce::Uuid> ids;
+    juce::Uuid left, right;
+    perform(text("Rock-Begleitung aus Akkorden"), [&](ArrangementState& state)
+    {
+        const auto add = [&](AccompanimentStyle::Layer layer, int take, const juce::String& name, const juce::ValueTree& instrument, float volumeDb, float pan)
+        {
+            auto track = edit::makeMidiTrack(state, name);
+            track.instrument->settings = instrument;
+            track.mixer->volumeDb = volumeDb;
+            track.mixer->pan = pan;
+            AccompanimentStyle style;
+            style.layer = layer;
+            style.rhythm = juce::jlimit(0, 2, request.rhythm);
+            style.riff = request.riff;
+            style.take = take;
+            track.accompaniment = Accompaniment { style, true, {} };
+            accompaniment::regenerate(state, track);
+            const auto id = track.id;
+            ids.push_back(id);
+            edit::addTrack(state, std::move(track));
+            return id;
+        };
+        if (request.drums)
+            if (const auto id = accompaniment::addRockDrums(state); id != juce::Uuid())
+                ids.push_back(id);
+        if (request.bass)
+            add(AccompanimentStyle::Layer::rockBass, 0, accompaniment::layerName(AccompanimentStyle::Layer::rockBass) + text(" (Akkorde)"),
+                GuitarSampler::settingsFor(GuitarSampler::bassBankId()), accompaniment::rockBassVolumeDb, 0.0f);
+        if (request.guitars)
+        {
+            // Two takes, not one copied: only different playing left and right sounds wide.
+            const auto name = accompaniment::layerName(AccompanimentStyle::Layer::guitar);
+            left = add(AccompanimentStyle::Layer::guitar, 0, name + text(" L (Akkorde)"), GuitarSampler::settingsFor(GuitarSampler::guitarBankId(), 0), accompaniment::rockGuitarVolumeDb, -1.0f);
+            right = add(AccompanimentStyle::Layer::guitar, 1, name + text(" R (Akkorde)"), GuitarSampler::settingsFor(GuitarSampler::guitarBankId(), 1), accompaniment::rockGuitarVolumeDb, 1.0f);
+        }
+        if (request.organ)
+            add(AccompanimentStyle::Layer::organ, 0, accompaniment::layerName(AccompanimentStyle::Layer::organ) + text(" (Akkorde)"),
+                Organ::settingsFor(Organ::rockPresetId()), accompaniment::rockOrganVolumeDb, 0.0f);
+    });
+    if (left != juce::Uuid() && request.guitarLeft.isValid())
+        setTrackFx(left, request.guitarLeft, true, false);
+    if (right != juce::Uuid() && request.guitarRight.isValid())
+        setTrackFx(right, request.guitarRight, true, false);
+    if (current.chords.empty())
+        message(text("Noch keine Akkorde – Gitarren und Bass entstehen, sobald Akkorde in der Leiste stehen. Das Schlagzeug legt man dann im Drum-Arrangement an."));
+    else if (request.guitars && ! (request.guitarLeft.isValid() && request.guitarRight.isValid()))
+        message(text("Kein Verstärker-Modell gefunden – die Gitarrenspuren sind trocken (DI). In den Spur-Effekten einen Amp und eine Box wählen."));
+    return ids;
+}
+
+void ArrangementController::setDrumHumanise(const juce::Uuid& trackId, bool on)
+{
+    perform(text("Drums menschlich spielen"), [&](ArrangementState& state)
+    {
+        if (auto* track = state.findTrack(trackId); track != nullptr && track->drums)
+            track->humanise = on;
+    });
+}
+
 void ArrangementController::setAccompanimentStyle(const juce::Uuid& trackId, const AccompanimentStyle& style)
 {
     perform(text("Begleitung ändern"), [&](ArrangementState& state)
     {
-        if (auto* track = state.findTrack(trackId); track != nullptr && track->accompaniment)
+        for (auto& track : state.tracks)
         {
-            track->accompaniment->style = style;
-            accompaniment::regenerate(state, *track);
+            if (! track.accompaniment)
+                continue;
+            const auto doubled = style.layer == AccompanimentStyle::Layer::guitar && track.accompaniment->linked
+                              && track.accompaniment->style.layer == AccompanimentStyle::Layer::guitar;
+            if (track.id != trackId && ! doubled)
+                continue;
+            auto applied = style;
+            if (track.id != trackId)
+                applied.take = track.accompaniment->style.take;
+            track.accompaniment->style = applied;
+            accompaniment::regenerate(state, track);
         }
     });
 }

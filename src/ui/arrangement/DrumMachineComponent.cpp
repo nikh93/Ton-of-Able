@@ -121,6 +121,15 @@ DrumMachineComponent::DrumMachineComponent(daw::ArrangementController& c, const 
     clear.onClick = [this] { editPattern("Pattern leeren", [](daw::DrumPattern& p) { for (auto& lane : p.velocity) lane.fill(0); }); };
     addAndMakeVisible(audition);
     addAndMakeVisible(clear);
+    humanise.setButtonText(text("Menschlich"));
+    humanise.setTooltip(text("Die ganze Spur wird wie von einem Schlagzeuger gespielt: jeder Schlag minimal früher oder später und etwas "
+                             "härter oder weicher – an derselben Stelle des Songs immer gleich, auch im Export."));
+    humanise.setClickingTogglesState(true);
+    humanise.setColour(juce::TextButton::buttonOnColourId, Theme::amber());
+    humanise.setColour(juce::TextButton::textColourOnId, Theme::onText());
+    humanise.setToggleState(track() != nullptr && track()->humanise, juce::dontSendNotification);
+    humanise.onClick = [this] { controller.setDrumHumanise(trackId, humanise.getToggleState()); };
+    addAndMakeVisible(humanise);
 
     for (const auto count : { 1, 2, 4, 8, 16, 32 })
         bars.addItem(juce::String(count) + (count == 1 ? " Takt" : " Takte"), count);
@@ -137,7 +146,7 @@ DrumMachineComponent::DrumMachineComponent(daw::ArrangementController& c, const 
 
     refreshSources();
     selectPattern(selected);
-    setSize(1040, 600);
+    setSize(1100, 600);
     startTimerHz(30);
 }
 
@@ -247,6 +256,7 @@ void DrumMachineComponent::refreshControls()
     refreshMorePatterns();
     const auto* t = track();
     title.setText(text("Drumcomputer: ") + (t != nullptr ? t->name : juce::String()), juce::dontSendNotification);
+    humanise.setToggleState(t != nullptr && t->humanise, juce::dontSendNotification);
     if (const auto* p = pattern())
     {
         length.setSelectedId(p->steps, juce::dontSendNotification);
@@ -488,17 +498,19 @@ void DrumMachineComponent::resized()
         button->setBounds(controls.removeFromLeft(32));
     }
     controls.removeFromLeft(12);
-    length.setBounds(controls.removeFromLeft(130));
+    length.setBounds(controls.removeFromLeft(116));
     controls.removeFromLeft(12);
     swingLabel.setBounds(controls.removeFromLeft(48));
-    swing.setBounds(controls.removeFromLeft(juce::jlimit(90, 170, controls.getWidth() - 470)));
+    swing.setBounds(controls.removeFromLeft(juce::jlimit(90, 170, controls.getWidth() - 532)));
     controls.removeFromLeft(12);
-    audition.setBounds(controls.removeFromLeft(110));
+    audition.setBounds(controls.removeFromLeft(96));
     controls.removeFromLeft(6);
-    clear.setBounds(controls.removeFromLeft(70));
-    insert.setBounds(controls.removeFromRight(170));
+    clear.setBounds(controls.removeFromLeft(64));
+    controls.removeFromLeft(6);
+    humanise.setBounds(controls.removeFromLeft(96));
+    insert.setBounds(controls.removeFromRight(150));
     controls.removeFromRight(6);
-    bars.setBounds(controls.removeFromRight(100));
+    bars.setBounds(controls.removeFromRight(92));
 
     area.removeFromTop(26);
     area.removeFromBottom(28);

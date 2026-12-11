@@ -17,9 +17,52 @@ struct ChordTones
 /** The chord with the colour of the style added (subtle: add9, rich: 7, 9, 11 / 13). */
 [[nodiscard]] ChordTones coloured(ChordTones, int colour);
 
+/** How the rock layers play a bar: verse - palm-muted eighths with open
+    accents, chorus - open strumming, drive - open downstrokes (further kinds
+    of parts), ending - the chord is struck once and rings. */
+enum class Energy { verse, chorus, drive, ending };
+/** The form of the song, bar by bar, read the way the drum auto mode reads it
+    (grooves::autoFill): from the parts of the chord progression editor - the
+    first kind of part is the verse, the second the chorus - else verse,
+    verse, chorus, chorus in phrases of eight bars (four for short songs). The
+    last bar is the ending. */
+struct SongForm
+{
+    int firstBar = 0;
+    std::vector<Energy> bars;      // from firstBar
+    std::vector<bool> phraseEnds;  // every fourth bar of a part and its last one: played with a variation
+    std::vector<int> partBars;     // the bar's number within its part (riffs span two bars)
+    // What the drum track plays (the first one with clips), so that bass and
+    // guitar can play with it: per bar, bit n = a hit on the n-th sixteenth.
+    int drumSteps = 0;             // sixteenths per bar; 0: no drum track
+    std::vector<juce::uint64> kicks, snares;
+
+    [[nodiscard]] Energy at(int bar) const noexcept;
+    [[nodiscard]] bool variation(int bar) const noexcept;
+    [[nodiscard]] int partBar(int bar) const noexcept;
+    [[nodiscard]] juce::uint64 kick(int bar) const noexcept;
+    [[nodiscard]] juce::uint64 snare(int bar) const noexcept;
+    [[nodiscard]] int endBar() const noexcept { return firstBar + static_cast<int>(bars.size()); }
+};
+[[nodiscard]] SongForm songForm(const ArrangementState&);
+/** Organ keys know no force (Organ): a note below organFullFromVelocity pulls the soft registration,
+    a louder one the full registration, and one of at least organFastFromVelocity also turns the
+    rotary speaker to fast. The generated part plays the three velocities that follow: the first
+    verse soft, a verse after a chorus with the full registration, the chorus full and fast. */
+constexpr int organFullFromVelocity = 64, organFastFromVelocity = 96, organSoftVelocity = 48, organSlowVelocity = 80, organFastVelocity = 112;
+/** The riffs of the rock guitar (AccompanimentStyle::riff), for menus. */
+[[nodiscard]] juce::StringArray riffNames();
+
+/** Velocities of the rock guitar layer: below GuitarSampler::palmMuteBelow a
+    stroke is palm-muted, from there on open. level 0.4 ... 1. */
+[[nodiscard]] int mutedVelocity(double level) noexcept;
+[[nodiscard]] int openVelocity(double level) noexcept;
+
 /** The notes of one layer over these chords, in quarter notes from fromBar.
-    quartersPerBar: a bar's length in quarter notes (time signature). */
-[[nodiscard]] MidiNotes generate(const std::vector<ChordSymbol>&, const AccompanimentStyle&, double quartersPerBar, double fromBar = 0.0);
+    quartersPerBar: a bar's length in quarter notes (time signature).
+    form: for the rock layers (null: every bar is a verse). */
+[[nodiscard]] MidiNotes generate(const std::vector<ChordSymbol>&, const AccompanimentStyle&, double quartersPerBar, double fromBar = 0.0,
+                                 const SongForm* form = nullptr);
 
 /** The clips of a layer: one per run of chords without a gap, named after the layer. */
 [[nodiscard]] std::vector<Clip> makeClips(const ArrangementState&, const AccompanimentStyle&);
@@ -30,6 +73,26 @@ void regenerate(ArrangementState&, Track&);
 /** After an edit: linked tracks whose clips were changed by hand are unlinked,
     the others follow the chords and the time signature. */
 void update(ArrangementState&);
+
+/** The amp model and cabinet (files of the bundled defaults) the rock mode
+    gives a guitar: two different amps left (0) and right (1) through the same
+    4x12 with different microphones. outputDb makes up for the level of the
+    capture, so both guitars are equally loud. */
+struct RockGuitarRig
+{
+    const char* model;
+    const char* cabinet;
+    float outputDb;
+};
+[[nodiscard]] const RockGuitarRig& rockGuitarRig(int side) noexcept;
+/** Track volumes of the rock mode: a balanced mix that leaves headroom on the master. */
+constexpr float rockGuitarVolumeDb = -2.0f, rockBassVolumeDb = -2.0f, rockDrumVolumeDb = -4.0f, rockOrganVolumeDb = -2.0f;
+
+/** Rock mode: adds a drum track made by the drum auto mode in the style
+    "Rock", the groove of every part chosen to match what the guitars play
+    there (closed hi-hat under palm mutes, the ride when they open up), played
+    humanised. Returns its id (null without chords). */
+juce::Uuid addRockDrums(ArrangementState&);
 
 [[nodiscard]] juce::String layerName(AccompanimentStyle::Layer);
 } // namespace daw::accompaniment

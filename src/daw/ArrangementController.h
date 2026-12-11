@@ -10,6 +10,7 @@
 #include "Arrangement.h"
 #include "ArrangementEngine.h"
 #include "AudioCodecs.h"
+#include "Organ.h"
 #include "TimeStretcher.h"
 
 namespace daw
@@ -87,6 +88,10 @@ public:
     juce::Uuid addMidiTrack(const juce::String& name = {});
     /** Replaces the sound source of a drum or MIDI track (kit, synth or VST3 settings). */
     juce::Result setTrackInstrument(const juce::Uuid& trackId, const juce::ValueTree& settings);
+    /** New settings for a track's tonewheel organ: drawbars, percussion, vibrato and rotary speaker
+        change while it sounds, another overdrive replaces the instrument. A track with another
+        instrument gets an organ. */
+    juce::Result setOrganSettings(const juce::Uuid& trackId, const Organ::Settings&);
     /** Inserts a clip playing patternIndex for the given number of bars. */
     juce::Uuid insertPatternClip(const juce::Uuid& trackId, int patternIndex, juce::int64 start, int bars);
     /** Inserts an empty MIDI clip of the given number of bars on a MIDI track. */
@@ -105,7 +110,25 @@ public:
     };
     /** Adds one track per layer (one undo step); returns their ids. */
     std::vector<juce::Uuid> createAccompaniment(const AccompanimentRequest&);
-    /** New style for an accompaniment track; regenerates and links it again. */
+    /** Rock mode: a band from the lead sheet - a rhythm guitar played twice
+        (two takes, hard left and right, each through its own amp), a picked
+        bass and a drum track that follows the parts of the song. */
+    struct RockRequest
+    {
+        bool guitars = true;
+        bool bass = true;
+        bool drums = true;
+        bool organ = false;                       // a tonewheel organ holding the chords
+        int rhythm = 1;                           // guitars: 0 palm mutes, 1 by song part, 2 open
+        int riff = 3;                             // guitars: accompaniment::riffNames
+        juce::ValueTree guitarLeft, guitarRight;  // effect chain of each guitar (amp and cabinet); invalid: none
+    };
+    /** Adds the tracks (one undo step); returns their ids. */
+    std::vector<juce::Uuid> createRockAccompaniment(const RockRequest&);
+    /** Drum tracks: play the patterns with small variations of timing and force. */
+    void setDrumHumanise(const juce::Uuid& trackId, bool on);
+    /** New style for an accompaniment track; regenerates and links it again.
+        The linked rock guitars play one part: a new rhythm or riff goes to all of them. */
     void setAccompanimentStyle(const juce::Uuid& trackId, const AccompanimentStyle&);
     /** Generates the clips from the chords again (hand edits are replaced) and links the track. */
     void relinkAccompaniment(const juce::Uuid& trackId);
