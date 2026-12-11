@@ -10,6 +10,7 @@
 #include "DawText.h"
 #include "DrumStyles.h"
 #include "GuitarSampler.h"
+#include "Harmony.h"
 #include "Organ.h"
 #include "Synth.h"
 
@@ -798,104 +799,34 @@ juce::Uuid ArrangementController::addMidiTrack(const juce::String& name)
 
 std::vector<juce::Uuid> ArrangementController::createAccompaniment(const AccompanimentRequest& request)
 {
-    std::vector<juce::Uuid> ids;
-    juce::Uuid newReturn;
-    int spaceSlot = -1;
-    perform(text("Begleitung aus Akkorden"), [&](ArrangementState& state)
-    {
-        if (request.space)
-        {
-            // One shared "Atmo-Hall" return; a later accompaniment uses it again.
-            for (const auto& track : state.tracks)
-                if (track.isReturn() && track.name.contains("Atmo"))
-                    spaceSlot = track.returnSlot;
-            if (spaceSlot < 0)
-            {
-                if (auto track = edit::makeReturnTrack(state))
-                {
-                    track->name = "Atmo-Hall";
-                    spaceSlot = track->returnSlot;
-                    newReturn = track->id;
-                    edit::addTrack(state, std::move(*track));
-                }
-                else
-                    spaceSlot = 0; // all four returns exist: Hall A
-            }
-        }
-        for (const auto& style : request.layers)
-        {
-            auto track = edit::makeMidiTrack(state, accompaniment::layerName(style.layer) + text(" (Akkorde)"));
-            const auto preset = style.layer == AccompanimentStyle::Layer::bass ? Synth::Preset::sub
-                              : style.layer == AccompanimentStyle::Layer::shimmer ? Synth::Preset::glass
-                              : request.swell ? Synth::Preset::swell : Synth::Preset::atmo;
-            track.instrument->settings = synthInstrumentSettings(preset);
-            track.mixer->volumeDb = style.layer == AccompanimentStyle::Layer::pad ? -3.0f : style.layer == AccompanimentStyle::Layer::bass ? -4.0f : -9.0f;
-            if (spaceSlot >= 0)
-                track.mixer->sendGain[static_cast<size_t>(spaceSlot)] = style.layer == AccompanimentStyle::Layer::bass ? 0.1f
-                                                                       : style.layer == AccompanimentStyle::Layer::shimmer ? 0.8f : 0.55f;
-            track.accompaniment = Accompaniment { style, true, {} };
-            accompaniment::regenerate(state, track);
-            ids.push_back(track.id);
-            edit::addTrack(state, std::move(track));
-        }
-    });
-    if (newReturn != juce::Uuid())
-        setTrackFx(newReturn, request.spaceEffect.isValid() ? request.spaceEffect : returnDefaults ? returnDefaults(spaceSlot) : juce::ValueTree(), true, false);
-    if (current.chords.empty())
-        message(text("Noch keine Akkorde – die Begleitung entsteht, sobald Akkorde in der Leiste stehen."));
-    return ids;
+    JamRequest jam;
+    jam.layers = request;
+    return createJamTrack(jam, text("Begleitung aus Akkorden"));
 }
 
 std::vector<juce::Uuid> ArrangementController::createRockAccompaniment(const RockRequest& request)
 {
-    std::vector<juce::Uuid> ids;
-    juce::Uuid left, right;
-    perform(text("Rock-Begleitung aus Akkorden"), [&](ArrangementState& state)
-    {
-        const auto add = [&](AccompanimentStyle::Layer layer, int take, const juce::String& name, const juce::ValueTree& instrument, float volumeDb, float pan)
-        {
-            auto track = edit::makeMidiTrack(state, name);
-            track.instrument->settings = instrument;
-            track.mixer->volumeDb = volumeDb;
-            track.mixer->pan = pan;
-            AccompanimentStyle style;
-            style.layer = layer;
-            style.rhythm = juce::jlimit(0, 2, request.rhythm);
-            style.riff = request.riff;
-            style.take = take;
-            track.accompaniment = Accompaniment { style, true, {} };
-            accompaniment::regenerate(state, track);
-            const auto id = track.id;
-            ids.push_back(id);
-            edit::addTrack(state, std::move(track));
-            return id;
-        };
-        if (request.drums)
-            if (const auto id = accompaniment::addRockDrums(state); id != juce::Uuid())
-                ids.push_back(id);
-        if (request.bass)
-            add(AccompanimentStyle::Layer::rockBass, 0, accompaniment::layerName(AccompanimentStyle::Layer::rockBass) + text(" (Akkorde)"),
-                GuitarSampler::settingsFor(GuitarSampler::bassBankId()), accompaniment::rockBassVolumeDb, 0.0f);
-        if (request.guitars)
-        {
-            // Two takes, not one copied: only different playing left and right sounds wide.
-            const auto name = accompaniment::layerName(AccompanimentStyle::Layer::guitar);
-            left = add(AccompanimentStyle::Layer::guitar, 0, name + text(" L (Akkorde)"), GuitarSampler::settingsFor(GuitarSampler::guitarBankId(), 0), accompaniment::rockGuitarVolumeDb, -1.0f);
-            right = add(AccompanimentStyle::Layer::guitar, 1, name + text(" R (Akkorde)"), GuitarSampler::settingsFor(GuitarSampler::guitarBankId(), 1), accompaniment::rockGuitarVolumeDb, 1.0f);
-        }
-        if (request.organ)
-            add(AccompanimentStyle::Layer::organ, 0, accompaniment::layerName(AccompanimentStyle::Layer::organ) + text(" (Akkorde)"),
-                Organ::settingsFor(Organ::rockPresetId()), accompaniment::rockOrganVolumeDb, 0.0f);
-    });
-    if (left != juce::Uuid() && request.guitarLeft.isValid())
-        setTrackFx(left, request.guitarLeft, true, false);
-    if (right != juce::Uuid() && request.guitarRight.isValid())
-        setTrackFx(right, request.guitarRight, true, false);
-    if (current.chords.empty())
-        message(text("Noch keine Akkorde – Gitarren und Bass entstehen, sobald Akkorde in der Leiste stehen. Das Schlagzeug legt man dann im Drum-Arrangement an."));
-    else if (request.guitars && ! (request.guitarLeft.isValid() && request.guitarRight.isValid()))
+    JamRequest jam;
+    jam.band = true;
+    jam.rock = request;
+    return createJamTrack(jam, text("Rock-Begleitung aus Akkorden"));
+}
+
+std::vector<juce::Uuid> ArrangementController::createJamTrack(const JamRequest& request, const juce::String& description)
+{
+    accompaniment::JamResult made;
+    perform(description.isNotEmpty() ? description : text("Jam-Track erzeugen"), [&](ArrangementState& state) { made = accompaniment::buildJam(state, request); });
+    if (made.guitarLeft != juce::Uuid() && request.rock.guitarLeft.isValid())
+        setTrackFx(made.guitarLeft, request.rock.guitarLeft, true, false);
+    if (made.guitarRight != juce::Uuid() && request.rock.guitarRight.isValid())
+        setTrackFx(made.guitarRight, request.rock.guitarRight, true, false);
+    if (made.newReturn != juce::Uuid())
+        setTrackFx(made.newReturn, request.layers.spaceEffect.isValid() ? request.layers.spaceEffect : returnDefaults ? returnDefaults(made.spaceSlot) : juce::ValueTree(), true, false);
+    if (! made.tracks.empty() && current.chords.empty())
+        message(text("Noch keine Akkorde – die Spuren füllen sich, sobald Akkorde in der Leiste stehen. Ein Schlagzeug legt man dann im Drum-Arrangement an."));
+    else if (made.guitarLeft != juce::Uuid() && ! (request.rock.guitarLeft.isValid() && request.rock.guitarRight.isValid()))
         message(text("Kein Verstärker-Modell gefunden – die Gitarrenspuren sind trocken (DI). In den Spur-Effekten einen Amp und eine Box wählen."));
-    return ids;
+    return made.tracks;
 }
 
 void ArrangementController::setDrumHumanise(const juce::Uuid& trackId, bool on)

@@ -40,10 +40,16 @@ ChordTrackBar::ChordTrackBar(daw::ArrangementController& c, const TimelineCompon
     : controller(c), timeline(t), labelWidth(width)
 {
     setTooltip(text("Lead-Sheet: Takt anklicken und Akkord tippen (z. B. Am7, G/H). Zwei Akkorde wie „Am G“ teilen den Takt. "
-                    "Enter übernimmt, Tab springt zum nächsten Takt, Shift+Klick wählt eine Takthälfte, Rechtsklick: ganzer/halber Takt, löschen, Akkordfolgen-Editor mit Bibliothek und Auto-Modus, Begleitung erzeugen."));
+                    "Enter übernimmt, Tab springt zum nächsten Takt, Shift+Klick wählt eine Takthälfte, Rechtsklick: ganzer/halber Takt, löschen, Akkordfolgen-Editor mit Bibliothek und Auto-Modus. "
+                    "„Jam-Track …“ links erzeugt Akkordfolge, Schlagzeug und Band in einem Schritt."));
 }
 
 ChordTrackBar::~ChordTrackBar() = default;
+
+juce::Rectangle<int> ChordTrackBar::jamZone() const
+{
+    return getLocalBounds().removeFromLeft(labelWidth).withTrimmedLeft(78).withTrimmedRight(70);
+}
 
 double ChordTrackBar::samplesPerBar() const { return controller.grid().samplesPerBar(); }
 float ChordTrackBar::barToX(double bar) const { return static_cast<float>(labelWidth) + timeline.sampleToX(bar * samplesPerBar()); }
@@ -89,6 +95,9 @@ void ChordTrackBar::paint(juce::Graphics& g)
     g.drawText(text("AKKORDE"), label, juce::Justification::centredLeft);
     g.setFont(juce::FontOptions(12.0f));
     g.drawText(text("Editor …"), label, juce::Justification::centredRight);
+    // The way into "Jam-Track erstellen", where it is seen.
+    g.setColour(Theme::amberBright());
+    g.drawText(text("Jam-Track …"), jamZone(), juce::Justification::centred);
 
     juce::Graphics::ScopedSaveState save(g);
     g.reduceClipRegion(getLocalBounds().withTrimmedLeft(labelWidth));
@@ -124,7 +133,13 @@ void ChordTrackBar::mouseDown(const juce::MouseEvent& event)
 {
     if (event.position.x < static_cast<float>(labelWidth))
     {
-        // The label opens the progression editor.
+        if (jamZone().contains(event.getPosition()))
+        {
+            if (onAccompaniment)
+                onAccompaniment();
+            return;
+        }
+        // The rest of the label opens the progression editor.
         if (onOpenEditor)
             onOpenEditor(std::max(0, static_cast<int>(std::floor(xToBar(static_cast<float>(labelWidth))))));
         return;
@@ -230,7 +245,7 @@ void ChordTrackBar::showMenu(double bar)
     });
     menu.addSeparator();
     menu.addItem(text("Akkordfolgen-Editor & Bibliothek …"), onOpenEditor != nullptr, false, [this, bar] { if (onOpenEditor) onOpenEditor(static_cast<int>(bar)); });
-    menu.addItem(text("Begleitung aus Akkorden erzeugen …"), onAccompaniment != nullptr, false, [this] { if (onAccompaniment) onAccompaniment(); });
+    menu.addItem(text("Jam-Track erstellen … (Akkorde, Schlagzeug, Band)"), onAccompaniment != nullptr, false, [this] { if (onAccompaniment) onAccompaniment(); });
     menu.addSeparator();
     menu.addItem(text("Akkord löschen"), first != nullptr || second != nullptr, false, [this, bar]
     {

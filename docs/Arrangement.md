@@ -227,9 +227,23 @@ Rechtsklick auf den Kopf einer Drum-Spur (oder in ihre Spur) → **Drum-Arrangem
 - Patterns aus der Bibliothek, die über die acht Plätze A–H hinausgehen, erreicht man im Drumcomputer über die Auswahl **Weitere: …** oben – dort lassen sie sich bearbeiten wie A–H.
 - **In Drum-Spur schreiben** ersetzt die Clips in den Bereichen der Abschnitte (ein Schritt für Rückgängig); gleiche Takte hintereinander werden ein Clip. Die Abschnitte werden mit der Spur gespeichert.
 
+## Jam-Track erstellen
+
+Ein Dialog für alles, was sich erzeugen lässt – Akkordfolge, Schlagzeug und die Instrumente, die die Akkorde spielen. Er öffnet sich über **„Jam-Track …“** links in der Akkordleiste, über **+ Spur → Jam-Track erstellen …** oder per Rechtsklick in die Akkordleiste.
+
+1. **Stil** – *Rock-Band* (Gitarren über Verstärker-Modelle, Bass, Schlagzeug, Orgel) oder *Sphärisch* (Synth-Flächen). Daneben das **Tempo**; in einem leeren Projekt schlägt der Schlagzeug-Stil eines vor.
+2. **Umfang** – eine Entscheidung, wie viel entstehen soll: **Nur Akkorde** · **Akkorde + Schlagzeug** · **Ganze Band** (bzw. *Alle Flächen*). Die Stufe schaltet die Bausteine darunter.
+3. **Bausteine** – je eine Zeile mit Schalter, Namen und einem Satz, was entsteht: *Akkordfolge würfeln*, *Schlagzeug*, dazu im Rock-Stil *E-Bass*, *Rhythmusgitarren*, *Hammond-Orgel*, im sphärischen Stil *Pad*, *Sub-Bass*, *Shimmer*, *Raum*. Jede Kombination ist erlaubt – etwa nur Schlagzeug zu vorhandenen Akkorden.
+4. **Anpassen** rechts in der Zeile klappt die wenigen Einstellungen eines Bausteins auf (immer nur einer): Grundton, Tonleiter, Länge und die gewürfelte Folge mit **Neu würfeln**; der Groove-Stil des Schlagzeugs; Spielweise und Riff der Gitarren; die Registrierung der Orgel; Lage, Farben und Swell des Pads; der Rhythmus des Shimmers. Was gewählt ist, steht danach in der Zeile.
+
+- Der Dialog sieht ins Projekt: Stehen schon Akkorde in der Leiste, bleibt *Akkordfolge würfeln* aus (eingeschaltet ersetzt es sie – die Zeile sagt das). Eine Drum-Spur oder Stimme, die es schon gibt, wird nicht ein zweites Mal angelegt, solange man sie nicht einschaltet.
+- Die Zeile unten sagt, was **Erzeugen** tut (z. B. „16 Takte Akkorde, 4 neue Spuren, Tempo 120 BPM“). Alles zusammen ist **ein** Schritt für Rückgängig (Strg+Z).
+- Bedienung ohne Maus: Tab wandert durch die Elemente, Leertaste schaltet, Enter erzeugt, Esc bricht ab; alle Elemente sind für Bildschirmleser benannt.
+- Das Schlagzeug gibt es hier in jedem Stil der Groove-Bibliothek (Rock, Pop, Funk, Blues/Shuffle …); es folgt den Songteilen der Akkordfolge. Feinheiten bleiben im Drum-Arrangement, die Akkordfolge im Akkordfolgen-Editor.
+
 ## Begleitung aus Akkorden
 
-Rechtsklick in die Akkordleiste → **Begleitung aus Akkorden erzeugen …** macht aus den Akkorden eine Begleitung. Oben im Dialog wählt man den **Stil**: **Sphärisch** (Synth-Flächen, wie unten beschrieben) oder **Rock** (Gitarren über Verstärker-Modelle, Bass und Schlagzeug – siehe [Rock-Modus](#rock-modus-gitarren-über-nam-bass-schlagzeug)). Beide lassen sich nebeneinander verwenden.
+Die Instrumente des Jam-Tracks im Einzelnen. Ein Klick auf das Schild **AKKORDE** einer erzeugten Spur öffnet den Dialog **Begleitung aus Akkorden** für diese Spur (Stil ändern). Es gibt zwei Stile: **Sphärisch** (Synth-Flächen, wie unten beschrieben) und **Rock** (Gitarren über Verstärker-Modelle, Bass und Schlagzeug – siehe [Rock-Modus](#rock-modus-gitarren-über-nam-bass-schlagzeug)). Beide lassen sich nebeneinander verwenden.
 
 Im Stil *Sphärisch* wird jede gewählte Ebene eine eigene MIDI-Spur:
 

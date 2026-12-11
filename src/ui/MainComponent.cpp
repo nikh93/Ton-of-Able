@@ -2066,6 +2066,16 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
             snapshotOf(accompaniment, "window-accompaniment");
             accompaniment.setRockMode(true);
             snapshotOf(accompaniment, "window-accompaniment-rock");
+            nam::ui::JamTrackPanel jam(arrangementController, {}, {});
+            snapshotOf(jam, "window-jam-track");
+            jam.show(0, 2, nam::ui::JamTrackPanel::chords);
+            snapshotOf(jam, "window-jam-track-chords");
+            jam.show(0, 2, nam::ui::JamTrackPanel::guitars);
+            snapshotOf(jam, "window-jam-track-guitars");
+            jam.show(0, 1, -1);
+            snapshotOf(jam, "window-jam-track-drums");
+            jam.show(1, 2, nam::ui::JamTrackPanel::pad);
+            snapshotOf(jam, "window-jam-track-atmo");
             nam::ui::OrganEditor organ(arrangementController, juce::Uuid::null());
             for (auto* child : organ.getChildren())
                 child->setEnabled(true);

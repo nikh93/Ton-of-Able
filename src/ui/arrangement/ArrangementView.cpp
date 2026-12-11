@@ -84,7 +84,7 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
     addAndMakeVisible(timeline);
     addAndMakeVisible(exportRange);
     addAndMakeVisible(chordBar);
-    chordBar.onAccompaniment = [this] { openAccompaniment({}); };
+    chordBar.onAccompaniment = [this] { openJamTrack(); };
     chordBar.onOpenEditor = [this](int bar) { openProgressionEditor(bar); };
     for (auto* bar : { &horizontal, &vertical })
     {
@@ -339,6 +339,23 @@ void ArrangementView::openAccompaniment(const juce::Uuid& trackId)
     window->setResizeLimits(size.getWidth(), size.getHeight(), size.getWidth(), size.getHeight());
     window->setResizable(false, false);
     window->centreWithSize(size.getWidth(), size.getHeight());
+    window->setVisible(true);
+    window->toFront(true);
+    accompanimentWindow = std::move(window);
+}
+
+void ArrangementView::openJamTrack()
+{
+    auto panel = std::make_unique<JamTrackPanel>(controller, createSpaceEffect, createGuitarSound);
+    panel->onDone = [this] { juce::MessageManager::callAsync([safe = juce::Component::SafePointer<ArrangementView>(this)] { if (safe != nullptr) safe->accompanimentWindow.reset(); }); };
+    const auto size = panel->getBounds();
+    // The window follows the panel, which grows when a block's options are opened.
+    auto window = std::make_unique<FxWindow>(std::move(panel));
+    window->setName(daw::text("Jam-Track erstellen"));
+    window->setResizeLimits(200, 200, 4000, 4000); // not by hand, but free to follow the panel
+    window->setResizable(false, false);
+    window->centreWithSize(size.getWidth(), size.getHeight());
+    window->setTopLeftPosition(window->getX(), std::max(40, window->getY() - 120));
     window->setVisible(true);
     window->toFront(true);
     accompanimentWindow = std::move(window);
@@ -854,6 +871,8 @@ void ArrangementView::showProjectMenu()
 void ArrangementView::showAddTrackMenu(juce::Component& target)
 {
     juce::PopupMenu menu;
+    menu.addItem(text("Jam-Track erstellen … (Akkorde, Schlagzeug, Band)"), [this] { openJamTrack(); });
+    menu.addSeparator();
     menu.addSectionHeader(text("Neue Spur"));
     menu.addItem(text("Audiospur mit NAM-Rig (bearbeitet)\tCtrl+T"), [this] { controller.addTrack({}, -1); });
     for (const auto& input : controller.availableInputs())

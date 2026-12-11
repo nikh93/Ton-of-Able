@@ -93,6 +93,50 @@ constexpr float rockGuitarVolumeDb = -2.0f, rockBassVolumeDb = -2.0f, rockDrumVo
     there (closed hi-hat under palm mutes, the ride when they open up), played
     humanised. Returns its id (null without chords). */
 juce::Uuid addRockDrums(ArrangementState&);
+/** The same in any style of the groove library (grooves::genres); the rock style gets the grooves of the song parts. */
+juce::Uuid addDrums(ArrangementState&, const juce::String& genre);
 
 [[nodiscard]] juce::String layerName(AccompanimentStyle::Layer);
+
+/** Synth layers from the lead sheet: MIDI tracks whose clips follow the chords. */
+struct LayersRequest
+{
+    std::vector<AccompanimentStyle> layers;
+    bool swell = false;           // the pad fades in slowly on every chord
+    bool space = true;            // send the layers to an "Atmo-Hall" return track
+    juce::ValueTree spaceEffect;  // its effect settings (invalid: the return defaults)
+};
+/** Rock: a band from the lead sheet - a rhythm guitar played twice (two takes,
+    hard left and right, each through its own amp), a picked bass, a tonewheel
+    organ and a drum track that follows the parts of the song. */
+struct BandRequest
+{
+    bool guitars = true;
+    bool bass = true;
+    bool drums = true;
+    bool organ = false;                       // a tonewheel organ holding the chords
+    int rhythm = 1;                           // guitars: 0 palm mutes, 1 by song part, 2 open
+    int riff = 3;                             // guitars: riffNames
+    juce::String drumGenre = "Rock";          // drums: a style of grooves::genres
+    juce::String organPreset;                 // organ: a registration of Organ::presets (empty: rock)
+    juce::ValueTree guitarLeft, guitarRight;  // effect chain of each guitar (amp and cabinet); invalid: none
+};
+/** A jam track in one go: a chord progression for the lead sheet, a tempo,
+    and the tracks that play it - as much of it as wanted. */
+struct JamRequest
+{
+    std::vector<ChordSection> chordSections;  // not empty: replaces the lead sheet
+    double bpm = 0.0;                          // above 0: the new tempo
+    bool band = false;                         // the tracks of rock (those switched on in it)
+    BandRequest rock;
+    LayersRequest layers;                      // synth layers (none: no tracks)
+};
+/** What was added: the caller gives the guitars their amps and a new "Atmo-Hall" return its effect. */
+struct JamResult
+{
+    std::vector<juce::Uuid> tracks;
+    juce::Uuid guitarLeft, guitarRight, newReturn;
+    int spaceSlot = -1;
+};
+JamResult buildJam(ArrangementState&, const JamRequest&);
 } // namespace daw::accompaniment

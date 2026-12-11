@@ -18,7 +18,7 @@ public:
     ~ChordTrackBar() override;
     /** Repaints when the view or the chords changed (called from the view's timer). */
     void update();
-    /** "Begleitung erzeugen …" in the context menu. */
+    /** "Jam-Track erstellen …": the label's "Jam-Track …" and the context menu. */
     std::function<void()> onAccompaniment;
     /** The chord progression editor, starting at this bar (0-based). */
     std::function<void(int bar)> onOpenEditor;
@@ -29,6 +29,8 @@ public:
 
 private:
     class Editor;
+    /** Where "Jam-Track …" stands in the label. */
+    [[nodiscard]] juce::Rectangle<int> jamZone() const;
     [[nodiscard]] float barToX(double bar) const;
     [[nodiscard]] double xToBar(float x) const;
     [[nodiscard]] double samplesPerBar() const;

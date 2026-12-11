@@ -10,6 +10,8 @@
 #include "DrumStyles.h"
 #include "GuitarSampler.h"
 #include "Organ.h"
+#include "Synth.h"
+#include "Harmony.h"
 
 namespace daw::accompaniment
 {
@@ -1212,14 +1214,19 @@ const RockGuitarRig& rockGuitarRig(int side) noexcept
 
 juce::Uuid addRockDrums(ArrangementState& state)
 {
+    return addDrums(state, "Rock");
+}
+
+juce::Uuid addDrums(ArrangementState& state, const juce::String& genre)
+{
     const auto form = songForm(state);
     if (form.bars.empty())
         return {};
     const auto steps = grooves::stepsPerBar(state);
     juce::Random random(20240417); // the same song gives the same drums
     const auto hasParts = std::any_of(state.chordSections.begin(), state.chordSections.end(), [](const ChordSection& part) { return part.bars > 0; });
-    auto result = hasParts ? grooves::autoFill(state.chordSections, steps, random, "Rock")
-                           : grooves::autoFill(form.firstBar, static_cast<int>(form.bars.size()), steps, random, "Rock");
+    auto result = hasParts ? grooves::autoFill(state.chordSections, steps, random, genre)
+                           : grooves::autoFill(form.firstBar, static_cast<int>(form.bars.size()), steps, random, genre);
     if (result.sections.empty())
         return {};
     const auto rock = grooves::find("Rock", steps, false);
@@ -1245,7 +1252,7 @@ juce::Uuid addRockDrums(ArrangementState& state)
                 result.patterns.push_back(*pattern);
         }
 
-    auto track = edit::makeDrumTrack(state, text("Drums (Rock)"));
+    auto track = edit::makeDrumTrack(state, text("Drums (") + result.genre + ")");
     track.humanise = true;
     track.mixer->volumeDb = rockDrumVolumeDb;
     const auto id = track.id;
@@ -1356,5 +1363,130 @@ void update(ArrangementState& state)
         else
             regenerate(state, track);
     }
+}
+
+namespace
+{
+/** The synth layers of an accompaniment and, if wanted, their "Atmo-Hall" return. */
+struct LayersAdded
+{
+    juce::Uuid newReturn;
+    int spaceSlot = -1;
+};
+
+LayersAdded addSynthLayers(ArrangementState& state, const LayersRequest& request, std::vector<juce::Uuid>& ids)
+{
+    LayersAdded added;
+    if (request.layers.empty())
+        return added;
+    if (request.space)
+    {
+        // One shared "Atmo-Hall" return; a later accompaniment uses it again.
+        for (const auto& track : state.tracks)
+            if (track.isReturn() && track.name.contains("Atmo"))
+                added.spaceSlot = track.returnSlot;
+        if (added.spaceSlot < 0)
+        {
+            if (auto track = edit::makeReturnTrack(state))
+            {
+                track->name = "Atmo-Hall";
+                added.spaceSlot = track->returnSlot;
+                added.newReturn = track->id;
+                edit::addTrack(state, std::move(*track));
+            }
+            else
+                added.spaceSlot = 0; // all four returns exist: Hall A
+        }
+    }
+    for (const auto& style : request.layers)
+    {
+        auto track = edit::makeMidiTrack(state, layerName(style.layer) + text(" (Akkorde)"));
+        const auto preset = style.layer == AccompanimentStyle::Layer::bass ? Synth::Preset::sub
+                          : style.layer == AccompanimentStyle::Layer::shimmer ? Synth::Preset::glass
+                          : request.swell ? Synth::Preset::swell : Synth::Preset::atmo;
+        track.instrument->settings = synthInstrumentSettings(preset);
+        track.mixer->volumeDb = style.layer == AccompanimentStyle::Layer::pad ? -3.0f : style.layer == AccompanimentStyle::Layer::bass ? -4.0f : -9.0f;
+        if (added.spaceSlot >= 0)
+            track.mixer->sendGain[static_cast<size_t>(added.spaceSlot)] = style.layer == AccompanimentStyle::Layer::bass ? 0.1f
+                                                                         : style.layer == AccompanimentStyle::Layer::shimmer ? 0.8f : 0.55f;
+        track.accompaniment = Accompaniment { style, true, {} };
+        regenerate(state, track);
+        ids.push_back(track.id);
+        edit::addTrack(state, std::move(track));
+    }
+    return added;
+}
+
+/** The tracks of the rock band; the two guitars are returned for their amps. */
+struct BandAdded
+{
+    juce::Uuid left, right;
+};
+
+BandAdded addBand(ArrangementState& state, const BandRequest& request, std::vector<juce::Uuid>& ids)
+{
+    BandAdded added;
+    const auto add = [&](AccompanimentStyle::Layer layer, int take, const juce::String& name, const juce::ValueTree& instrument, float volumeDb, float pan)
+    {
+        auto track = edit::makeMidiTrack(state, name);
+        track.instrument->settings = instrument;
+        track.mixer->volumeDb = volumeDb;
+        track.mixer->pan = pan;
+        AccompanimentStyle style;
+        style.layer = layer;
+        style.rhythm = juce::jlimit(0, 2, request.rhythm);
+        style.riff = request.riff;
+        style.take = take;
+        track.accompaniment = Accompaniment { style, true, {} };
+        regenerate(state, track);
+        const auto id = track.id;
+        ids.push_back(id);
+        edit::addTrack(state, std::move(track));
+        return id;
+    };
+    // The drums first: the bass plays with their kick drum.
+    if (request.drums)
+        if (const auto id = addDrums(state, request.drumGenre.isNotEmpty() ? request.drumGenre : juce::String("Rock")); id != juce::Uuid())
+            ids.push_back(id);
+    if (request.bass)
+        add(AccompanimentStyle::Layer::rockBass, 0, layerName(AccompanimentStyle::Layer::rockBass) + text(" (Akkorde)"),
+            GuitarSampler::settingsFor(GuitarSampler::bassBankId()), rockBassVolumeDb, 0.0f);
+    if (request.guitars)
+    {
+        // Two takes, not one copied: only different playing left and right sounds wide.
+        const auto name = layerName(AccompanimentStyle::Layer::guitar);
+        added.left = add(AccompanimentStyle::Layer::guitar, 0, name + text(" L (Akkorde)"), GuitarSampler::settingsFor(GuitarSampler::guitarBankId(), 0), rockGuitarVolumeDb, -1.0f);
+        added.right = add(AccompanimentStyle::Layer::guitar, 1, name + text(" R (Akkorde)"), GuitarSampler::settingsFor(GuitarSampler::guitarBankId(), 1), rockGuitarVolumeDb, 1.0f);
+    }
+    if (request.organ)
+        add(AccompanimentStyle::Layer::organ, 0, layerName(AccompanimentStyle::Layer::organ) + text(" (Akkorde)"),
+            Organ::settingsFor(request.organPreset.isNotEmpty() ? request.organPreset : Organ::rockPresetId()), rockOrganVolumeDb, 0.0f);
+    return added;
+}
+} // namespace
+
+JamResult buildJam(ArrangementState& state, const JamRequest& request)
+{
+    JamResult result;
+    if (request.bpm > 0.0)
+        state.bpm = juce::jlimit(20.0, 300.0, request.bpm);
+    if (! request.chordSections.empty())
+    {
+        // A new song: the progression replaces what the lead sheet held.
+        state.chords.clear();
+        state.chordSections = request.chordSections;
+        for (const auto& section : request.chordSections)
+            harmony::apply(state, section);
+    }
+    if (request.band)
+    {
+        const auto band = addBand(state, request.rock, result.tracks);
+        result.guitarLeft = band.left;
+        result.guitarRight = band.right;
+    }
+    const auto layers = addSynthLayers(state, request.layers, result.tracks);
+    result.newReturn = layers.newReturn;
+    result.spaceSlot = layers.spaceSlot;
+    return result;
 }
 } // namespace daw::accompaniment

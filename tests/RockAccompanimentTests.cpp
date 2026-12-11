@@ -4,6 +4,8 @@
 #include "daw/Accompaniment.h"
 #include "daw/DrumStyles.h"
 #include "daw/GuitarSampler.h"
+#include "daw/Harmony.h"
+#include "daw/Organ.h"
 
 namespace
 {
@@ -672,6 +674,100 @@ public:
                 expect(changed.tracks[static_cast<size_t>(guitar)].accompaniment->linked);
                 expect(*changed.tracks[static_cast<size_t>(guitar)].clips[0].notes == *restored.clips[0].notes); // always palm mutes: unchanged
             }
+        }
+
+        beginTest("Jam track: as much as asked for - chords only, with drums, the whole band");
+        {
+            using Jam = accompaniment::JamRequest;
+            juce::Random random(7);
+            const auto rolled = harmony::autoFill(0, 16, random, 4, harmony::Mode::aeolian);
+            expect(! rolled.sections.empty());
+
+            // Only a chord progression: it replaces the lead sheet, no track is made.
+            ArrangementState state;
+            edit::setChord(state, 30, 1.0, "C"); // what stood there before
+            Jam chordsOnly;
+            chordsOnly.chordSections = rolled.sections;
+            auto made = accompaniment::buildJam(state, chordsOnly);
+            expect(made.tracks.empty() && state.tracks.empty());
+            expect(state.chordSections == rolled.sections);
+            expect(! state.chords.empty());
+            for (const auto& chord : state.chords)
+                expect(chord.bar < 16.0);
+            expectWithinAbsoluteError(state.bpm, 120.0, 0.001); // no tempo asked for
+
+            // Chords and drums in another style, with a tempo.
+            ArrangementState withDrums;
+            Jam drums = chordsOnly;
+            drums.bpm = 96.0;
+            drums.band = true;
+            drums.rock = {};
+            drums.rock.guitars = drums.rock.bass = drums.rock.organ = false;
+            drums.rock.drums = true;
+            drums.rock.drumGenre = "Funk";
+            made = accompaniment::buildJam(withDrums, drums);
+            expectEquals(static_cast<int>(made.tracks.size()), 1);
+            expectWithinAbsoluteError(withDrums.bpm, 96.0, 0.001);
+            if (const auto* track = made.tracks.empty() ? nullptr : withDrums.findTrack(made.tracks.front()); track != nullptr)
+            {
+                expect(track->drums && track->humanise && ! track->clips.empty());
+                expect(track->name.contains("Funk"));
+                expect(! track->drumSections.empty());
+                int inStyle = 0;
+                for (const auto& section : track->drumSections)
+                {
+                    expect(! section.groove.startsWith("Rock"), section.groove);
+                    inStyle += section.groove.startsWith("Funk") ? 1 : 0;
+                }
+                expectGreaterThan(inStyle, 0);
+            }
+            else
+                expect(false, "no drum track");
+
+            // The whole band on chords that are there already: they stay.
+            ArrangementState band;
+            for (int bar = 0; bar < 8; ++bar)
+                edit::setChord(band, bar, 1.0, bar % 2 == 0 ? "E" : "A");
+            const auto before = band.chords;
+            Jam whole;
+            whole.band = true;
+            whole.rock.drums = whole.rock.bass = whole.rock.guitars = whole.rock.organ = true;
+            whole.rock.organPreset = "blues";
+            made = accompaniment::buildJam(band, whole);
+            expect(band.chords == before);
+            expectEquals(static_cast<int>(made.tracks.size()), 5); // drums, bass, two guitars, organ
+            expect(made.guitarLeft != juce::Uuid() && made.guitarRight != juce::Uuid() && made.guitarLeft != made.guitarRight);
+            int linked = 0;
+            for (const auto& track : band.tracks)
+            {
+                if (track.accompaniment)
+                {
+                    ++linked;
+                    expect(! track.clips.empty(), track.name);
+                    if (track.accompaniment->style.layer == AccompanimentStyle::Layer::organ)
+                        expect(Organ::settingsFor("blues").isEquivalentTo(track.instrument->settings));
+                }
+            }
+            expectEquals(linked, 4);
+
+            // Synth layers with their shared room; nothing asked for makes nothing.
+            ArrangementState atmo = band;
+            atmo.tracks.clear();
+            Jam layers;
+            for (const auto layer : { AccompanimentStyle::Layer::pad, AccompanimentStyle::Layer::bass })
+            {
+                AccompanimentStyle style;
+                style.layer = layer;
+                layers.layers.layers.push_back(style);
+            }
+            layers.layers.space = true;
+            made = accompaniment::buildJam(atmo, layers);
+            expectEquals(static_cast<int>(made.tracks.size()), 2);
+            expect(made.newReturn != juce::Uuid() && made.spaceSlot >= 0);
+            expectEquals(static_cast<int>(atmo.tracks.size()), 3);
+            ArrangementState untouched;
+            made = accompaniment::buildJam(untouched, Jam {});
+            expect(made.tracks.empty() && untouched.tracks.empty() && untouched.chords.empty());
         }
 
         beginTest("Humanised drum patterns: a little off the grid, the same every time");

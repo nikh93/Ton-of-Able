@@ -8,6 +8,7 @@
 
 #include "TimelineComponent.h"
 #include "AccompanimentPanel.h"
+#include "JamTrackPanel.h"
 #include "ChordProgressionEditor.h"
 #include "ChordTrackBar.h"
 #include "DrumArrangementEditor.h"
@@ -47,6 +48,8 @@ public:
     std::function<juce::ValueTree()> createSpaceEffect;
     /** Effect settings of the rock accompaniment's guitars: an amp model and a cabinet for the left (0) and right (1) one. */
     std::function<juce::ValueTree(int side)> createGuitarSound;
+    /** "Jam-Track erstellen": chord progression, drums and the tracks that play the chords, as much as wanted. */
+    void openJamTrack();
     /** "Begleitung aus Akkorden": creates tracks (null id) or edits one accompaniment track. */
     void openAccompaniment(const juce::Uuid& trackId);
     /** The chord progression editor (sections, library, auto mode), starting at bar. */
