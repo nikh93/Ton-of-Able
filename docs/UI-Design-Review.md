@@ -42,5 +42,6 @@ call-outs, alerts, tooltips, progress bars).
 
 `"JamFoundry.exe" --design-preview="absolute output directory"` writes component snapshots of
 every view at 1020, 1280, 1800 and 2560 px width, of the separate windows and of a real menu and
-call-out, then quits. Snapshots of the current design are in `docs/design-2026-12`. These are
+call-out, then quits. Snapshots of the current design are in `docs/design-2026-12`. They were taken on Windows before the rename; the JamFoundry logo in
+their top bar was inserted afterwards from a Linux snapshot. These are
 rendering checks, not an OS DPI or audio hardware certification.
