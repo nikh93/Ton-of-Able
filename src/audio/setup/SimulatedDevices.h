@@ -28,6 +28,7 @@ struct DeviceSpec
 struct Controls
 {
     std::atomic<bool> cableLoop { false };    // a cable from the output to the input
+    std::atomic<float> howl { 0.0f };         // level of a feedback tone while the cable is in (0: none)
     std::atomic<float> guitarPeak { 0.0f };   // level of a strummed guitar on input 1 (0: silence)
 };
 Controls& controls();

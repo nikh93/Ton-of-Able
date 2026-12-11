@@ -2390,12 +2390,15 @@ void MainComponent::exportSetupPreviews(const juce::File& folder, std::function<
     auto& simulation = setup::simulation::controls();
     simulation.cableLoop.store(false);
     simulation.guitarPeak.store(0.0f);
+    simulation.howl.store(0.0f);
 
     script->steps = {
         [=] { shot("setup-1-interface"); if (auto* w = wizard()) w->pressPrimary(); },
         [=] { shot("setup-2-result"); if (auto* w = wizard()) w->pressPrimary(); },
         [=, &simulation] { shot("setup-3-cable"); simulation.cableLoop.store(true); if (auto* w = wizard()) w->pressPrimary(); },
-        [=] { shot("setup-3-measured"); if (auto* w = wizard()) w->pressPrimary(); },
+        [=, &simulation] { shot("setup-3-measured"); simulation.howl.store(0.03f); if (auto* w = wizard()) w->pressSecondary(); },
+        [=, &simulation] { shot("setup-3-disturbed"); simulation.howl.store(0.0f); if (auto* w = wizard()) w->pressSecondary(); },
+        [=] { if (auto* w = wizard()) w->pressPrimary(); },
         [=, &simulation] { shot("setup-3-cable-still-in"); simulation.cableLoop.store(false); simulation.guitarPeak.store(0.22f); if (auto* w = wizard()) w->pressPrimary(); },
         [=] { shot("setup-4-level"); if (auto* w = wizard()) w->pressPrimary(); },
         [=] { shot("setup-5-done"); if (auto* w = wizard()) w->pressPrimary(); },

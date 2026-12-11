@@ -170,6 +170,15 @@ public:
                 const auto result = findLoopbackDelay(recording.data(), timing.total, sampleRate, 3);
                 expect(result.detected, "delay " + juce::String(delay) + " at " + juce::String(sampleRate));
                 expectEquals(result.delaySamples, delay);
+                expect(! result.disturbed(), "a quiet input is not a howl");
+
+                // A feedback tone under the bursts: flagged, and the measurement still runs.
+                auto howling = recording;
+                for (size_t i = 0; i < howling.size(); ++i)
+                    howling[i] += 0.03f * static_cast<float>(std::sin(juce::MathConstants<double>::twoPi * 2300.0 * static_cast<double>(i) / sampleRate));
+                const auto flagged = findLoopbackDelay(howling.data(), timing.total, sampleRate, 3);
+                expect(flagged.disturbed(), "howl flagged");
+                expect(flagged.idleDb > -36.0 && flagged.idleDb < -30.0, "howl level " + juce::String(flagged.idleDb));
             }
             std::vector<float> noise(static_cast<size_t>(timing.total));
             for (auto& sample : noise)

@@ -117,6 +117,7 @@ private:
     LoopState loopState = LoopState::idle;
     juce::uint32 loopStarted = 0;
     double measuredMs = -1.0, reportedMs = -1.0;
+    bool loopDisturbed = false; // the input was not quiet before the measurement
 
     // Level.
     std::array<float, 2> heldDb { -100.0f, -100.0f }; // loudest stroke of the last seconds

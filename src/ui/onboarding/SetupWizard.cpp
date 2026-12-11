@@ -665,6 +665,8 @@ void SetupWizard::loopbackDone()
         repaint();
         return;
     }
+    // A howl does not stop the measurement; it only tells how far to trust it.
+    loopDisturbed = finished && result.disturbed();
     auto* device = engine.deviceManager().getCurrentAudioDevice();
     if (result.detected && device != nullptr && device->getCurrentSampleRate() > 0.0)
     {
@@ -1134,7 +1136,7 @@ void SetupWizard::paintLoopbackStep(juce::Graphics& g, juce::Rectangle<float> su
 {
     auto inner = surface.reduced(26.0f, 22.0f);
     const auto running = loopState == LoopState::running || loopState == LoopState::checking;
-    const auto colour = loopState == LoopState::success ? ratingColour(setup::rate(measuredMs))
+    const auto colour = loopState == LoopState::success ? (loopDisturbed ? Theme::amber() : ratingColour(setup::rate(measuredMs)))
                       : loopState == LoopState::failed || loopState == LoopState::cableStillIn ? Theme::danger()
                       : Theme::amber();
 
@@ -1193,14 +1195,18 @@ void SetupWizard::paintLoopbackStep(juce::Graphics& g, juce::Rectangle<float> su
     {
         g.setColour(colour.brighter(0.1f));
         g.setFont(Theme::font(34.0f, true));
-        g.drawText(number(measuredMs) + " ms" + de(" · ") + ratingWord(setup::rate(measuredMs)), text.removeFromTop(46), juce::Justification::centred, false);
+        g.drawText(number(measuredMs) + " ms" + de(" · ") + (loopDisturbed ? de("unsicher") : ratingWord(setup::rate(measuredMs))), text.removeFromTop(46), juce::Justification::centred, false);
         g.setColour(Theme::text());
         g.setFont(Theme::font(14.5f));
         const auto difference = measuredMs - reportedMs;
-        g.drawFittedText(std::abs(difference) < 0.3
+        if (loopDisturbed)
+            g.setColour(Theme::amberBright());
+        g.drawFittedText(loopDisturbed
+                             ? de("Am Eingang lag schon vor dem Messton ein Signal an – der Wert kann danebenliegen. Direct Monitoring ausschalten, Gain herunterdrehen und erneut messen.")
+                             : std::abs(difference) < 0.3
                              ? de("Der Treiber hat ehrlich gerechnet: Gemessen und gemeldet stimmen überein.")
                              : de("Echte Latenz – der Treiber meldet ") + number(reportedMs) + de(" ms. Ab jetzt rechnen wir mit dem gemessenen Wert, auch beim Aufnehmen."),
-                         text.removeFromTop(42), juce::Justification::centred, 2);
+                         text.removeFromTop(42).reduced(loopDisturbed ? 90 : 0, 0), juce::Justification::centred, 2, 1.0f);
         text.removeFromTop(8);
         const auto note = text.removeFromTop(46).toFloat().withSizeKeepingCentre(560.0f, 46.0f);
         Theme::drawInsetCard(g, note, 9.0f, true);
@@ -1224,10 +1230,12 @@ void SetupWizard::paintLoopbackStep(juce::Graphics& g, juce::Rectangle<float> su
     {
         g.setColour(Theme::danger());
         g.setFont(Theme::font(20.0f, true));
-        g.drawText(de("Am Eingang kam nichts an"), text.removeFromTop(36), juce::Justification::centred, false);
+        g.drawText(loopDisturbed ? de("Es pfeift oder brummt am Eingang") : de("Am Eingang kam nichts an"), text.removeFromTop(36), juce::Justification::centred, false);
         g.setColour(Theme::text());
         g.setFont(Theme::font(14.5f));
-        g.drawFittedText(de("Steckt das Kabel in einem Ausgang und in Eingang 1 oder 2? Gain am Eingang auf etwa die Hälfte, Lautstärke des Ausgangs aufdrehen und noch einmal messen."),
+        g.drawFittedText(loopDisturbed
+                             ? de("Der Messton ging in einem Dauerton unter – meist eine Rückkopplung über das Direct Monitoring. Am Interface ausschalten, Gain auf etwa die Hälfte und noch einmal messen.")
+                             : de("Steckt das Kabel in einem Ausgang und in Eingang 1 oder 2? Gain am Eingang auf etwa die Hälfte, Lautstärke des Ausgangs aufdrehen und noch einmal messen."),
                          text.removeFromTop(50).reduced(60, 0), juce::Justification::centred, 2);
         return;
     }
@@ -1238,15 +1246,16 @@ void SetupWizard::paintLoopbackStep(juce::Graphics& g, juce::Rectangle<float> su
         g.drawText(loopState == LoopState::checking ? de("Prüfe, ob das Kabel ab ist …") : de("Messung läuft …"), text.removeFromTop(36), juce::Justification::centred, false);
         return;
     }
-    // Idle: what to do, in three steps.
+    // Idle: what to do, step by step.
     const juce::String steps[] = {
+        de("Am Interface Direct Monitoring und 48 V (Phantomspeisung) ausschalten."),
         de("Lautstärke am Interface herunterdrehen und Kopfhörer absetzen – es klickt dreimal kurz."),
-        de("Ein Klinkenkabel von einem Ausgang (Line Out oder Kopfhörer) in Eingang 1 stecken."),
+        de("Ein Klinkenkabel (kein XLR) von einem Ausgang (Line Out oder Kopfhörer) in Eingang 1 stecken."),
         de("„Messung starten“ drücken. Das dauert eine Sekunde.") };
     auto rows = text.withSizeKeepingCentre(juce::jmin(640, text.getWidth()), text.getHeight());
-    for (int index = 0; index < 3; ++index)
+    for (int index = 0; index < static_cast<int>(std::size(steps)); ++index)
     {
-        auto row = rows.removeFromTop(42);
+        auto row = rows.removeFromTop(38);
         const auto dot = row.removeFromLeft(34).toFloat().withSizeKeepingCentre(24.0f, 24.0f);
         g.setColour(Theme::amber().withAlpha(0.16f));
         g.fillEllipse(dot);

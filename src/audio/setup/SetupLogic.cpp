@@ -422,6 +422,16 @@ LoopbackResult findLoopbackDelay(const float* recording, int numSamples, double 
     if (recording == nullptr || burstEnergy <= 0.0 || maxLag <= 0)
         return result;
 
+    // Nothing has been played before the first burst: what the input holds there
+    // is feedback or hum, not the measurement.
+    if (const auto idle = std::min(timing.firstBurst, numSamples); idle > 0)
+    {
+        double energy = 0.0;
+        for (int i = 0; i < idle; ++i)
+            energy += static_cast<double>(recording[i]) * recording[i];
+        result.idleDb = std::max(-120.0, 10.0 * std::log10(energy / idle + 1.0e-12));
+    }
+
     std::vector<int> delays;
     double weakest = 1.0;
     for (int index = 0; index < timing.bursts; ++index)

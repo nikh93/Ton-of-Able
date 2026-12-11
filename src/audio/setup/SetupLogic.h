@@ -106,6 +106,10 @@ struct LoopbackResult
     bool detected = false;
     int delaySamples = 0;
     double confidence = 0.0; // normalised correlation of the weakest burst
+    double idleDb = -120.0;  // level on the input before the first burst went out
+    /** Something was already sounding on the input (feedback through the interface's
+        direct monitoring, hum): the measured delay may be off. */
+    [[nodiscard]] bool disturbed() const noexcept { return idleDb > -40.0; }
 };
 
 /** Finds the bursts in a recording that started together with the playback. */

@@ -91,7 +91,7 @@ private:
         const auto loopDelay = spec.inputLatency + spec.outputLatency + block + spec.hiddenLatency;
         std::vector<float> line(static_cast<size_t>(loopDelay + block), 0.0f);
         size_t writeIndex = 0;
-        double phase = 0.0, strum = 0.0;
+        double phase = 0.0, strum = 0.0, howlPhase = 0.0;
         const auto blockSeconds = block / sampleRate;
         auto next = juce::Time::getMillisecondCounterHiRes();
         int sinceDropout = 0;
@@ -100,11 +100,17 @@ private:
         {
             const auto loop = controls().cableLoop.load();
             const auto guitar = controls().guitarPeak.load();
+            const auto howlLevel = controls().howl.load();
             for (int i = 0; i < block; ++i)
             {
                 // The delayed output, or a guitar that is strummed twice a second.
                 const auto readIndex = (writeIndex + static_cast<size_t>(i)) % line.size();
                 float sample = loop ? line[readIndex] : 0.0f;
+                if (loop && howlLevel > 0.0f)
+                {
+                    sample += static_cast<float>(howlLevel * std::sin(howlPhase));
+                    howlPhase += juce::MathConstants<double>::twoPi * 2300.0 / sampleRate;
+                }
                 if (! loop && guitar > 0.0f)
                 {
                     const auto envelope = std::exp(-5.0 * strum);

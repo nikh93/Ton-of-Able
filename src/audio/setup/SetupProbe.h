@@ -59,6 +59,7 @@ public:
     [[nodiscard]] LoopbackResult loopbackResult() const
     {
         LoopbackResult best;
+        double loudestIdle = -120.0;
         for (const auto& channel : recording)
         {
             const auto result = findLoopbackDelay(channel.data(), static_cast<int>(channel.size()), sampleRate, loopTiming.bursts);
@@ -66,7 +67,11 @@ public:
                 best = result;
             else if (! best.detected && result.confidence > best.confidence)
                 best = result;
+            loudestIdle = std::max(loudestIdle, result.idleDb);
         }
+        // Without a find, a howl on either input explains it.
+        if (! best.detected)
+            best.idleDb = loudestIdle;
         return best;
     }
 
