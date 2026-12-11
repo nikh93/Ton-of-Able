@@ -199,7 +199,7 @@ Rechtsklick in die Akkordleiste → **Akkordfolgen-Editor & Bibliothek …** (od
 - **Abschnitte** (links): *+ Abschnitt*, *Duplizieren* (gleiche Folge direkt dahinter, z. B. die zweite Strophe), *Löschen*. Für den markierten Abschnitt: Name, *Ab Takt*, *Takte* und die **Folge** als Akkordnamen, z. B. `Am | F | C G/H | Dm7 G`. Takte werden mit `|` getrennt, zwei Akkorde in einem Takt sind halbe Takte, `%` wiederholt den Takt davor, `-` ist eine Pause. Unbekannte Akkordnamen werden sofort rot angezeigt.
 - **Bibliothek** (rechts): **Grundton** und **Tonart** wählen – Ionisch (Dur), Dorisch, Phrygisch, Lydisch, Mixolydisch, Äolisch (Moll), Lokrisch, Harmonisch Moll, Melodisch Moll. Die Liste zeigt jede Folge als **Stufen** (z. B. `i | bVI | bIII | bVII`) und darunter als Akkorde in der gewählten Tonart (`Am | F | C | G`). Filter nach Länge (2, 4, 8, 12, 16 Takte) oder nur Kadenzen. Doppelklick oder *← In Abschnitt übernehmen* schreibt die Folge in den markierten Abschnitt.
 - **Stufen-Schreibweise:** bezogen auf die Dur-Tonleiter wie in Pop und Jazz üblich – Großbuchstaben Dur, Kleinbuchstaben Moll, ° vermindert, ø halbvermindert, + übermäßig, b/# erniedrigt/erhöht. Also z. B. `bVII` in Mixolydisch und Moll, `II` in Lydisch, `bII` in Phrygisch, `V7` in harmonisch Moll, `i(maj7)` in melodisch Moll.
-- **Auto-Modus** (unten): *Würfeln* wählt eine Tonart. Grundton und Tonart lassen sich dort einzeln festlegen oder auf „Zufällig“ stellen (z. B. fest E, Tonart zufällig – oder fest Dorisch, Grundton zufällig). Zufällig heißt: meist Dur oder Moll, seltener die anderen Modi; gitarrenfreundliche Grundtöne häufiger. Dann füllt er die gewünschte Zahl Takte ab dem markierten Abschnitt mit Phrasen aus vier Takten: zwei Takte Eröffnung aus der Bibliothek plus zwei Takte Kadenz. Form A · A' · B · A'': Halbschluss in der Mitte, Trug- oder Ganzschluss in A', ein vollständiger Schluss auf der Tonika am Ende. Übrige Takte werden mit Tonika bzw. Schlusskadenz gefüllt. Gefällt das Ergebnis nicht: nochmal würfeln.
+- **Auto-Modus** (unten): *Würfeln* wählt eine Tonart. Grundton und Tonart lassen sich dort einzeln festlegen oder auf „Zufällig“ stellen (z. B. fest E, Tonart zufällig – oder fest Dorisch, Grundton zufällig). Zufällig heißt: meist Dur oder Moll, seltener die anderen Modi; gitarrenfreundliche Grundtöne häufiger. Dann füllt er die gewünschte Zahl Takte ab dem markierten Abschnitt mit einem **Song aus Teilen**: je nach Länge Strophe und Refrain (8/16 Takte), dazu Pre-Chorus und Outro (24), Intro und Bridge (32) bis zu Intro · Strophe 1 · Pre-Chorus · Refrain 1 · Strophe 2 · Pre-Chorus · Refrain 2 · Bridge · Refrain 3 · Outro (64 Takte). Die Strophe kreist über einer Folge aus der Bibliothek, der Refrain bekommt bewusst eine **andere** Folge (wenn möglich mit anderem Anfangsakkord), der Pre-Chorus endet offen auf der Dominante bzw. dem Spannungsakkord der Tonart, die Bridge weicht aus und führt zurück, das Intro spielt die Strophenfolge an. Vor dem Refrain steht ein Halbschluss, am Ende ein Schluss auf der Tonika. Jeder Teil bekommt außerdem einen **Dynamikwert** (Song-Bogen, siehe „Dynamik“ unten). Gefällt das Ergebnis nicht: nochmal würfeln.
 - **In Akkordleiste schreiben** überträgt alle Abschnitte (ein Schritt für Rückgängig). Die Abschnitte werden im Projekt gespeichert und stehen beim nächsten Öffnen wieder da. Verknüpfte Begleitspuren ziehen sofort mit.
 
 **Bibliothek (Auswahl):**
@@ -239,7 +239,30 @@ Ein Dialog für alles, was sich erzeugen lässt – Akkordfolge, Schlagzeug und 
 - Der Dialog sieht ins Projekt: Stehen schon Akkorde in der Leiste, bleibt *Akkordfolge würfeln* aus (eingeschaltet ersetzt es sie – die Zeile sagt das). Eine Drum-Spur oder Stimme, die es schon gibt, wird nicht ein zweites Mal angelegt, solange man sie nicht einschaltet.
 - Die Zeile unten sagt, was **Erzeugen** tut (z. B. „16 Takte Akkorde, 4 neue Spuren, Tempo 120 BPM“). Alles zusammen ist **ein** Schritt für Rückgängig (Strg+Z).
 - Bedienung ohne Maus: Tab wandert durch die Elemente, Leertaste schaltet, Enter erzeugt, Esc bricht ab; alle Elemente sind für Bildschirmleser benannt.
-- Das Schlagzeug gibt es hier in jedem Stil der Groove-Bibliothek (Rock, Pop, Funk, Blues/Shuffle …); es folgt den Songteilen der Akkordfolge. Feinheiten bleiben im Drum-Arrangement, die Akkordfolge im Akkordfolgen-Editor.
+- Das Schlagzeug gibt es hier in jedem Stil der Groove-Bibliothek (Rock, Pop, Funk, Blues/Shuffle …); es folgt den Songteilen der Akkordfolge und ihrer Dynamik. Feinheiten bleiben im Drum-Arrangement, die Akkordfolge im Akkordfolgen-Editor.
+
+### Dynamik: eine Kurve über dem Song
+
+Zur gewürfelten Akkordfolge gehört ein **Dynamikverlauf**: Jeder Songteil hat einen Wert von leise (0) bis volle Kraft (1) für Anfang und Ende, dazwischen verläuft er gerade. Unter *Akkordfolge würfeln → Anpassen* wählt man die **Länge** (8 bis 64 Takte – je länger, desto mehr Teile) und die **Dynamik**; darunter zeigt eine Vorschau die Kurve über den Songteilen und die Akkorde jedes Teils. Die Dynamik lässt sich umstellen, ohne neu zu würfeln.
+
+| Dynamik | Verlauf |
+|---|---|
+| **Song-Bogen** | Intro sehr leise, Strophe verhalten (die zweite etwas kräftiger), Pre-Chorus steigt an, Refrain voll (der letzte am lautesten), Bridge fällt ab und baut wieder auf, Outro klingt aus |
+| **Steigerung** | beginnt fast leer und wächst gleichmäßig bis zum Schluss |
+| **Laut/leise** | ruhige Strophen, volle Refrains |
+| **Ohne** | keine Dynamik – jeder Teil wird gespielt wie bisher |
+
+Alle erzeugten Spuren folgen der Kurve:
+
+- **Schlagzeug** in sechs Stufen: Pause · nur Becken mit Kick auf der Eins · leise mit Rimclick statt Snare und geschlossener Hi-Hat · verhalten · wie notiert · laut. Am Ende eines Teils steht ein Fill; geht es in einen deutlich lauteren Teil, wird daraus eine **Steigerung** (Snare-Achtel, dann Sechzehntel, lauter werdend, Kick auf den Vierteln). Vor einem leiseren Teil gibt es kein Fill, ein Crash nur, wo es nicht leiser wird. Im Rock-Stil wechselt außerdem der Groove mit der Spielweise (Standard · Treibend · Ride).
+- **Rhythmusgitarren:** ganz leise spielt nur eine Gitarre gedämpfte Viertel, die zweite setzt später ein; leise Teile bleiben durchgehend abgedämpft; darüber Strophe/Refrain wie gehabt, mit etwas härterem Anschlag je lauter. Im letzten Takt vor einem lauteren Teil kommen offene Achtel, die anwachsen. Unterhalb der untersten Stufe pausieren sie.
+- **E-Bass:** ganz leise ein langer Ton pro Takt, sonst mit der Bassdrum; vor einem lauteren Teil Achtel, die anwachsen.
+- **Hammond-Orgel:** wartet, solange der Song fast leer ist, dann leises Register, volles Register, im lautesten Bereich Oktave und schnelles Leslie; vor einem vollen Teil wird der letzte Schlag schon voll angeschlagen.
+- **Pad, Sub-Bass, Shimmer:** Anschlag folgt der Kurve; der Sub-Bass pausiert ganz unten, der Shimmer pausiert in leisen Teilen, läuft halb so schnell, solange es ruhig ist, und doppelt so schnell bei voller Kraft.
+
+Die Begleitspuren sind mit den Akkorden verknüpft und ziehen sofort mit, wenn sich die Dynamik ändert; das Schlagzeug wird beim Erzeugen (und beim Würfeln im Drum-Arrangement) danach gebaut. In der Akkordleiste liegt die Kurve grün hinter den Akkorden. **Rechtsklick in die Akkordleiste → Dynamik** stellt einen einzelnen Teil ein (*Sehr leise · Leise · Mittel · Laut · Volle Kraft · Steigerung · Abfall*) oder legt einen der Verläufe über den ganzen Song – auch über selbst geschriebene Abschnitte: Namen wie Intro, Strophe/Verse, Pre-Chorus, Refrain/Chorus, Bridge/Solo, Outro/Schluss werden erkannt, bei anderen Namen gilt die erste Art als Strophe und die zweite als Refrain.
+
+Grenze: Verzerrte Gitarren werden durch den Verstärker kaum leiser, wenn man sie weicher anschlägt. Der Lautstärkeunterschied im Mix entsteht deshalb vor allem durch die Besetzung und Spielweise (wer spielt, wie dicht), durch Schlagzeug, Bass und Orgel – nicht durch einen Lautstärkeregler hinter dem Amp.
 
 ## Begleitung aus Akkorden
 

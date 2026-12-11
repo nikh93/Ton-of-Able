@@ -36,6 +36,15 @@ struct SongForm
     // guitar can play with it: per bar, bit n = a hit on the n-th sixteenth.
     int drumSteps = 0;             // sixteenths per bar; 0: no drum track
     std::vector<juce::uint64> kicks, snares;
+    // The song's dynamics, when its parts carry them (ChordSection::level): per bar the level
+    // at its start and at its end, 0 (hardly anything) ... 1 (all out). With dynamics the
+    // way a bar is played follows the level too: below dynamicsQuiet even a chorus is played
+    // like a verse, a verse from dynamicsLoud on is driven.
+    std::vector<float> levels, levelEnds;
+    // What decides how a bar is played: its level - in a part whose level hardly changes that
+    // of the whole part, so that a small drift does not change the playing in the middle of it.
+    std::vector<float> steady;
+    std::vector<bool> lifts;       // the last bar before a clearly louder part: everyone builds up to it
 
     [[nodiscard]] Energy at(int bar) const noexcept;
     [[nodiscard]] bool variation(int bar) const noexcept;
@@ -43,7 +52,18 @@ struct SongForm
     [[nodiscard]] juce::uint64 kick(int bar) const noexcept;
     [[nodiscard]] juce::uint64 snare(int bar) const noexcept;
     [[nodiscard]] int endBar() const noexcept { return firstBar + static_cast<int>(bars.size()); }
+    [[nodiscard]] bool hasDynamics() const noexcept { return ! levels.empty(); }
+    /** The level at a position in bars; 1 without dynamics. */
+    [[nodiscard]] double level(double bar) const noexcept;
+    [[nodiscard]] double steadyLevel(double bar) const noexcept;
+    [[nodiscard]] bool lift(int bar) const noexcept;
 };
+// Where the levels change how the generated tracks play.
+constexpr double dynamicsSilent = 0.14;  // below: drums, bass and guitars rest
+constexpr double dynamicsSparse = 0.3;   // below: held chords and long notes, one guitar, cymbals only
+constexpr double dynamicsQuiet = 0.42;   // below: played like a verse, whatever the part
+constexpr double dynamicsLoud = 0.8;     // from here: a verse is driven
+constexpr double dynamicsLift = 0.1;     // a part that starts this much louder is led into
 [[nodiscard]] SongForm songForm(const ArrangementState&);
 /** Organ keys know no force (Organ): a note below organFullFromVelocity pulls the soft registration,
     a louder one the full registration, and one of at least organFastFromVelocity also turns the

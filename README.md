@@ -39,6 +39,9 @@ arrangement view. The interface is in German.
   bass, a tonewheel organ with drawbar editor, overdrive and rotary speaker (the setBfree engine), or any VST3 instrument such as Vital; armed MIDI tracks play and record the MIDI keyboards
 - **One "Jam-Track" dialog** for as much as wanted - only a rolled chord progression, chords
   and drums, or the whole band - with the details of each part one click away
+- **Rolled songs with dynamics**: the chord generator builds a song in parts (intro, verse,
+  pre-chorus, chorus, bridge, outro) with a curve from quiet to all out that every generated
+  track follows - drums that build up, guitars and bass that hold back or lead into a louder part
 - **Jam tracks from the chords**: atmospheric synth layers, or a rock band - a rhythm guitar
   played twice (palm mutes in the verse, open strumming in the chorus) through two amp
   models hard left and right, a picked bass that plays with the kick drum, drums that follow

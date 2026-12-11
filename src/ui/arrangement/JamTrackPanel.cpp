@@ -28,6 +28,92 @@ juce::String dot()
 }
 } // namespace
 
+/** The rolled song at a glance: its dynamics as a curve over the parts, below it the chords of each part. */
+class JamTrackPanel::Preview final : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    void setSong(const std::vector<daw::ChordSection>& parts)
+    {
+        sections = parts;
+        juce::String words;
+        for (const auto& section : sections)
+            words << (words.isNotEmpty() ? "\n" : "") << section.name << ": " << section.text;
+        setDescription(words);
+        repaint();
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.setColour(Theme::well());
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), 5.0f);
+        if (sections.empty())
+            return;
+        auto area = getLocalBounds().reduced(10, 7);
+        auto curve = area.removeFromTop(58).toFloat();
+        const auto names = curve.removeFromBottom(14.0f);
+        const auto first = sections.front().firstBar;
+        auto end = first;
+        for (const auto& section : sections)
+            end = std::max(end, section.firstBar + section.bars);
+        const auto xOf = [&](int bar) { return curve.getX() + curve.getWidth() * static_cast<float>(bar - first) / static_cast<float>(std::max(1, end - first)); };
+        const auto yOf = [&](float level) { return curve.getBottom() - 2.0f - level * (curve.getHeight() - 4.0f); };
+        const auto dynamic = std::any_of(sections.begin(), sections.end(), [](const daw::ChordSection& s) { return s.hasLevel(); });
+        juce::Path line, fill;
+        for (size_t index = 0; index < sections.size(); ++index)
+        {
+            const auto& section = sections[index];
+            const auto left = xOf(section.firstBar), right = xOf(section.firstBar + section.bars);
+            const auto from = section.hasLevel() ? section.level : 0.6f, to = section.hasLevel() ? section.endLevel() : 0.6f;
+            if (index == 0)
+            {
+                line.startNewSubPath(left, yOf(from));
+                fill.startNewSubPath(left, curve.getBottom());
+                fill.lineTo(left, yOf(from));
+            }
+            else
+            {
+                line.lineTo(left, yOf(from));
+                fill.lineTo(left, yOf(from));
+            }
+            line.lineTo(right, yOf(to));
+            fill.lineTo(right, yOf(to));
+            if (index > 0)
+            {
+                g.setColour(Theme::outline());
+                g.drawVerticalLine(juce::roundToInt(left), curve.getY(), names.getBottom());
+            }
+            g.setColour(Theme::subduedText());
+            g.setFont(juce::FontOptions(10.5f));
+            g.drawText(section.name, juce::Rectangle<float>(left + 3.0f, names.getY(), right - left - 4.0f, names.getHeight()), juce::Justification::centredLeft, true);
+        }
+        fill.lineTo(xOf(end), curve.getBottom());
+        fill.closeSubPath();
+        g.setColour((dynamic ? Theme::amber() : Theme::subduedText()).withAlpha(0.2f));
+        g.fillPath(fill);
+        g.setColour(dynamic ? Theme::amberBright() : Theme::faintText());
+        g.strokePath(line, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+        area.removeFromTop(6);
+        // The chords, part by part; long songs in two columns.
+        const auto columns = sections.size() > 6 ? 2 : 1;
+        const auto perColumn = (static_cast<int>(sections.size()) + columns - 1) / columns;
+        const auto columnWidth = area.getWidth() / columns;
+        g.setFont(juce::FontOptions(12.0f));
+        for (size_t index = 0; index < sections.size(); ++index)
+        {
+            const auto column = static_cast<int>(index) / perColumn, row = static_cast<int>(index) % perColumn;
+            auto cell = juce::Rectangle<int>(area.getX() + column * columnWidth, area.getY() + row * 16, columnWidth - 8, 16);
+            g.setColour(Theme::subduedText());
+            g.drawText(sections[index].name, cell.removeFromLeft(82), juce::Justification::centredLeft, true);
+            g.setColour(Theme::text());
+            g.drawFittedText(sections[index].text, cell, juce::Justification::centredLeft, 1, 0.6f);
+        }
+    }
+
+private:
+    std::vector<daw::ChordSection> sections;
+};
+
 /** "Anpassen" with a chevron: opens and closes the options of a block. */
 class JamTrackPanel::Disclosure final : public juce::Button
 {
@@ -282,24 +368,35 @@ JamTrackPanel::JamTrackPanel(daw::ArrangementController& c, std::function<juce::
         modes.add(daw::harmony::modeName(static_cast<daw::harmony::Mode>(index)));
     choice(tonic, tonics, 0, text("Grundton"), text("Der Grundton der Tonart, oder dem Zufall überlassen."));
     choice(mode, modes, 0, text("Tonleiter"), text("Dur, Moll oder eine der Kirchentonarten, oder dem Zufall überlassen."));
-    choice(length, { text("8 Takte"), text("16 Takte"), text("24 Takte"), text("32 Takte") }, 1, text("Länge"), text("Wie viele Takte die Akkordfolge füllt, ab Takt 1."));
+    choice(length, { text("8 Takte – Strophe, Refrain"), text("16 Takte – Strophe, Refrain"), text("24 Takte – mit Pre-Chorus und Outro"),
+                     text("32 Takte – Intro, Strophe, Pre-Chorus, Refrain, Bridge, Refrain"), text("48 Takte – ganzer Song mit zwei Strophen"),
+                     text("64 Takte – langer Song mit Bridge") }, 3,
+           text("Länge"), text("Wie viele Takte der Song füllt, ab Takt 1. Je länger, desto mehr Teile: Intro, Pre-Chorus, Bridge, zweite Strophe, Outro."));
     for (auto* box : { &tonic, &mode, &length })
         box->onChange = [this] { rollChords(); };
+    choice(dynamics, { text("Song-Bogen – Strophe leiser, Steigerung, Refrain voll"), text("Steigerung – baut sich bis zum Schluss auf"),
+                       text("Laut/leise – ruhige Strophen, volle Refrains"), text("Ohne – jeder Teil gleichbleibend") }, 0,
+           text("Dynamik"), text("Der Verlauf von leise nach laut über den Song. Alle erzeugten Spuren folgen ihm: Das Schlagzeug baut auf, "
+                                 "Gitarren und Bass setzen ein, halten sich zurück oder spielen aus, die Orgel zieht Register. "
+                                 "Später in der Akkordleiste per Rechtsklick änderbar."));
+    dynamics.onChange = [this]
+    {
+        static const daw::harmony::Dynamics shapes[] { daw::harmony::Dynamics::arc, daw::harmony::Dynamics::build, daw::harmony::Dynamics::wave, daw::harmony::Dynamics::none };
+        daw::harmony::setDynamics(rolled.sections, shapes[juce::jlimit(0, 3, dynamics.getSelectedItemIndex())]);
+        refresh();
+    };
     roll.setButtonText(text("Neu würfeln"));
     roll.setName(text("Neu würfeln"));
     roll.setTooltip(text("Eine andere Akkordfolge mit denselben Vorgaben."));
     roll.onClick = [this] { rollChords(); };
-    progression.setName(text("Akkordfolge"));
-    progression.setFont(juce::FontOptions(13.0f));
-    progression.setColour(juce::Label::textColourId, Theme::text());
-    progression.setColour(juce::Label::backgroundColourId, Theme::well());
-    progression.setJustificationType(juce::Justification::topLeft);
-    progression.setMinimumHorizontalScale(0.8f);
-    progression.setBorderSize({ 7, 10, 7, 10 });
+    progression = std::make_unique<Preview>();
+    progression->setName(text("Songteile, Dynamik und Akkorde"));
+    progression->setTooltip(text("Oben der Dynamikverlauf über die Songteile, darunter die Akkorde jedes Teils."));
     rows[chords]->addOption(text("Grundton"), tonic);
     rows[chords]->addOption(text("Tonleiter"), mode);
     rows[chords]->addOption(text("Länge"), length);
-    rows[chords]->addOption({}, progression, 84);
+    rows[chords]->addOption(text("Dynamik"), dynamics);
+    rows[chords]->addOption({}, *progression, 178);
     rows[chords]->addOption({}, roll);
 
     choice(genre, daw::grooves::genres(), 0, text("Groove"), text("Der Stil der Schlagzeug-Grooves. Rock passt zu den Gitarren: geschlossene HiHat zur Strophe, Ride zum Refrain."));
@@ -352,11 +449,17 @@ JamTrackPanel::JamTrackPanel(daw::ArrangementController& c, std::function<juce::
 
     setTitle(text("Jam-Track erstellen"));
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
-    rolled = daw::harmony::autoFill(0, 16, random);
+    rollChords();
     show(0, 2, -1);
 }
 
 JamTrackPanel::~JamTrackPanel() = default;
+
+int JamTrackPanel::chordBars() const
+{
+    static const int bars[] { 8, 16, 24, 32, 48, 64 };
+    return bars[juce::jlimit(0, 5, length.getSelectedItemIndex())];
+}
 
 bool JamTrackPanel::visible(Block block) const
 {
@@ -423,10 +526,16 @@ void JamTrackPanel::styleChanged()
 void JamTrackPanel::rollChords()
 {
     const auto tonicChoice = tonic.getSelectedItemIndex(), modeChoice = mode.getSelectedItemIndex();
-    rolled = daw::harmony::autoFill(0, 8 * (length.getSelectedItemIndex() + 1), random,
-                                    tonicChoice >= 1 ? std::optional<int>(tonicChoice - 1) : std::nullopt,
-                                    modeChoice >= 1 ? std::optional<daw::harmony::Mode>(static_cast<daw::harmony::Mode>(modeChoice - 1)) : std::nullopt);
-    refresh();
+    static const daw::harmony::Dynamics shapes[] { daw::harmony::Dynamics::arc, daw::harmony::Dynamics::build, daw::harmony::Dynamics::wave, daw::harmony::Dynamics::none };
+    daw::harmony::AutoOptions options;
+    if (tonicChoice >= 1)
+        options.tonic = tonicChoice - 1;
+    if (modeChoice >= 1)
+        options.mode = static_cast<daw::harmony::Mode>(modeChoice - 1);
+    options.dynamics = shapes[juce::jlimit(0, 3, dynamics.getSelectedItemIndex())];
+    rolled = daw::harmony::autoFill(0, chordBars(), random, options);
+    if (rows[chords] != nullptr)
+        refresh();
 }
 
 void JamTrackPanel::open(int block)
@@ -484,18 +593,14 @@ void JamTrackPanel::refresh()
 
     const auto again = [this](Block block, const juce::String& words) { return exists[block] && ! on(block) ? text("Schon vorhanden – bleibt, wie es ist") : words; };
     const auto chordCount = static_cast<int>(controller.state().chords.size());
-    const auto bars = 8 * (length.getSelectedItemIndex() + 1);
-    rows[chords]->setSummary(on(chords) ? daw::harmony::keyName(rolled.key) + dot() + juce::String(bars) + text(" Takte")
+    const auto bars = chordBars();
+    rows[chords]->setSummary(on(chords) ? daw::harmony::keyName(rolled.key) + dot() + juce::String(bars) + text(" Takte") + dot() + shortName(dynamics.getText())
                                               + (hadChords ? text(" – ersetzt die vorhandenen Akkorde") : juce::String())
                                         : hadChords ? text("Die ") + juce::String(chordCount) + text(" Akkorde der Akkordleiste bleiben")
                                                     : text("Keine Akkorde – Spuren füllen sich erst, wenn welche dastehen"),
                              on(chords));
-    juce::String lines;
-    for (const auto& section : rolled.sections)
-        lines << (lines.isNotEmpty() ? "\n" : "") << section.name << ":  " << section.text;
-    progression.setText(lines, juce::dontSendNotification);
-    progression.setTooltip(lines);
-    rows[drums]->setSummary(again(drums, genre.getText() + text("-Grooves, folgen den Songteilen")), on(drums));
+    progression->setSong(rolled.sections);
+    rows[drums]->setSummary(again(drums, genre.getText() + text("-Grooves, folgen Songteilen und Dynamik")), on(drums));
     rows[rockBass]->setSummary(again(rockBass, on(drums) || hadDrums ? text("spielt mit der Bassdrum") : text("spielt ein Rock-Muster, bis es eine Drum-Spur gibt")), on(rockBass));
     rows[guitars]->setSummary(again(guitars, text("gedoppelt links/rechts") + dot() + text("Riff: ") + shortName(riff.getText())), on(guitars));
     rows[organ]->setSummary(again(organ, text("liegende Akkorde") + dot() + shortName(registration.getText())), on(organ));

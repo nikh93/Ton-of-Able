@@ -19,6 +19,8 @@ namespace nam::ui
       place (one at a time); what was chosen then shows in the block's line.
     - The dialog looks at the project: chords, a drum track or a part that
       exist already are kept, not made twice, unless switched on.
+    - The rolled song has parts (intro, verse, pre-chorus, chorus ...) and
+      dynamics over them - a curve that every generated track follows.
     - The last line says what "Erzeugen" will do; it is one undo step.
     Everything is reachable with the keyboard (Tab, Space, Enter, Esc) and
     named for screen readers. */
@@ -43,6 +45,8 @@ public:
 private:
     class Row;
     class Disclosure;
+    class Preview;
+    [[nodiscard]] int chordBars() const;
     [[nodiscard]] bool rock() const { return style.getSelectedItemIndex() == 0; }
     [[nodiscard]] bool visible(Block) const;
     [[nodiscard]] bool on(Block) const;
@@ -68,9 +72,9 @@ private:
     juce::Slider tempo { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
     juce::TextButton scopes[3];
     // The options of the blocks (before the rows, which refer to them).
-    juce::ComboBox tonic, mode, length, genre, guitarRhythm, riff, registration, padRange, padColour, shimmerRhythm;
+    juce::ComboBox tonic, mode, length, dynamics, genre, guitarRhythm, riff, registration, padRange, padColour, shimmerRhythm;
     juce::TextButton roll;
-    juce::Label progression;
+    std::unique_ptr<Preview> progression; // the song in parts: its dynamics as a curve, its chords
     juce::ToggleButton swell;
     std::array<std::unique_ptr<Row>, numBlocks> rows;
     juce::TextButton ok, cancel;

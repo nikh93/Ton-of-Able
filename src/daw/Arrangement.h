@@ -124,6 +124,13 @@ struct ChordSection
     int bars = 4;
     juce::String text;   // e.g. "Am | F | C G/H | Dm7 G"
     juce::String key;    // shown only, e.g. "A Äolisch"
+    // The song's dynamics over this part: how loud and dense everything that is
+    // generated plays, 0 (hardly anything) ... 1 (all out), at the part's start
+    // and at its end (a rise or a fall in between). Below 0: none given.
+    float level = -1.0f;
+    float levelEnd = -1.0f;
+    [[nodiscard]] bool hasLevel() const noexcept { return level >= 0.0f; }
+    [[nodiscard]] float endLevel() const noexcept { return levelEnd >= 0.0f ? levelEnd : level; }
     bool operator==(const ChordSection&) const = default;
 };
 

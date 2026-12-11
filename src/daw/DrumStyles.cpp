@@ -1,5 +1,7 @@
 #include "DrumStyles.h"
 
+#include <algorithm>
+#include <cmath>
 #include <map>
 
 #include "DawText.h"
@@ -327,6 +329,133 @@ juce::String partKind(const ChordSection& part)
     return name.toLowerCase();
 }
 
+PartRole partRole(const juce::String& kind)
+{
+    static const std::pair<PartRole, juce::StringArray> names[] {
+        { PartRole::intro, { "intro", "einleitung", "vorspiel" } },
+        { PartRole::verse, { "strophe", "verse", "vers" } },
+        { PartRole::preChorus, { "pre-chorus", "prechorus", "pre chorus", "pre", "vor-refrain", "vorrefrain", "aufbau", "steigerung" } },
+        { PartRole::chorus, { "refrain", "chorus", "hook" } },
+        { PartRole::bridge, { "bridge", "solo", "zwischenspiel", "interlude", "break", "mittelteil", "c-teil" } },
+        { PartRole::outro, { "outro", "schluss", "ende", "coda", "ending", "end" } },
+    };
+    for (const auto& [role, list] : names)
+        if (list.contains(kind))
+            return role;
+    return PartRole::unknown;
+}
+
+std::vector<PartRole> partRoles(const std::vector<ChordSection>& parts)
+{
+    std::vector<PartRole> roles;
+    juce::StringArray unknown;
+    for (const auto& part : parts)
+    {
+        const auto kind = partKind(part);
+        auto role = partRole(kind);
+        if (role == PartRole::unknown)
+        {
+            unknown.addIfNotAlreadyThere(kind);
+            const auto index = unknown.indexOf(kind);
+            role = index == 0 ? PartRole::verse : index == 1 ? PartRole::chorus : PartRole::bridge;
+        }
+        roles.push_back(role);
+    }
+    return roles;
+}
+
+DrumPattern atLevel(const DrumPattern& source, int band)
+{
+    if (band == 4 || band <= 0)
+        return source;
+    auto pattern = source;
+    const auto steps = static_cast<size_t>(juce::jlimit(1, DrumPattern::maxSteps, source.steps));
+    const auto scale = [&](Lane lane, double factor)
+    {
+        for (size_t step = 0; step < steps; ++step)
+            if (auto& hit = pattern.velocity[lane][step]; hit > 0)
+                hit = static_cast<juce::uint8>(juce::jlimit(1, 127, static_cast<int>(std::lround(hit * factor))));
+    };
+    const auto clear = [&](Lane lane) { pattern.velocity[lane].fill(0); };
+    const auto move = [&](Lane from, Lane to)
+    {
+        for (size_t step = 0; step < steps; ++step)
+            if (pattern.velocity[from][step] > 0 && pattern.velocity[to][step] == 0)
+                pattern.velocity[to][step] = pattern.velocity[from][step];
+        clear(from);
+    };
+    const auto has = [&](Lane lane)
+    {
+        return std::any_of(source.velocity[lane].begin(), source.velocity[lane].begin() + static_cast<std::ptrdiff_t>(steps), [](juce::uint8 hit) { return hit > 0; });
+    };
+    const auto all = { kick, snare, rim, clap, closedHat, pedalHat, openHat, lowTom, midTom, highTom, crash, ride };
+    if (band == 3)
+    {
+        // Held back: the same groove, played with less force.
+        pattern.name = source.name + text(" (verhalten)");
+        for (const auto lane : all)
+            scale(lane, 0.86);
+        return pattern;
+    }
+    if (band >= 5)
+    {
+        pattern.name = source.name + text(" (laut)");
+        for (const auto lane : { kick, snare, rim, clap, closedHat, pedalHat, openHat, lowTom, midTom, highTom, crash, ride })
+            for (size_t step = 0; step < steps; ++step)
+                if (auto& hit = pattern.velocity[lane][step]; hit > 60) // ghost notes stay ghosts
+                    hit = static_cast<juce::uint8>(juce::jmin(127, static_cast<int>(std::lround(hit * 1.1))));
+        return pattern;
+    }
+    const auto cymbals = has(closedHat) || has(pedalHat) || has(ride) || has(openHat);
+    if (band == 1 && cymbals)
+    {
+        // Hardly there: the time on the cymbals, the kick marks the bar.
+        pattern.name = source.name + text(" (nur Becken)");
+        for (const auto lane : { snare, rim, clap, lowTom, midTom, highTom, crash })
+            clear(lane);
+        move(openHat, closedHat);
+        for (size_t step = 1; step < steps; ++step)
+            pattern.velocity[kick][step] = 0;
+        scale(kick, 0.7);
+        for (const auto lane : { closedHat, pedalHat, ride })
+            scale(lane, 0.62);
+        return pattern;
+    }
+    // Soft: the stick lies on the snare (rim click), the hi-hat stays closed.
+    pattern.name = source.name + text(" (leise)");
+    clear(crash);
+    move(openHat, closedHat);
+    if (! has(rim))
+    {
+        move(snare, rim);
+        scale(rim, 0.8);
+    }
+    else
+        scale(snare, 0.7);
+    scale(kick, 0.85);
+    for (const auto lane : { clap, closedHat, pedalHat, ride, lowTom, midTom, highTom })
+        scale(lane, 0.78);
+    return pattern;
+}
+
+DrumPattern buildUp(int steps, float swing)
+{
+    DrumPattern pattern;
+    pattern.name = text("Steigerung (Snare)");
+    pattern.steps = juce::jlimit(1, DrumPattern::maxSteps, steps);
+    pattern.swing = swing;
+    const auto count = pattern.steps;
+    for (int step = 0; step < count; ++step)
+    {
+        const auto progress = static_cast<double>(step) / std::max(1, count - 1);
+        if (step % 4 == 0)
+            pattern.velocity[kick][static_cast<size_t>(step)] = static_cast<juce::uint8>(96 + std::lround(24 * progress));
+        if (step >= count / 2 || step % 2 == 0)
+            pattern.velocity[snare][static_cast<size_t>(step)] = static_cast<juce::uint8>(56 + std::lround(70 * progress));
+    }
+    return pattern;
+}
+
 AutoResult autoFill(const std::vector<ChordSection>& chordParts, int steps, juce::Random& random, const juce::String& wanted)
 {
     auto parts = chordParts;
@@ -360,38 +489,42 @@ AutoResult autoFill(const std::vector<ChordSection>& chordParts, int steps, juce
     const auto ending = result.sections.back().name == text("Schluss") ? result.sections.back().groove : juce::String();
 
     // One groove per kind of part.
-    juce::StringArray kinds;
+    const auto roles = partRoles(parts);
+    juce::StringArray chorusKinds;
     std::map<juce::String, std::pair<juce::String, juce::String>> grooveOf; // kind -> groove, fill
     const auto addPattern = [&result](const DrumPattern& pattern)
     {
         if (std::none_of(result.patterns.begin(), result.patterns.end(), [&](const DrumPattern& p) { return p.name == pattern.name; }))
             result.patterns.push_back(pattern);
     };
-    for (const auto& part : parts)
+    for (size_t partIndex = 0; partIndex < parts.size(); ++partIndex)
     {
-        const auto kind = partKind(part);
+        const auto kind = partKind(parts[partIndex]);
         if (grooveOf.count(kind) > 0)
             continue;
-        if (kind == "schluss" || kind == "ende" || kind == "outro" || kind == "coda")
+        switch (roles[partIndex])
         {
-            grooveOf[kind] = { verse, verseFill }; // a closing part keeps the main groove
-            continue;
-        }
-        const auto index = kinds.size();
-        kinds.add(kind);
-        if (index == 0) grooveOf[kind] = { verse, verseFill };
-        else if (index == 1) grooveOf[kind] = { chorus, chorusFill };
-        else
-        {
-            // A third kind (bridge, solo ...): another groove of the style if there is one.
-            const auto* other = grooves[static_cast<size_t>(random.nextInt(static_cast<int>(grooves.size())))];
-            for (const auto* candidate : grooves)
-                if (candidate->pattern.name != verse && candidate->pattern.name != chorus)
-                    other = candidate;
-            const auto* fill = fills[static_cast<size_t>(random.nextInt(static_cast<int>(fills.size())))];
-            addPattern(other->pattern);
-            addPattern(fill->pattern);
-            grooveOf[kind] = { other->pattern.name, fill->pattern.name };
+            case PartRole::chorus:
+                grooveOf[kind] = { chorus, chorusFill };
+                chorusKinds.add(kind);
+                break;
+            case PartRole::preChorus:
+            case PartRole::bridge:
+            {
+                // A further kind (pre-chorus, bridge, solo ...): another groove of the style if there is one.
+                const auto* other = grooves[static_cast<size_t>(random.nextInt(static_cast<int>(grooves.size())))];
+                for (const auto* candidate : grooves)
+                    if (candidate->pattern.name != verse && candidate->pattern.name != chorus)
+                        other = candidate;
+                const auto* fill = fills[static_cast<size_t>(random.nextInt(static_cast<int>(fills.size())))];
+                addPattern(other->pattern);
+                addPattern(fill->pattern);
+                grooveOf[kind] = { other->pattern.name, fill->pattern.name };
+                break;
+            }
+            default:
+                grooveOf[kind] = { verse, verseFill }; // verse, intro; a closing part keeps the main groove
+                break;
         }
     }
 
@@ -407,7 +540,7 @@ AutoResult autoFill(const std::vector<ChordSection>& chordParts, int steps, juce
         section.bars = count;
         section.groove = grooveOf[kind].first;
         section.fill = grooveOf[kind].second;
-        section.fillEvery = kinds.indexOf(kind) == 1 && count >= 8 ? 4 : 0;
+        section.fillEvery = chorusKinds.contains(kind) && count >= 8 ? 4 : 0;
         section.crash = ! sections.empty();
         sections.push_back(section);
     };

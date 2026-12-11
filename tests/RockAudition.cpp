@@ -9,6 +9,7 @@
 #include "daw/Accompaniment.h"
 #include "daw/DrumStyles.h"
 #include "daw/GuitarSampler.h"
+#include "daw/Harmony.h"
 #include "daw/Organ.h"
 #include "daw/SampleKit.h"
 
@@ -119,6 +120,24 @@ int main(int argc, char** argv)
             { "Strophe 1", { "E5", "G5", "A5", "C5" } }, { "Refrain 1", { "C", "G", "D", "D" } },
             { "Strophe 2", { "E5", "G5", "A5", "C5" } }, { "Refrain 2", { "C", "G", "D", "D", "E5" } } };
         int bar = 0;
+        // A seventh argument rolls a song instead: "arc", "build", "wave" or "none" (the dynamics), then "/" and the bars.
+        if (argc > 7)
+        {
+            const auto wanted = juce::StringArray::fromTokens(juce::String(argv[7]), "/", "");
+            const auto shape = wanted[0] == "build" ? harmony::Dynamics::build : wanted[0] == "wave" ? harmony::Dynamics::wave
+                             : wanted[0] == "none" ? harmony::Dynamics::none : harmony::Dynamics::arc;
+            juce::Random random(11);
+            const auto song = harmony::autoFill(0, std::max(8, wanted[1].getIntValue()), random, harmony::AutoOptions { 4, harmony::Mode::aeolian, shape });
+            state.chordSections = song.sections;
+            for (const auto& section : song.sections)
+            {
+                harmony::apply(state, section);
+                bar = std::max(bar, section.firstBar + section.bars);
+                std::cout << "part " << section.name << "  bars " << section.firstBar + 1 << "-" << section.firstBar + section.bars << "  level " << section.level
+                          << " -> " << section.endLevel() << "  " << section.text << '\n';
+            }
+        }
+        else
         for (const auto& [name, chords] : parts)
         {
             state.chordSections.push_back({ name, bar, chords.size(), chords.joinIntoString(" | "), {} });
@@ -129,6 +148,10 @@ int main(int argc, char** argv)
 
         // The drums first: bass and guitar play with them.
         const auto drumId = accompaniment::addRockDrums(state);
+        if (const auto* made = state.findTrack(drumId))
+            for (const auto& section : made->drumSections)
+                std::cout << "drums " << section.name << "  bars " << section.firstBar + 1 << "-" << section.firstBar + section.bars << "  " << section.groove
+                          << (section.fill.isNotEmpty() && section.fillEvery >= 0 ? "  fill: " + section.fill : juce::String()) << (section.crash ? "  crash" : "") << '\n';
         const auto layer = [&](AccompanimentStyle::Layer kind, int take)
         {
             auto track = edit::makeMidiTrack(state, "layer");
@@ -265,6 +288,23 @@ int main(int argc, char** argv)
             mix.addFrom(channel, 0, organ, channel, 0, mix.getNumSamples(), juce::Decibels::decibelsToGain(accompaniment::rockOrganVolumeDb));
         std::cout << "mix            peak " << decibels(mix, true) << " dBFS, rms " << decibels(mix, false) << " dBFS\n";
         write(out.getChildFile("mix-wie-in-der-app.wav"), mix);
+        // How loud each part is: the mix and the stems (dBFS rms).
+        const auto samplesPerBar = TimeGrid::of(state).samplesPerBar();
+        const auto partLevel = [&](const Stereo& audio, const ChordSection& part)
+        {
+            const auto from = static_cast<int>(std::llround(part.firstBar * samplesPerBar));
+            const auto to = std::min(audio.getNumSamples(), static_cast<int>(std::llround((part.firstBar + part.bars) * samplesPerBar)));
+            double sum = 0.0;
+            for (int channel = 0; channel < audio.getNumChannels(); ++channel)
+                for (int index = from; index < to; ++index)
+                    sum += static_cast<double>(audio.getSample(channel, index)) * audio.getSample(channel, index);
+            return juce::Decibels::gainToDecibels(std::sqrt(sum / std::max(1, (to - from) * audio.getNumChannels())), -120.0);
+        };
+        std::cout << std::fixed << std::setprecision(1);
+        for (const auto& part : state.chordSections)
+            std::cout << "level " << std::left << std::setw(12) << part.name.toStdString() << " mix " << std::setw(7) << partLevel(mix, part) << " guitar L " << std::setw(7) << partLevel(left, part)
+                      << " guitar R " << std::setw(7) << partLevel(right, part) << " bass " << std::setw(7) << partLevel(bass, part) << " drums " << std::setw(7) << partLevel(drums, part)
+                      << " organ " << partLevel(organ, part) << '\n';
         return 0;
     }
     catch (const std::exception& e)

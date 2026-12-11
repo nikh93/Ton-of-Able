@@ -397,6 +397,16 @@ MidiNotes generateRock(const std::vector<ChordSymbol>& chords, const Accompanime
             return energy;
         return style.rhythm == 0 ? Energy::verse : style.rhythm == 2 ? Energy::chorus : energy;
     };
+    // The song's dynamics: how hard the hands play, and below which level they play less or rest.
+    const auto dynamic = form != nullptr && form->hasDynamics();
+    const auto levelAt = [&](double bar) { return dynamic ? form->level(bar) : 1.0; };
+    const auto force = [&](double bar) { return dynamic ? 0.8 + 0.28 * levelAt(bar) : 1.0; };
+    const auto steadyAt = [&](int bar) { return dynamic ? form->steadyLevel(bar) : 1.0; };
+    const auto second = style.take % 2 == 1; // the doubling guitar comes in later
+    const auto rests = [&](int bar)
+    {
+        return dynamic && form->at(bar) != Energy::ending && (steadyAt(bar) < dynamicsSilent || (guitar && second && steadyAt(bar) < dynamicsSparse));
+    };
     const auto drumsKnown = form != nullptr && form->drumSteps == sixteenths;
     const auto kickAt = [&](int bar, Energy energy)
     {
@@ -420,7 +430,7 @@ MidiNotes generateRock(const std::vector<ChordSymbol>& chords, const Accompanime
             const auto id = static_cast<juce::int64>(std::llround(position * 960.0));
             const auto at = std::max(0.0, toQuarters(position) + 0.004 * noise(style.take + 16, id, 0));
             notes.push_back({ at, std::max(0.05, std::min(length, chordEnd - chordLift - at)), pitch,
-                              openVelocity(level * (1.0 + 0.06 * noise(style.take + 16, id, 1))) });
+                              openVelocity(level * force(position) * (1.0 + 0.06 * noise(style.take + 16, id, 1))) });
         };
         const auto play = [&](double position, Stroke stroke, bool ending)
         {
@@ -447,7 +457,7 @@ MidiNotes generateRock(const std::vector<ChordSymbol>& chords, const Accompanime
                 strings = { guitarRoot + 12, guitarRoot + fifth };
             const auto spread = stroke.hit == Hit::down ? (ending ? 0.02 : 0.018) : stroke.hit == Hit::up ? 0.012
                               : stroke.hit == Hit::accent || stroke.hit == Hit::stab ? 0.01 : 0.006;
-            const auto level = stroke.level * (1.0 + 0.09 * noise(style.take, id, 2));
+            const auto level = stroke.level * force(position) * (1.0 + 0.09 * noise(style.take, id, 2));
             for (size_t string = 0; string < strings.size(); ++string)
             {
                 const auto start = at + spread * static_cast<double>(string) / static_cast<double>(strings.size() - 1);
@@ -493,7 +503,7 @@ MidiNotes generateRock(const std::vector<ChordSymbol>& chords, const Accompanime
         // A chord between the steps is struck where it stands.
         const auto firstStep = symbol.bar * steps;
         const auto offGrid = std::abs(firstStep - std::round(firstStep)) > 1.0e-4;
-        if (offGrid)
+        if (offGrid && ! rests(static_cast<int>(std::floor(symbol.bar))))
         {
             const auto energy = energyAt(static_cast<int>(std::floor(symbol.bar)));
             if (guitar)
@@ -512,6 +522,40 @@ MidiNotes generateRock(const std::vector<ChordSymbol>& chords, const Accompanime
                     && ! (offGrid && position < symbol.bar + 0.6 / steps);
             };
             const auto isFirst = [&](int step) { return ! offGrid && bar + static_cast<double>(step) / steps < symbol.bar + gridTolerance; };
+
+            if (rests(bar))
+            {
+                // Nothing rings into a bar of rest.
+                const auto stop = toQuarters(std::max(symbol.bar, static_cast<double>(bar)));
+                for (const auto index : ringing)
+                    notes[index].length = std::max(0.05, std::min(notes[index].length, stop - chordLift - notes[index].start));
+                ringing.clear();
+                continue;
+            }
+            const auto lift = dynamic && form->lift(bar);
+            if (dynamic && energy != Energy::ending && steadyAt(bar) < dynamicsSparse)
+            {
+                // Hardly there: the guitar chugs softly on the beats (a ringing chord through the amp would be
+                // as loud as anything), the bass holds its note. Into a louder part both wake up with eighths.
+                const auto half = steps / 2;
+                for (int step = 0; step < steps; ++step)
+                {
+                    if (! inChord(step))
+                        continue;
+                    const auto rising = lift && step >= half;
+                    const auto grow = rising ? static_cast<double>(step - half) / half : 0.0;
+                    const auto position = bar + static_cast<double>(step) / steps;
+                    if (guitar)
+                    {
+                        if (step % (rising ? 2 : 4) == 0 || isFirst(step))
+                            play(position, { Hit::mute, 0.6 + 0.35 * grow }, false);
+                    }
+                    else if (rising ? step % 2 == 0 : step == 0 || isFirst(step))
+                        bassNote(position, bassRoot, rising ? 0.74 + 0.16 * grow : 0.78,
+                                 rising ? 2 * stepQuarters - 0.04 : ((lift ? half : steps) - step) * stepQuarters - 0.04);
+                }
+                continue;
+            }
 
             if (energy == Energy::ending)
             {
@@ -577,6 +621,9 @@ MidiNotes generateRock(const std::vector<ChordSymbol>& chords, const Accompanime
                 else
                     for (int step = 0; step < steps; step += 2)   // driving eighths
                         put(step, step % 4 == 0 ? 0.86 : 0.78);
+                if (lift)
+                    for (int step = steps / 2; step < steps; step += 2)   // into a louder part: eighths that grow
+                        put(step, 0.8 + 0.16 * (step - steps / 2) / (steps / 2.0));
 
                 // A phrase ends with the fifth, and the octave where the neck allows it.
                 if (variation && toBarEnd && chord->bass == chord->root)
@@ -615,7 +662,7 @@ MidiNotes generateRock(const std::vector<ChordSymbol>& chords, const Accompanime
                 continue;
             }
 
-            const auto second = form != nullptr && form->partBar(bar) % 2 == 1;
+            const auto answer = form != nullptr && form->partBar(bar) % 2 == 1;
             const auto kick = kickAt(bar, energy);
             for (int step = 0; step < steps; ++step)
             {
@@ -623,8 +670,18 @@ MidiNotes generateRock(const std::vector<ChordSymbol>& chords, const Accompanime
                     continue;
                 const auto position = bar + static_cast<double>(step) / steps;
                 const auto first = isFirst(step);
-                auto stroke = riffs ? riffStroke(energy, style.riff, step, second, variation, kick)
+                auto stroke = riffs ? riffStroke(energy, style.riff, step, answer, variation, kick)
                                     : guitarStroke(energy, step, steps, accents, variation);
+                if (lift && step >= steps / 2)
+                {
+                    // Into a louder part: open eighths, each a little harder than the one before.
+                    const auto onEighth = ! riffs || step % 2 == 0;
+                    stroke = onEighth ? Stroke { energy == Energy::chorus ? Hit::down : Hit::accent, 0.84 + 0.16 * (step - steps / 2) / (steps / 2.0) } : Stroke {};
+                }
+                // A quiet part stays under the palm: through the amp an open chord is loud, however softly it is struck.
+                else if (dynamic && steadyAt(bar) < dynamicsQuiet
+                         && (stroke.hit == Hit::accent || stroke.hit == Hit::stab || stroke.hit == Hit::down || stroke.hit == Hit::up))
+                    stroke.hit = Hit::mute;
                 if (first && stroke.hit != Hit::accent && stroke.hit != Hit::down && stroke.hit != Hit::stab)
                     stroke = strong(energy);    // a new chord is heard
                 else if (! first && (stroke.hit == Hit::accent || stroke.hit == Hit::stab) && energy == Energy::verse
@@ -718,6 +775,7 @@ MidiNotes generateOrgan(const std::vector<ChordSymbol>& chords, const Accompanim
             return energy;
         return style.rhythm == 0 ? Energy::verse : style.rhythm == 2 ? Energy::chorus : energy;
     };
+    const auto dynamic = form != nullptr && form->hasDynamics();
     std::vector<int> previous;
     auto previousEnd = -1.0e9;
     auto louderBefore = false;
@@ -763,11 +821,26 @@ MidiNotes generateOrgan(const std::vector<ChordSymbol>& chords, const Accompanim
         {
             const auto energy = energyAt(bar);
             const auto from = std::max(symbol.bar, static_cast<double>(bar)), to = std::min(symbol.end(), bar + 1.0);
-            const auto full = energy != Energy::verse;
+            auto full = energy != Energy::verse;
             // A verse that follows a louder part keeps the drawbars of that part: the song builds.
             for (; scanned < bar; ++scanned)
                 louderBefore = louderBefore || (energyAt(scanned) != Energy::verse && energyAt(scanned) != Energy::ending);
-            const auto touch = full ? Touch::full : louderBefore ? Touch::built : Touch::soft;
+            auto touch = full ? Touch::full : louderBefore ? Touch::built : Touch::soft;
+            if (dynamic && energy != Energy::ending)
+            {
+                // With dynamics the level says it: out, the soft registration, the full one, the speaker fast.
+                const auto level = form->steadyLevel(bar);
+                if (level < dynamicsSparse)
+                {
+                    for (const auto index : held)
+                        notes[index].length = std::max(0.05, std::min(notes[index].length, toQuarters(from) - chordLift - notes[index].start));
+                    held.clear();
+                    first = true;
+                    continue;
+                }
+                touch = level < 0.5 ? Touch::soft : level < 0.78 ? Touch::built : Touch::full;
+                full = touch == Touch::full;
+            }
             // A verse chord is held across the bar lines; the louder parts strike every bar.
             if (first || full || touch != last)
                 strike(from, touch, full && energy != Energy::ending ? toQuarters(to) : chordEnd);
@@ -778,7 +851,9 @@ MidiNotes generateOrgan(const std::vector<ChordSymbol>& chords, const Accompanim
             // The last beat of a phrase is struck again - and before a louder part the
             // rotary speaker already speeds up, as an organist switches it a beat early.
             const auto beat = bar + 1.0 - 1.0 / quartersPerBar;
-            if ((full || energyAt(bar + 1) != Energy::verse) && beat > from + gridTolerance && beat < to - gridTolerance)
+            // (With dynamics: only into a part that is all out.)
+            const auto intoLouder = dynamic ? form->lift(bar) && form->steadyLevel(bar + 1) >= 0.78 : energyAt(bar + 1) != Energy::verse;
+            if ((full || intoLouder) && beat > from + gridTolerance && beat < to - gridTolerance)
             {
                 strike(beat, Touch::full, full ? toQuarters(to) : chordEnd);
                 last = Touch::full;
@@ -816,6 +891,28 @@ int SongForm::partBar(int bar) const noexcept
 {
     const auto index = bar - firstBar;
     return juce::isPositiveAndBelow(index, static_cast<int>(partBars.size())) ? partBars[static_cast<size_t>(index)] : 0;
+}
+
+double SongForm::level(double bar) const noexcept
+{
+    if (levels.empty())
+        return 1.0;
+    const auto index = juce::jlimit(0, static_cast<int>(levels.size()) - 1, static_cast<int>(std::floor(bar + 1.0e-9)) - firstBar);
+    const auto within = juce::jlimit(0.0, 1.0, bar - (firstBar + index));
+    return levels[static_cast<size_t>(index)] + (levelEnds[static_cast<size_t>(index)] - levels[static_cast<size_t>(index)]) * within;
+}
+
+bool SongForm::lift(int bar) const noexcept
+{
+    const auto index = bar - firstBar;
+    return juce::isPositiveAndBelow(index, static_cast<int>(lifts.size())) && lifts[static_cast<size_t>(index)];
+}
+
+double SongForm::steadyLevel(double bar) const noexcept
+{
+    if (steady.empty())
+        return 1.0;
+    return steady[static_cast<size_t>(juce::jlimit(0, static_cast<int>(steady.size()) - 1, static_cast<int>(std::floor(bar + 1.0e-9)) - firstBar))];
 }
 
 juce::uint64 SongForm::kick(int bar) const noexcept
@@ -929,28 +1026,67 @@ SongForm songForm(const ArrangementState& state)
 
     // Bars outside the parts are played like a verse.
     fill(first, end - first, Energy::verse);
-    juce::StringArray kinds;
+    const auto roles = grooves::partRoles(parts);
+    const auto dynamic = std::any_of(parts.begin(), parts.end(), [](const ChordSection& part) { return part.hasLevel(); });
+    std::vector<float> levels(form.bars.size(), -1.0f), levelEnds(form.bars.size(), -1.0f), steady(form.bars.size(), -1.0f);
     auto bar = partsFirst;
     int lastPartBars = 0;
-    for (const auto& part : parts)
+    for (size_t index = 0; index < parts.size(); ++index)
     {
+        const auto& part = parts[index];
         if (part.firstBar < bar)
             continue; // overlapping parts: the earlier one wins
-        const auto kind = grooves::partKind(part);
-        auto energy = Energy::chorus; // a closing part is played out
-        if (kind != "schluss" && kind != "ende" && kind != "outro" && kind != "coda")
-        {
-            kinds.addIfNotAlreadyThere(kind);
-            const auto index = kinds.indexOf(kind);
-            energy = index == 0 ? Energy::verse : index == 1 ? Energy::chorus : Energy::drive;
-        }
-        fill(part.firstBar, part.bars, energy);
+        using Role = grooves::PartRole;
+        const auto role = roles[index];
+        // Verse and intro; chorus, and a closing part is played out; pre-chorus, bridge and further kinds drive.
+        fill(part.firstBar, part.bars, role == Role::verse || role == Role::intro ? Energy::verse
+                                       : role == Role::chorus || role == Role::outro ? Energy::chorus : Energy::drive);
+        if (part.hasLevel())
+            for (int inPart = 0; inPart < part.bars; ++inPart)
+            {
+                const auto at = static_cast<size_t>(part.firstBar + inPart - first);
+                levels[at] = part.level + (part.endLevel() - part.level) * static_cast<float>(inPart) / static_cast<float>(part.bars);
+                levelEnds[at] = part.level + (part.endLevel() - part.level) * static_cast<float>(inPart + 1) / static_cast<float>(part.bars);
+                steady[at] = std::abs(part.endLevel() - part.level) < 0.12f ? (part.level + part.endLevel()) * 0.5f : levels[at];
+            }
         bar = part.firstBar + part.bars;
         lastPartBars = part.bars;
     }
+    if (dynamic)
+    {
+        // Parts without a level are as loud as their kind usually is.
+        for (size_t at = 0; at < levels.size(); ++at)
+        {
+            if (levels[at] < 0.0f)
+                levels[at] = levelEnds[at] = form.bars[at] == Energy::verse ? 0.5f : form.bars[at] == Energy::chorus ? 0.82f : 0.7f;
+            if (steady[at] < 0.0f)
+                steady[at] = levels[at];
+            // The level decides how a bar is played, too.
+            if (steady[at] < static_cast<float>(dynamicsQuiet))
+                form.bars[at] = Energy::verse;
+            else if (steady[at] >= static_cast<float>(dynamicsLoud) && form.bars[at] == Energy::verse)
+                form.bars[at] = Energy::drive;
+        }
+        form.lifts.assign(levels.size(), false);
+        for (size_t at = 0; at + 1 < levels.size(); ++at)
+            form.lifts[at] = form.partBars[at + 1] == 0 && levels[at + 1] - levels[at] >= static_cast<float>(dynamicsLift);
+        form.levels = levels;
+        form.levelEnds = levelEnds;
+        form.steady = steady;
+    }
     // The last bar ends the song, as on the drums.
     if (partsEnd - partsFirst >= 5 && lastPartBars > 1 && partsEnd == end)
+    {
         fill(end - 1, 1, Energy::ending);
+        if (dynamic)
+        {
+            // The last chord is struck for all to hear.
+            form.levels.back() = form.levelEnds.back() = form.steady.back() = std::max(form.levels.back(), 0.7f);
+            form.lifts.back() = false;
+            if (form.lifts.size() >= 2)
+                form.lifts[form.lifts.size() - 2] = false;
+        }
+    }
     return form;
 }
 
@@ -1104,6 +1240,8 @@ MidiNotes generate(const std::vector<ChordSymbol>& chords, const AccompanimentSt
     }
     MidiNotes notes;
     const auto toQuarters = [&](double bar) { return (bar - fromBar) * quartersPerBar; };
+    // The song's dynamics: louder and denser with the level; the shimmer and the bass rest when it is low.
+    const auto dynamic = form != nullptr && form->hasDynamics();
     std::vector<int> previousPad;
     int previousBass = -1;
     double previousEnd = -1.0;
@@ -1129,6 +1267,9 @@ MidiNotes generate(const std::vector<ChordSymbol>& chords, const AccompanimentSt
         if (! parsed)
             continue;
         const auto chord = coloured(*parsed, style.colour);
+        const auto level = dynamic ? form->level(symbol.bar) : 0.5;
+        const auto steady = dynamic ? form->steadyLevel(symbol.bar) : 0.5;
+        const auto louder = [&](int velocity, double range) { return dynamic ? static_cast<int>(std::lround(velocity * (1.0 + range * (level - 0.5) * 2.0))) : velocity; };
 
         if (style.layer == AccompanimentStyle::Layer::pad)
         {
@@ -1144,7 +1285,7 @@ MidiNotes generate(const std::vector<ChordSymbol>& chords, const AccompanimentSt
                 if (next.count(pitch) == 0)
                 {
                     next[pitch] = notes.size();
-                    notes.push_back({ start, end - start, pitch, juce::jlimit(1, 127, 74 + humanise(start, pitch, 5)) });
+                    notes.push_back({ start, end - start, pitch, juce::jlimit(1, 127, louder(74, 0.3) + humanise(start, pitch, 5)) });
                 }
             for (const auto& [pitch, index] : next)
                 notes[index].length = end - notes[index].start;
@@ -1158,13 +1299,18 @@ MidiNotes generate(const std::vector<ChordSymbol>& chords, const AccompanimentSt
             // Stay close to the previous bass note (an octave lower if that is nearer).
             if (previousBass >= 0 && pitch - 12 >= low - 3 && std::abs(pitch - 12 - previousBass) < std::abs(pitch - previousBass))
                 pitch -= 12;
+            if (dynamic && steady < 0.2)
+            {
+                release(start, false);
+                continue;
+            }
             if (contiguous && sounding.count(pitch) > 0)
                 notes[sounding[pitch]].length = end - notes[sounding[pitch]].start;
             else
             {
                 release(start, false);
                 sounding[pitch] = notes.size();
-                notes.push_back({ start, end - start, pitch, juce::jlimit(1, 127, 92 + humanise(start, pitch, 4)) });
+                notes.push_back({ start, end - start, pitch, juce::jlimit(1, 127, louder(92, 0.22) + humanise(start, pitch, 4)) });
             }
             previousBass = pitch;
         }
@@ -1187,12 +1333,17 @@ MidiNotes generate(const std::vector<ChordSymbol>& chords, const AccompanimentSt
                 order.push_back(static_cast<int>(index));
             for (auto index = static_cast<int>(tones.size()) - 2; index > 0; --index)
                 order.push_back(index);
-            const auto step = style.rhythm == 0 ? 1.0 : style.rhythm == 2 ? 0.25 : 0.5;
+            if (dynamic && steady < dynamicsSparse)
+                continue;
+            // Half as fast while the song is quiet, twice as fast when it is all out.
+            auto step = style.rhythm == 0 ? 1.0 : style.rhythm == 2 ? 0.25 : 0.5;
+            if (dynamic)
+                step = steady < 0.48 ? std::min(1.0, step * 2.0) : steady >= 0.88 ? std::max(0.25, step * 0.5) : step;
             int count = 0;
             for (auto time = start; time < end - 1.0e-6; time += step, ++count)
             {
                 const auto pitch = tones[static_cast<size_t>(order[static_cast<size_t>(count) % order.size()])];
-                const auto accent = count == 0 ? 66 : 50;
+                const auto accent = louder(count == 0 ? 66 : 50, 0.35);
                 notes.push_back({ time, std::min(step * 2.5, end + step - time), pitch, juce::jlimit(1, 127, accent + humanise(time, pitch, 6)) });
             }
         }
@@ -1237,20 +1388,106 @@ juce::Uuid addDrums(ArrangementState& state, const juce::String& genre)
                 return &groove->pattern;
         return nullptr;
     };
-    if (result.genre == "Rock")
+    const auto addPattern = [&](const DrumPattern& pattern)
+    {
+        if (std::none_of(result.patterns.begin(), result.patterns.end(), [&](const DrumPattern& p) { return p.name == pattern.name; }))
+            result.patterns.push_back(pattern);
+    };
+    const auto isEnding = [](const DrumSection& section) { return section.fillEvery < 0 && section.fill.isEmpty(); };
+    // Rock: closed hi-hat under the palm mutes, the ride when the guitars open up.
+    const auto rockGroove = [&](int bar) { return named(form.at(bar) == Energy::verse ? "Standard" : form.at(bar) == Energy::chorus ? "Ride (Refrain)" : "Treibend"); };
+    if (result.genre == "Rock" && ! form.hasDynamics())
         for (auto& section : result.sections)
         {
-            if (section.fillEvery < 0 && section.fill.isEmpty())
-                continue; // the ending
-            // Closed hi-hat under the palm mutes, the ride when the guitars open up.
-            const auto energy = form.at(section.firstBar);
-            const auto* pattern = named(energy == Energy::verse ? "Standard" : energy == Energy::chorus ? "Ride (Refrain)" : "Treibend");
+            if (isEnding(section))
+                continue;
+            const auto* pattern = rockGroove(section.firstBar);
             if (pattern == nullptr)
                 continue;
             section.groove = pattern->name;
-            if (std::none_of(result.patterns.begin(), result.patterns.end(), [&](const DrumPattern& p) { return p.name == pattern->name; }))
-                result.patterns.push_back(*pattern);
+            addPattern(*pattern);
         }
+    if (form.hasDynamics())
+    {
+        // The drums follow the song's dynamics: a part becomes runs of bars that are played alike -
+        // nothing, cymbals only, soft with a rim click, held back, as written, hit hard. Where a part
+        // ends there is a fill, a build-up into what is much louder, and nothing before what is quieter;
+        // a crash where a part starts that is not quieter than the bar before.
+        const auto bandOf = [&](int bar)
+        {
+            const auto level = form.steadyLevel(bar);
+            return level < dynamicsSilent ? 0 : level < dynamicsSparse ? 1 : level < 0.4 ? 2 : level < 0.62 ? 3 : level < 0.85 ? 4 : 5;
+        };
+        const auto patternNamed = [&](const juce::String& name) -> const DrumPattern*
+        {
+            for (const auto& pattern : result.patterns)
+                if (pattern.name == name)
+                    return &pattern;
+            return nullptr;
+        };
+        std::vector<DrumSection> shaped;
+        std::vector<DrumPattern> added;
+        for (const auto& part : result.sections)
+        {
+            if (isEnding(part))
+            {
+                shaped.push_back(part);
+                continue;
+            }
+            const auto partEnd = part.firstBar + part.bars;
+            const auto grooveAt = [&](int bar) { const auto* rock = result.genre == "Rock" ? rockGroove(bar) : nullptr; return rock != nullptr ? rock : patternNamed(part.groove); };
+            for (int bar = part.firstBar; bar < partEnd;)
+            {
+                const auto band = bandOf(bar);
+                const auto* groove = grooveAt(bar);
+                auto end = bar + 1;
+                while (end < partEnd && bandOf(end) == band && grooveAt(end) == groove)
+                    ++end;
+                // No runs of a single bar: a change waits a bar, and a last bar alone belongs to what was before.
+                end = std::min(partEnd, std::max(end, bar + 2));
+                if (partEnd - end == 1)
+                    end = partEnd;
+                if (band > 0 && groove != nullptr)
+                {
+                    auto section = part;
+                    section.firstBar = bar;
+                    section.bars = end - bar;
+                    if (bar > part.firstBar)
+                        section.name = part.name + " (" + juce::String(bar - part.firstBar + 1) + ")";
+                    const auto played = grooves::atLevel(*groove, band);
+                    added.push_back(played);
+                    section.groove = played.name;
+                    const auto now = form.level(bar), last = form.level(end - 1);
+                    const auto before = bar > form.firstBar ? form.level(bar - 1) : 0.0;
+                    const auto next = end < form.endBar() ? form.level(end) : last;
+                    if (end != partEnd || band < 2 || next < last - 0.1)
+                    {
+                        section.fill = {};   // nothing announces what is quieter, and a part is not cut up by fills
+                        section.fillEvery = -1;
+                    }
+                    else
+                    {
+                        section.fillEvery = section.bars == part.bars ? part.fillEvery : 0;
+                        if (steps == 16 && next - form.level(part.firstBar) >= 0.25)
+                        {
+                            const auto build = grooves::buildUp(steps, groove->swing);
+                            added.push_back(build);
+                            section.fill = build.name;
+                            section.fillEvery = 0;
+                        }
+                    }
+                    // A crash where the song does not get quieter: on a new part, and where the drums open up within one.
+                    section.crash = bar > form.firstBar && (bar == part.firstBar ? band >= 3 && now >= before - 0.02
+                                                                                 : band >= 4 && band > bandOf(bar - 1) && end - bar >= 2);
+                    shaped.push_back(section);
+                }
+                bar = end;
+            }
+        }
+        for (const auto& pattern : added)
+            addPattern(pattern);
+        result.sections = shaped;
+    }
 
     auto track = edit::makeDrumTrack(state, text("Drums (") + result.genre + ")");
     track.humanise = true;
@@ -1291,7 +1528,7 @@ std::vector<Clip> makeClips(const ArrangementState& state, const AccompanimentSt
 {
     const auto grid = TimeGrid::of(state);
     const auto quartersPerBar = grid.samplesPerBar() / grid.samplesPerQuarter();
-    const auto form = style.isRock() ? songForm(state) : SongForm {};
+    const auto form = songForm(state);
     std::vector<Clip> clips;
     std::vector<ChordSymbol> run;
     const auto flush = [&]

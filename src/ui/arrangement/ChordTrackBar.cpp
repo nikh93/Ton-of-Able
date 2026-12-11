@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "daw/DawText.h"
+#include "daw/Harmony.h"
 #include "ui/components/AmberTheme.h"
 
 namespace nam::ui
@@ -74,6 +75,8 @@ size_t ChordTrackBar::chordsHash() const
     size_t hash = controller.state().chords.size();
     for (const auto& chord : controller.state().chords)
         hash = hash * 31u + std::hash<double>()(chord.bar * 7.0 + chord.length) + static_cast<size_t>(chord.name.hashCode64());
+    for (const auto& section : controller.state().chordSections)
+        hash = hash * 31u + std::hash<double>()(section.firstBar * 3.0 + section.bars + section.level * 101.0 + section.levelEnd * 211.0);
     return hash;
 }
 
@@ -108,6 +111,24 @@ void ChordTrackBar::paint(juce::Graphics& g)
     g.setColour(juce::Colours::white.withAlpha(0.05f));
     for (auto bar = first; bar < last; bar += 1.0)
         g.drawRect(juce::Rectangle<float>(barToX(bar), 3.0f, barToX(bar + 1.0) - barToX(bar), height - 6.0f), 1.0f);
+    // The song's dynamics lie behind the chords: a curve over the parts that carry a level.
+    for (const auto& section : state.chordSections)
+    {
+        if (! section.hasLevel() || section.bars <= 0 || section.firstBar + section.bars < first || section.firstBar > last)
+            continue;
+        const auto left = barToX(section.firstBar), right = barToX(section.firstBar + section.bars);
+        const auto yOf = [height](float level) { return height - 2.0f - level * (height - 6.0f); };
+        juce::Path area;
+        area.startNewSubPath(left, height);
+        area.lineTo(left, yOf(section.level));
+        area.lineTo(right, yOf(section.endLevel()));
+        area.lineTo(right, height);
+        area.closeSubPath();
+        g.setColour(Theme::positive().withAlpha(0.13f));
+        g.fillPath(area);
+        g.setColour(Theme::positive().withAlpha(0.55f));
+        g.drawLine(left, yOf(section.level), right, yOf(section.endLevel()), 1.2f);
+    }
     for (const auto& chord : state.chords)
     {
         if (chord.end() < first || chord.bar > last)
@@ -246,6 +267,49 @@ void ChordTrackBar::showMenu(double bar)
     menu.addSeparator();
     menu.addItem(text("Akkordfolgen-Editor & Bibliothek …"), onOpenEditor != nullptr, false, [this, bar] { if (onOpenEditor) onOpenEditor(static_cast<int>(bar)); });
     menu.addItem(text("Jam-Track erstellen … (Akkorde, Schlagzeug, Band)"), onAccompaniment != nullptr, false, [this] { if (onAccompaniment) onAccompaniment(); });
+    // Dynamics: of the part under the mouse, or of the whole song.
+    juce::PopupMenu dynamics;
+    const auto& sections = controller.state().chordSections;
+    int part = -1;
+    for (size_t index = 0; index < sections.size(); ++index)
+        if (bar >= sections[index].firstBar && bar < sections[index].firstBar + sections[index].bars)
+            part = static_cast<int>(index);
+    const auto setPart = [this, part](float from, float to)
+    {
+        controller.perform(text("Dynamik des Songteils"), [&](daw::ArrangementState& state)
+        {
+            if (juce::isPositiveAndBelow(part, static_cast<int>(state.chordSections.size())))
+            {
+                state.chordSections[static_cast<size_t>(part)].level = from;
+                state.chordSections[static_cast<size_t>(part)].levelEnd = to;
+            }
+        });
+    };
+    if (part >= 0)
+    {
+        const auto& section = sections[static_cast<size_t>(part)];
+        const auto now = section.hasLevel() ? section.level : 0.5f;
+        dynamics.addSectionHeader(text("Teil „") + section.name + text("“"));
+        const std::pair<const char*, float> steps[] { { "Sehr leise – kaum etwas spielt", 0.22f }, { "Leise", 0.42f }, { "Mittel", 0.6f }, { "Laut", 0.85f }, { "Volle Kraft", 1.0f } };
+        for (const auto& [name, level] : steps)
+            dynamics.addItem(text(name), true, section.hasLevel() && std::abs(section.level - level) < 0.02f && std::abs(section.endLevel() - level) < 0.02f,
+                             [setPart, level] { setPart(level, level); });
+        dynamics.addItem(text("Steigerung – wird über den Teil lauter"), [setPart, now] { setPart(juce::jmin(now, 0.7f), juce::jmin(1.0f, juce::jmin(now, 0.7f) + 0.3f)); });
+        dynamics.addItem(text("Abfall – wird über den Teil leiser"), [setPart, now] { setPart(juce::jmax(now, 0.5f), juce::jmax(0.15f, juce::jmax(now, 0.5f) - 0.35f)); });
+        dynamics.addSeparator();
+    }
+    dynamics.addSectionHeader(text("Ganzer Song"));
+    const std::pair<const char*, daw::harmony::Dynamics> shapes[] {
+        { "Song-Bogen – Strophe leiser, Steigerung, Refrain voll", daw::harmony::Dynamics::arc },
+        { "Steigerung – baut sich bis zum Schluss auf", daw::harmony::Dynamics::build },
+        { "Laut/leise – ruhige Strophen, volle Refrains", daw::harmony::Dynamics::wave },
+        { "Ohne Dynamik", daw::harmony::Dynamics::none } };
+    for (const auto& [name, shape] : shapes)
+        dynamics.addItem(text(name), ! sections.empty(), false, [this, shape]
+        {
+            controller.perform(text("Dynamik des Songs"), [&](daw::ArrangementState& state) { daw::harmony::setDynamics(state.chordSections, shape); });
+        });
+    menu.addSubMenu(text("Dynamik (wirkt auf alle erzeugten Spuren)"), dynamics, ! sections.empty());
     menu.addSeparator();
     menu.addItem(text("Akkord löschen"), first != nullptr || second != nullptr, false, [this, bar]
     {

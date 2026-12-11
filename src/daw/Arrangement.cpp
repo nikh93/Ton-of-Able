@@ -740,9 +740,14 @@ juce::ValueTree toValueTree(const ArrangementState& state, const juce::File& pro
     {
         juce::ValueTree sections("ChordSections");
         for (const auto& section : state.chordSections)
-            sections.appendChild(juce::ValueTree("s").setProperty("name", section.name, nullptr).setProperty("firstBar", section.firstBar, nullptr)
-                                     .setProperty("bars", section.bars, nullptr).setProperty("text", section.text, nullptr)
-                                     .setProperty("key", section.key, nullptr), nullptr);
+        {
+            auto node = juce::ValueTree("s").setProperty("name", section.name, nullptr).setProperty("firstBar", section.firstBar, nullptr)
+                            .setProperty("bars", section.bars, nullptr).setProperty("text", section.text, nullptr)
+                            .setProperty("key", section.key, nullptr);
+            if (section.hasLevel())
+                node.setProperty("level", section.level, nullptr).setProperty("levelEnd", section.endLevel(), nullptr);
+            sections.appendChild(node, nullptr);
+        }
         root.appendChild(sections, nullptr);
     }
     if (state.hasExportRange())
@@ -889,7 +894,9 @@ ArrangementState fromValueTree(const juce::ValueTree& root, const juce::File& pr
     for (const auto& section : root.getChildWithName("ChordSections"))
         state.chordSections.push_back({ section.getProperty("name").toString(), std::max(0, static_cast<int>(section.getProperty("firstBar", 0))),
                                         juce::jlimit(1, 512, static_cast<int>(section.getProperty("bars", 4))), section.getProperty("text").toString(),
-                                        section.getProperty("key").toString() });
+                                        section.getProperty("key").toString(),
+                                        juce::jlimit(-1.0f, 1.0f, static_cast<float>(section.getProperty("level", -1.0))),
+                                        juce::jlimit(-1.0f, 1.0f, static_cast<float>(section.getProperty("levelEnd", -1.0))) });
     for (const auto& node : root)
     {
         if (! node.hasType("Track"))

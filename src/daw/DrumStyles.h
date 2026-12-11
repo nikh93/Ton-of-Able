@@ -55,4 +55,16 @@ struct AutoResult
 [[nodiscard]] AutoResult autoFill(const std::vector<ChordSection>& parts, int stepsPerBar, juce::Random&, const juce::String& genre = {});
 /** The kind of a part: its name without numbers and primes, else its progression. */
 [[nodiscard]] juce::String partKind(const ChordSection&);
+/** What a part is in the song, as far as its name says ("Strophe 2", "Pre-Chorus", "Bridge" ...). */
+enum class PartRole { unknown, intro, verse, preChorus, chorus, bridge, outro };
+[[nodiscard]] PartRole partRole(const juce::String& kind);
+/** The roles of parts in their order: names that say nothing ("A", "Teil 3") count
+    as before - the first such kind is the verse, the second the chorus, further ones a bridge. */
+[[nodiscard]] std::vector<PartRole> partRoles(const std::vector<ChordSection>& parts);
+
+/** A groove as it is played at a level of the song's dynamics: 1 - cymbals only, the kick on the one;
+    2 - soft, a rim click for the snare; 3 - held back; 4 - as written; 5 - hit harder. */
+[[nodiscard]] DrumPattern atLevel(const DrumPattern&, int band);
+/** A bar that builds up: the snare in eighths, then sixteenths, louder and louder (4/4). */
+[[nodiscard]] DrumPattern buildUp(int steps, float swing);
 } // namespace daw::grooves

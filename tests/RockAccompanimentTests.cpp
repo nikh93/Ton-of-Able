@@ -2,6 +2,7 @@
 #include <juce_core/juce_core.h>
 
 #include "daw/Accompaniment.h"
+#include "daw/DawText.h"
 #include "daw/DrumStyles.h"
 #include "daw/GuitarSampler.h"
 #include "daw/Harmony.h"
@@ -768,6 +769,181 @@ public:
             ArrangementState untouched;
             made = accompaniment::buildJam(untouched, Jam {});
             expect(made.tracks.empty() && untouched.tracks.empty() && untouched.chords.empty());
+        }
+
+        beginTest("Dynamics: the song's curve shapes every generated track");
+        {
+            using accompaniment::Energy;
+            ArrangementState state;
+            state.chordSections = { { "Intro", 0, 4, "E", {}, 0.2f, 0.28f }, { "Strophe", 4, 4, "E | A | E | A", {}, 0.42f, 0.44f },
+                                    { "Pre-Chorus", 8, 4, "A | H | A | H", {}, 0.5f, 0.74f }, { "Refrain", 12, 4, "E | A | H | A", {}, 0.9f, 0.9f },
+                                    { "Bridge", 16, 4, "A", {}, 0.05f, 0.05f }, { "Refrain 2", 20, 4, "E | A | H | E", {}, 1.0f, 1.0f } };
+            for (const auto& section : state.chordSections)
+                harmony::apply(state, section);
+            auto plain = state; // the same song without dynamics
+            for (auto& section : plain.chordSections)
+                section.level = section.levelEnd = -1.0f;
+
+            // The form: a level for every position, the way of playing follows it, and the bars that lead into something louder.
+            const auto form = accompaniment::songForm(state);
+            const auto plainForm = accompaniment::songForm(plain);
+            expect(form.hasDynamics() && ! plainForm.hasDynamics());
+            expectWithinAbsoluteError(form.level(0.0), 0.2, 1.0e-4);
+            expectWithinAbsoluteError(form.level(10.0), 0.62, 1.0e-4);
+            expectWithinAbsoluteError(form.level(13.5), 0.9, 1.0e-4);
+            expectWithinAbsoluteError(plainForm.level(3.0), 1.0, 1.0e-9);
+            expect(form.at(0) == Energy::verse && form.at(4) == Energy::verse && form.at(8) == Energy::drive && form.at(12) == Energy::chorus);
+            expect(form.at(16) == Energy::verse && plainForm.at(16) == Energy::drive); // a quiet bridge is not driven
+            expect(form.at(23) == Energy::ending);
+            expect(form.lift(3) && form.lift(11) && form.lift(19));   // into the verse, the chorus, the last chorus
+            expect(! form.lift(7) && ! form.lift(10) && ! form.lift(15) && ! form.lift(22)); // hardly louder, within a part, into something quieter, the ending
+
+            const auto in = [](const MidiNotes& notes, int fromBar, int toBar)
+            {
+                MidiNotes found;
+                for (const auto& note : notes)
+                    if (note.start >= fromBar * 4.0 - 0.05 && note.start < toBar * 4.0 - 0.05)
+                        found.push_back(note);
+                return found;
+            };
+            const auto force = [](const MidiNotes& notes)
+            {
+                double sum = 0.0;
+                for (const auto& note : notes)
+                    sum += note.velocity;
+                return sum / std::max<size_t>(1, notes.size());
+            };
+
+            // Guitars: one of them chugs softly on the beats in the intro (eighths into the verse), the doubling comes in with the verse; both rest in the bridge.
+            const auto left = accompaniment::generate(state.chords, guitarStyle(1, 0), 4.0, 0.0, &form);
+            const auto right = accompaniment::generate(state.chords, guitarStyle(1, 1), 4.0, 0.0, &form);
+            expectEquals(static_cast<int>(in(left, 0, 4).size()), 36); // three bars of quarters, one with eighths in its second half, on two strings
+            for (const auto& note : in(left, 0, 4))
+                expectLessThan(note.velocity, GuitarSampler::palmMuteBelow);
+            expect(in(right, 0, 4).empty() && ! in(right, 4, 8).empty());
+            expect(in(left, 16, 20).empty() && in(right, 16, 20).empty());
+            for (const auto& note : in(left, 0, 4))
+                expect(note.start + note.length <= 16.0 + 1.0e-6); // nothing rings into the verse ... and into the bridge:
+            for (const auto& note : in(left, 12, 16))
+                expect(note.start + note.length <= 64.0 + 1.0e-6);
+            // The verse is played as without dynamics, only softer; the last chorus harder than the first.
+            const auto plainLeft = accompaniment::generate(plain.chords, guitarStyle(1, 0), 4.0, 0.0, &plainForm);
+            expectEquals(static_cast<int>(in(left, 4, 7).size()), static_cast<int>(in(plainLeft, 4, 7).size()));
+            expectLessThan(force(in(left, 4, 7)), force(in(plainLeft, 4, 7)) - 2.0);
+            expectGreaterThan(force(in(left, 20, 23)), force(in(left, 4, 7)) + 8.0);
+            // The bar before the chorus builds up: open eighths in its second half, each harder.
+            const auto strokeAt = [&](double quarter)
+            {
+                MidiNotes found;
+                for (const auto& note : left)
+                    if (std::abs(note.start - quarter) < 0.06 && note.velocity >= GuitarSampler::palmMuteBelow)
+                        found.push_back(note);
+                return found;
+            };
+            for (const auto quarter : { 46.0, 46.5, 47.0, 47.5 })
+                expectEquals(static_cast<int>(strokeAt(quarter).size()), 3, juce::String(quarter));
+            expectGreaterThan(force(strokeAt(47.5)), force(strokeAt(46.0)));
+
+            // Bass: a long note a bar in the intro, nothing in the bridge, eighths into the chorus.
+            AccompanimentStyle bassStyle;
+            bassStyle.layer = AccompanimentStyle::Layer::rockBass;
+            const auto bass = accompaniment::generate(state.chords, bassStyle, 4.0, 0.0, &form);
+            expectEquals(static_cast<int>(in(bass, 0, 3).size()), 3);
+            for (const auto& note : in(bass, 0, 3))
+                expectGreaterThan(note.length, 3.0);
+            expectEquals(static_cast<int>(in(bass, 3, 4).size()), 5); // into the verse: half a bar held, then eighths
+            expect(in(bass, 16, 20).empty());
+            int rising = 0;
+            for (const auto& note : bass)
+                rising += note.start > 45.9 && note.start < 47.9 ? 1 : 0;
+            expectGreaterOrEqual(rising, 4);
+
+            // Organ: it waits for the verse and plays it softly, the full registration towards the chorus, the speaker fast in it, silent in the bridge.
+            AccompanimentStyle organStyle;
+            organStyle.layer = AccompanimentStyle::Layer::organ;
+            const auto organ = accompaniment::generate(state.chords, organStyle, 4.0, 0.0, &form);
+            for (const auto& note : in(organ, 4, 8))
+                expectEquals(note.velocity, accompaniment::organSoftVelocity);
+            expect(in(organ, 0, 4).empty() && ! in(organ, 4, 8).empty() && in(organ, 16, 20).empty());
+            for (const auto& note : in(organ, 12, 16))
+                expectEquals(note.velocity, accompaniment::organFastVelocity);
+            for (const auto& note : in(organ, 16, 20))
+                expect(false, "organ in the bridge");
+            for (const auto& note : in(organ, 12, 16))
+                expect(note.start + note.length <= 64.0 + 1.0e-6);
+
+            // Synth layers: the pad louder in the chorus, the shimmer rests while it is quiet and runs faster when all is out.
+            AccompanimentStyle padStyle, shimmerStyle;
+            shimmerStyle.layer = AccompanimentStyle::Layer::shimmer;
+            const auto pad = accompaniment::generate(state.chords, padStyle, 4.0, 0.0, &form);
+            expectGreaterThan(force(in(pad, 12, 16)), force(in(pad, 4, 8)) + 10.0);
+            const auto shimmer = accompaniment::generate(state.chords, shimmerStyle, 4.0, 0.0, &form);
+            const auto plainShimmer = accompaniment::generate(plain.chords, shimmerStyle, 4.0, 0.0, &plainForm);
+            expect(in(shimmer, 0, 4).empty() && in(shimmer, 16, 20).empty());
+            expectEquals(static_cast<int>(in(plainShimmer, 4, 8).size()), 32);   // eighths
+            expectEquals(static_cast<int>(in(shimmer, 4, 8).size()), 16);        // quarters while quiet
+            expectEquals(static_cast<int>(in(shimmer, 20, 23).size()), 48);      // sixteenths all out
+
+            // Drums: cymbals only, the verse held back, the pre-chorus driven and opening up into a snare build-up,
+            // the chorus hit hard with a crash and no fill before the quiet bridge, where the drums rest.
+            const auto* drums = state.findTrack(accompaniment::addDrums(state, "Rock"));
+            expect(drums != nullptr);
+            if (drums != nullptr)
+            {
+                const auto at = [&](int bar) -> const DrumSection*
+                {
+                    for (const auto& section : drums->drumSections)
+                        if (bar >= section.firstBar && bar < section.firstBar + section.bars)
+                            return &section;
+                    return nullptr;
+                };
+                juce::String all; // what was made, for a failure's message
+                for (const auto& section : drums->drumSections)
+                    all << section.firstBar << "+" << section.bars << " " << section.groove << " [" << section.fill << " " << section.fillEvery << (section.crash ? " crash] " : "] ");
+                expect(at(0) != nullptr && at(0)->groove.endsWith(text("(nur Becken)")) && ! at(0)->crash, all);
+                expect(at(4) != nullptr && at(4)->groove == text("Rock: Standard (verhalten)") && at(4)->fillEvery == 0 && at(4)->bars == 4, all); // a fill into the pre-chorus
+                expect(at(8) != nullptr && at(8)->groove == text("Rock: Treibend (verhalten)") && at(8)->fillEvery < 0 && at(8)->bars == 2, all);
+                expect(at(10) != nullptr && at(10)->groove == juce::String("Rock: Treibend") && at(10)->fill == text("Steigerung (Snare)") && at(10)->crash && at(10)->bars == 2, all); // it opens up half way
+                expect(at(12) != nullptr && at(12)->groove == text("Rock: Ride (Refrain) (laut)") && at(12)->crash && at(12)->fillEvery < 0, all);
+                expect(at(16) == nullptr && at(19) == nullptr, all);
+                expect(at(20) != nullptr && at(20)->crash && at(23) != nullptr && at(23)->groove == text("Schluss (Kick + Crash)"), all);
+                const auto samplesPerBar = TimeGrid::of(state).samplesPerBar();
+                for (const auto& clip : drums->clips)
+                    expect(clip.end() <= std::llround(16 * samplesPerBar) || clip.start >= std::llround(20 * samplesPerBar)); // no clip in the bridge
+                // The bar before the chorus is the build-up.
+                const auto* build = static_cast<const Clip*>(nullptr);
+                for (const auto& clip : drums->clips)
+                    if (clip.start == std::llround(11 * samplesPerBar))
+                        build = &clip;
+                expect(build != nullptr && drums->patterns[static_cast<size_t>(build->pattern)].name == text("Steigerung (Snare)"));
+            }
+            // The grooves at a level.
+            const auto rock = grooves::find("Rock", 16, false).front()->pattern; // kick, snare, closed hi-hat
+            const auto soft = grooves::atLevel(rock, 2), cymbals = grooves::atLevel(rock, 1), back = grooves::atLevel(rock, 3), loud = grooves::atLevel(rock, 5);
+            expect(grooves::atLevel(rock, 4).name == rock.name && grooves::atLevel(rock, 4).velocity == rock.velocity);
+            expect(back.velocity[1][4] > 0 && back.velocity[1][4] < rock.velocity[1][4] && back.velocity[2][4] == 0);
+            // A level that only drifts does not change the playing in the middle of a part.
+            {
+                ArrangementState drifting;
+                drifting.chordSections = { { "Strophe", 0, 8, "E", {}, 0.36f, 0.44f }, { "Refrain", 8, 8, "A", {}, 0.9f, 0.9f } };
+                for (const auto& section : drifting.chordSections)
+                    harmony::apply(drifting, section);
+                const auto* track = drifting.findTrack(accompaniment::addDrums(drifting, "Rock"));
+                expect(track != nullptr && track->drumSections.size() == 3 && track->drumSections[0].bars == 8 && track->drumSections[0].fill == text("Steigerung (Snare)"));
+            }
+            expectEquals(static_cast<int>(soft.velocity[1][4]), 0);     // no snare ...
+            expectGreaterThan(static_cast<int>(soft.velocity[2][4]), 0); // ... a rim click
+            expectLessThan(static_cast<int>(soft.velocity[4][0]), static_cast<int>(rock.velocity[4][0]));
+            expectEquals(static_cast<int>(cymbals.velocity[1][4] + cymbals.velocity[2][4] + cymbals.velocity[0][8]), 0);
+            expectGreaterThan(static_cast<int>(cymbals.velocity[0][0]), 0);
+            expectGreaterThan(static_cast<int>(loud.velocity[1][4]), static_cast<int>(rock.velocity[1][4]));
+            const auto build = grooves::buildUp(16, 0.0f);
+            expectGreaterThan(static_cast<int>(build.velocity[1][15]), static_cast<int>(build.velocity[1][0]) + 40);
+            expect(build.velocity[1][1] == 0 && build.velocity[1][9] > 0); // eighths, then sixteenths
+
+            // Saved with the project.
+            const auto loaded = fromValueTree(toValueTree(state, {}), {});
+            expect(loaded.chordSections == state.chordSections);
         }
 
         beginTest("Humanised drum patterns: a little off the grid, the same every time");
