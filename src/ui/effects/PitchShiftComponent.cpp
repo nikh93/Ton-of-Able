@@ -123,7 +123,10 @@ void PitchShiftComponent::resized()
 {
     auto area = getLocalBounds().reduced(10);
     auto top = area.removeFromTop(24);
-    mode.setBounds(top.removeFromRight(310));
+    if (power.isVisible())
+        mode.setBounds(top.removeFromRight(juce::jmax(120, juce::jmin(310, top.getWidth() - 160))));
+    else
+        mode.setBounds(top); // the block's LED in the chain switches
     power.setBounds(top);
     area.removeFromTop(8);
     auto row = area.removeFromTop(24);

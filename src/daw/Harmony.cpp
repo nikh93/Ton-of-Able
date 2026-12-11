@@ -1,5 +1,7 @@
 #include "Harmony.h"
 
+#include "DrumStyles.h"
+
 #include <map>
 
 #include "DawText.h"
@@ -420,12 +422,212 @@ void apply(ArrangementState& state, const ChordSection& section)
     }
 }
 
+void setSections(ArrangementState& state, std::vector<ChordSection> next)
+{
+    const auto same = [](const ChordSection& a, const ChordSection& b)
+    {
+        return a.firstBar == b.firstBar && a.bars == b.bars && a.text.trim() == b.text.trim();
+    };
+    const auto within = [&same](const std::vector<ChordSection>& list, const ChordSection& section)
+    {
+        return std::any_of(list.begin(), list.end(), [&](const ChordSection& other) { return same(other, section); });
+    };
+    const auto before = state.chordSections;
+    for (const auto& old : before)
+        if (old.text.trim().isNotEmpty() && old.bars > 0 && ! within(next, old))
+            edit::setChord(state, old.firstBar, old.bars, {});
+    for (const auto& section : next)
+        if (section.text.trim().isNotEmpty() && ! within(before, section))
+            apply(state, section);
+    state.chordSections = std::move(next);
+}
+
+namespace
+{
+using Bars = std::vector<juce::StringArray>;
+
+/** What the library does not hold, per mode: ways out of the verse (two bars that leave the
+    tonic, for the pre-chorus), progressions for a bridge (chords not heard in the loops,
+    borrowed ones too) and progressions for a chorus that do not start on the tonic. */
+struct Extras
+{
+    std::vector<const char*> pre, bridge, chorus;
+};
+
+const Extras& extras(Mode mode)
+{
+    static const std::array<Extras, numModes> all { {
+        // Ionisch
+        { { "IV | vi", "ii | IV", "vi | IV", "IV | I" },
+          { "vi | IV | ii | V", "IV | iv | I | V", "bVII | IV | I | V", "iii | vi | ii | V", "vi | iii | IV | V" },
+          { "IV | I | V | vi", "IV | V | I | vi", "vi | IV | I | V", "IV | V | vi | I" } },
+        // Dorisch
+        { { "bIII | IV", "bVII | IV", "ii | bIII" },
+          { "bIII | bVII | IV | IV", "IV | bVII | i | IV", "v | IV | bIII | IV", "bVII | IV | bVII | IV" },
+          { "IV | i | bVII | IV", "bIII | IV | i | i" } },
+        // Phrygisch
+        { { "bIII | bII", "iv | bvii", "bVI | bvii" },
+          { "bVI | bvii | i | bII", "iv | bIII | bII | bII", "bIII | iv | bvii | bII" },
+          { "bVI | bII | i | i", "bIII | bII | i | bvii" } },
+        // Lydisch
+        { { "vi | vii", "iii | II", "V | II" },
+          { "vi | II | vi | II", "iii | vi | II | II", "V | vi | II | II" },
+          { "II | I | vi | II", "V | II | I | I" } },
+        // Mixolydisch
+        { { "IV | bVII", "v | IV", "ii | IV" },
+          { "IV | bVII | IV | bVII", "v | IV | bVII | bVII", "ii | IV | bVII | bVII", "vi | IV | bVII | bVII" },
+          { "bVII | IV | I | I", "IV | I | bVII | IV" } },
+        // Äolisch
+        { { "bVI | iv", "iv | bVI", "bIII | iv", "bVI | bVI" },
+          { "bVI | bVII | i | bVII", "iv | bVII | bIII | bVII", "bIII | bVII | bVI | bVII", "bVI | iv | bVII | bVII", "iv | i | bVI | V" },
+          { "bVI | bVII | i | i", "bVI | bIII | bVII | i", "bIII | bVII | i | bVI" } },
+        // Lokrisch
+        { { "biii | bII", "bVI | bvii" },
+          { "bVI | bvii | bII | bII", "biii | bvii | bVI | bII" },
+          { "bVI | bII | i° | i°" } },
+        // Harmonisch Moll
+        { { "iv | bVI", "bVI | iv", "ii(m7b5) | iv" },
+          { "bVI | iv | V | V", "iv | i | bVI | V", "bVI | iv | ii(m7b5) | V", "bVI | bVII | i | V" },
+          { "bVI | V | i | i", "iv | V | i | bVI" } },
+        // Melodisch Moll
+        { { "ii | IV7", "IV7 | ii" },
+          { "IV7 | IV7 | ii7 | V7", "ii7 | V7 | IV7 | V7", "IV | V | IV | V7" },
+          { "IV7 | V7 | i | i" } },
+    } };
+    return all[static_cast<size_t>(mode)];
+}
+
+Bars repeatTo(const Bars& unit, int bars)
+{
+    Bars result;
+    for (int bar = 0; bar < bars && ! unit.empty(); ++bar)
+        result.push_back(unit[static_cast<size_t>(bar) % unit.size()]);
+    return result;
+}
+
+/** The last bars of a part become these. */
+void endWith(Bars& part, const Bars& tail)
+{
+    const auto count = std::min(part.size(), tail.size());
+    std::copy(tail.end() - static_cast<std::ptrdiff_t>(count), tail.end(), part.end() - static_cast<std::ptrdiff_t>(count));
+}
+
+/** The song in parts for a length in phrases of four bars: I intro, S verse, P pre-chorus, R chorus, B bridge, O outro. */
+juce::String formFor(int phrases)
+{
+    static const char* forms[] { "", "S4", "S4 R4", "S4 R8", "S8 R8", "I4 S8 R8", "S8 P4 R8 O4", "I4 S8 P4 R8 O4", "I4 S8 P4 R8 B4 R4",
+                                 "I4 S8 P4 R8 B4 R8", "I4 S8 P4 R8 B4 R8 O4", "I4 S8 R8 S8 P4 R8 O4", "I4 S8 P4 R8 S8 P4 R8 O4",
+                                 "I4 S8 P4 R8 S8 P4 R8 B4 R4", "I4 S8 P4 R8 S8 P4 R8 B4 R8", "I4 S8 P4 R8 S8 P4 R8 B4 R8 O4",
+                                 "I4 S8 P4 R8 S8 P4 R8 B8 R8 O4" };
+    if (phrases <= 16)
+        return forms[std::max(0, phrases)];
+    // Longer still: more verses and choruses before the bridge, single phrases as solos.
+    juce::String form = "I4";
+    auto left = phrases - 16;
+    form << " S8 P4 R8";
+    for (; left >= 5; left -= 5)
+        form << " S8 P4 R8";
+    form << " S8 P4 R8";
+    for (; left > 0; --left)
+        form << " B4";
+    return form + " B8 R8 O4";
+}
+} // namespace
+
+void setDynamics(std::vector<ChordSection>& sections, Dynamics dynamics)
+{
+    if (sections.empty())
+        return;
+    if (dynamics == Dynamics::none)
+    {
+        for (auto& section : sections)
+            section.level = section.levelEnd = -1.0f;
+        return;
+    }
+    std::vector<size_t> order(sections.size());
+    for (size_t index = 0; index < order.size(); ++index)
+        order[index] = index;
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return sections[a].firstBar < sections[b].firstBar; });
+    std::vector<ChordSection> sorted;
+    for (const auto index : order)
+        sorted.push_back(sections[index]);
+    const auto roles = grooves::partRoles(sorted);
+    using Role = grooves::PartRole;
+    const auto set = [&](size_t index, double from, double to)
+    {
+        auto& section = sections[order[index]];
+        section.level = static_cast<float>(std::round(juce::jlimit(0.0, 1.0, from) * 100.0) / 100.0);
+        section.levelEnd = static_cast<float>(std::round(juce::jlimit(0.0, 1.0, to) * 100.0) / 100.0);
+    };
+    const auto first = sorted.front().firstBar;
+    auto end = first;
+    for (const auto& section : sorted)
+        end = std::max(end, section.firstBar + section.bars);
+    const auto choruses = static_cast<int>(std::count(roles.begin(), roles.end(), Role::chorus));
+
+    if (dynamics == Dynamics::build)
+    {
+        // One long rise; the last bars are all out.
+        const auto at = [&](int bar) { return 0.18 + 0.82 * std::min(1.0, static_cast<double>(bar - first) / std::max(1.0, (end - first) * 0.9)); };
+        for (size_t index = 0; index < sorted.size(); ++index)
+            set(index, at(sorted[index].firstBar), at(sorted[index].firstBar + sorted[index].bars));
+        return;
+    }
+    const auto wave = dynamics == Dynamics::wave;
+    int verse = 0, chorus = 0;
+    auto before = 0.42;
+    for (size_t index = 0; index < sorted.size(); ++index)
+    {
+        auto from = before, to = before;
+        switch (roles[index])
+        {
+            case Role::intro:
+                from = wave ? 0.25 : 0.22;
+                to = wave ? 0.25 : 0.32;
+                break;
+            case Role::verse:
+                // Every verse a little more than the one before.
+                from = wave ? 0.3 : std::min(0.62, 0.42 + 0.1 * verse);
+                to = from + (wave ? 0.02 : 0.04);
+                if (sorted.size() == 1)
+                    to = from + 0.28; // a single part: it grows
+                ++verse;
+                break;
+            case Role::preChorus:
+                from = wave ? 0.32 : juce::jlimit(0.46, 0.6, before + 0.06);
+                to = wave ? 0.5 : 0.74;
+                break;
+            case Role::chorus:
+                ++chorus;
+                from = to = wave ? 0.92 : chorus == choruses && choruses > 1 ? 1.0 : std::min(0.94, 0.84 + 0.06 * (chorus - 1));
+                break;
+            case Role::bridge:
+            case Role::unknown:
+                from = wave ? 0.28 : 0.36;
+                to = wave ? 0.4 : 0.7;
+                break;
+            case Role::outro:
+                // After a rest bar or two the song only ends; a real outro falls.
+                from = sorted[index].bars < 4 ? before : wave ? 0.35 : 0.62;
+                to = sorted[index].bars < 4 ? before : wave ? 0.2 : 0.25;
+                break;
+        }
+        set(index, from, to);
+        before = to;
+    }
+}
+
 AutoResult autoFill(int firstBar, int bars, juce::Random& random, std::optional<int> fixedTonic, std::optional<Mode> fixedMode)
+{
+    return autoFill(firstBar, bars, random, AutoOptions { fixedTonic, fixedMode, Dynamics::arc });
+}
+
+AutoResult autoFill(int firstBar, int bars, juce::Random& random, const AutoOptions& options)
 {
     AutoResult result;
     // Mostly major and minor, now and then a colourful mode; guitar-friendly keys more often.
-    if (fixedMode)
-        result.key.mode = *fixedMode;
+    if (options.mode)
+        result.key.mode = *options.mode;
     else
     {
         static const std::array<std::pair<Mode, int>, numModes> modeWeights { {
@@ -438,8 +640,8 @@ AutoResult autoFill(int firstBar, int bars, juce::Random& random, std::optional<
             pick -= weight;
         }
     }
-    if (fixedTonic)
-        result.key.tonic = wrap(*fixedTonic);
+    if (options.tonic)
+        result.key.tonic = wrap(*options.tonic);
     else
     {
         static const std::array<int, 12> tonicWeights { 3, 1, 3, 1, 3, 2, 1, 3, 1, 3, 1, 1 };
@@ -450,58 +652,131 @@ AutoResult autoFill(int firstBar, int bars, juce::Random& random, std::optional<
             tonicPick -= tonicWeights[static_cast<size_t>(tonic)];
         }
     }
-    const auto& entries = library(result.key.mode);
-    std::vector<juce::String> bodies, finals, halves, deceptives;
-    for (const auto& entry : entries)
+
+    // The material of the mode: progressions that go round (four bars; two-bar figures twice),
+    // whole eight-bar progressions, and the ways to close a part.
+    std::vector<Bars> loops, eights, finals, halves, deceptives;
+    for (const auto& entry : library(result.key.mode))
     {
-        auto parts = splitBars(entry.degrees);
-        if (entry.kind == Kind::body && parts.size() >= 2 && parts.size() % 2 == 0)
-        {
-            // The opening half of a phrase: two bars (from longer progressions their start, or a whole two-bar figure).
-            const std::vector<juce::StringArray> start(parts.begin(), parts.begin() + 2);
-            bodies.push_back(joinBars(start));
-        }
-        else if (entry.kind == Kind::cadence) finals.push_back(entry.degrees);
-        else if (entry.kind == Kind::halfCadence) halves.push_back(entry.degrees);
-        else if (entry.kind == Kind::deceptive) deceptives.push_back(entry.degrees);
+        const auto parts = splitBars(entry.degrees);
+        if (entry.kind == Kind::body && parts.size() == 4) loops.push_back(parts);
+        else if (entry.kind == Kind::body && parts.size() == 2) loops.push_back(repeatTo(parts, 4));
+        else if (entry.kind == Kind::body && parts.size() == 8) eights.push_back(parts);
+        else if (entry.kind == Kind::cadence) finals.push_back(parts);
+        else if (entry.kind == Kind::halfCadence) halves.push_back(parts);
+        else if (entry.kind == Kind::deceptive) deceptives.push_back(parts);
     }
-    if (bodies.empty() || finals.empty())
+    if (loops.empty() || finals.empty())
         return result;
     if (halves.empty()) halves = finals;
-    if (deceptives.empty()) deceptives = finals;
-    const auto any = [&](const std::vector<juce::String>& list) { return list[static_cast<size_t>(random.nextInt(static_cast<int>(list.size())))]; };
-    const auto bodyA = any(bodies);
-    auto bodyB = any(bodies);
-    for (int attempt = 0; attempt < 6 && bodyB == bodyA && bodies.size() > 1; ++attempt)
-        bodyB = any(bodies);
+    const auto any = [&](const auto& list) -> const auto& { return list[static_cast<size_t>(random.nextInt(static_cast<int>(list.size())))]; };
+    const auto chance = [&](int percent) { return random.nextInt(100) < percent; };
+    const auto& more = extras(result.key.mode);
+    const auto& scale = scaleOf(result.key.mode);
+    const auto tonicToken = scale[2] == 4 ? juce::String("I") : scale[4] == 6 ? text("i°") : juce::String("i");
 
-    const auto keyText = keyName(result.key);
+    // Verse: one progression that goes round.
+    const auto verseEight = ! eights.empty() && chance(25) ? std::optional<Bars>(any(eights)) : std::nullopt;
+    // What goes round in the verse (of an eight-bar progression its first half): the intro plays it, the chorus leaves it.
+    const auto verseLoop = verseEight ? Bars(verseEight->begin(), verseEight->begin() + 4) : any(loops);
+    // Chorus: another one - best one that starts on another chord and shares little with the verse.
+    auto chorusCandidates = loops;
+    for (const auto* degrees : more.chorus)
+        chorusCandidates.push_back(splitBars(text(degrees)));
+    Bars chorusLoop = verseLoop;
+    auto best = -1;
+    for (const auto& candidate : chorusCandidates)
+    {
+        if (candidate == verseLoop)
+            continue;
+        auto score = candidate.front() != verseLoop.front() ? 6 : 0;
+        for (size_t bar = 0; bar < 4; ++bar)
+            score += candidate[bar] != verseLoop[bar] ? 1 : 0;
+        score += random.nextInt(5);
+        if (score > best)
+        {
+            best = score;
+            chorusLoop = candidate;
+        }
+    }
+    // The chord that wants to go on (the end of a half cadence), for the last bar before a louder part.
+    const auto half = any(halves);
+    const auto tension = half.back();
+    const auto bridgeLoop = splitBars(text(any(more.bridge)));
+    const auto preOpening = splitBars(text(any(more.pre)));
+    const auto final = any(finals);
+
     const auto phrases = bars / 4;
     const auto rest = bars % 4;
+    const auto form = juce::StringArray::fromTokens(formFor(phrases), " ", {});
+    const auto countOf = [&](juce::juce_wchar kind) { int count = 0; for (const auto& part : form) count += part[0] == kind ? 1 : 0; return count; };
+    const auto keyText = keyName(result.key);
+    int verses = 0, choruses = 0, bridges = 0;
     auto bar = firstBar;
-    static const char* names[] { "A", "A'", "B", "A''" };
-    for (int phrase = 0; phrase < phrases; ++phrase)
+    for (int index = 0; index < form.size(); ++index)
     {
-        const auto last = phrase == phrases - 1 && rest < 2;
-        const auto role = phrase % 4;
-        const auto& opening = role == 2 ? bodyB : bodyA;
-        const auto& close = last ? any(finals) : role == 1 ? any(random.nextBool() ? deceptives : finals) : any(halves);
-        auto name = juce::String(names[role]);
-        if (phrase >= 4)
-            name << " " << juce::String(phrase / 4 + 1);
-        result.sections.push_back({ name, bar, 4, toChords(opening + " | " + close, result.key), keyText });
-        bar += 4;
+        const auto kind = form[index][0];
+        const auto length = form[index].substring(1).getIntValue();
+        const auto next = index + 1 < form.size() ? form[index + 1][0] : juce::juce_wchar { 0 };
+        const auto last = index == form.size() - 1;
+        Bars part;
+        juce::String name;
+        switch (kind)
+        {
+            case 'I':
+                name = "Intro";
+                part = repeatTo(verseLoop, length);
+                break;
+            case 'S':
+                name = text("Strophe");
+                if (countOf('S') > 1)
+                    name << " " << ++verses;
+                part = repeatTo(verseEight && length >= 8 ? *verseEight : verseLoop, length);
+                if (next == 'R' && length >= 8)
+                    endWith(part, half);                 // straight into the chorus: the verse ends open
+                else if (! last && length >= 8 && chance(60))
+                    part.back() = tension;               // the second time round turns towards what comes
+                break;
+            case 'P':
+                name = "Pre-Chorus";
+                part = repeatTo(preOpening, length);
+                endWith(part, half);
+                if (tension.size() == 1 && tension[0] == "V" && chance(40))
+                    part.back() = juce::StringArray { "Vsus4", "V" }; // held back, then let go
+                break;
+            case 'R':
+                name = text("Refrain");
+                if (countOf('R') > 1)
+                    name << " " << ++choruses;
+                part = repeatTo(chorusLoop, length);
+                break;
+            case 'B':
+                name = "Bridge";
+                if (countOf('B') > 1)
+                    name << " " << ++bridges;
+                part = repeatTo(bridgeLoop, length);
+                part.back() = tension;
+                break;
+            default:
+                name = "Outro";
+                part = repeatTo(chorusLoop, length);
+                break;
+        }
+        if (last && rest < 2)
+            endWith(part, final);                        // the song comes home
+        result.sections.push_back({ name, bar, length, toChords(joinBars(part), result.key), keyText });
+        bar += length;
     }
     if (rest > 0)
     {
-        const auto& scale = scaleOf(result.key.mode);
-        const auto tonicToken = scale[2] == 4 ? juce::String("I") : scale[4] == 6 ? text("i°") : juce::String("i");
-        juce::String degrees;
-        if (rest == 1) degrees = tonicToken;
-        else if (rest == 2) degrees = any(finals);
-        else degrees = tonicToken + " | " + any(finals);
-        result.sections.push_back({ text("Schluss"), bar, rest, toChords(degrees, result.key), keyText });
+        Bars part;
+        if (rest != 2)
+            part.push_back({ tonicToken });
+        if (rest >= 2)
+            part.insert(part.end(), final.begin(), final.end());
+        result.sections.push_back({ text("Schluss"), bar, rest, toChords(joinBars(part), result.key), keyText });
     }
+    setDynamics(result.sections, options.dynamics);
     return result;
 }
 } // namespace daw::harmony

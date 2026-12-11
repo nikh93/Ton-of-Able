@@ -1,0 +1,16 @@
+// Picked electric bass (FreePats Bass Guitar YR)
+// Made with tools/guitars/convert_freepats.py from the FreePats sound bank (CC0).
+
+<region> lokey=26 hikey=28 pitch_keycenter=28 sample=Samples/E.flac
+<region> lokey=29 hikey=29 pitch_keycenter=29 sample=Samples/F.flac
+<region> lokey=30 hikey=30 pitch_keycenter=30 sample=Samples/Fs.flac
+<region> lokey=31 hikey=31 pitch_keycenter=31 sample=Samples/G.flac
+<region> lokey=32 hikey=32 pitch_keycenter=32 sample=Samples/Gs.flac
+<region> lokey=33 hikey=33 pitch_keycenter=33 sample=Samples/A.flac
+<region> lokey=34 hikey=34 pitch_keycenter=34 sample=Samples/As.flac
+<region> lokey=35 hikey=35 pitch_keycenter=35 sample=Samples/B.flac
+<region> lokey=36 hikey=36 pitch_keycenter=36 sample=Samples/C.flac
+<region> lokey=37 hikey=37 pitch_keycenter=37 sample=Samples/Cs.flac
+<region> lokey=38 hikey=38 pitch_keycenter=38 sample=Samples/D.flac
+<region> lokey=39 hikey=39 pitch_keycenter=39 sample=Samples/Ds.flac
+<region> lokey=40 hikey=46 pitch_keycenter=40 sample=Samples/E2.flac

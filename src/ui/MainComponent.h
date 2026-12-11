@@ -15,7 +15,6 @@
 #include "ui/presets/PresetManagementComponent.h"
 #include "ui/effects/EffectParameterPanel.h"
 #include "ui/library/LibraryBrowser.h"
-#include "ui/playback/WavFileBrowser.h"
 #include "library/CuratedAmpLibrary.h"
 #include "library/RigLibrary.h"
 #include "library/ModelFolder.h"
@@ -61,19 +60,16 @@ public:
     bool perform(const InvocationInfo&) override;
 
 private:
-    void chooseNamFile();
-    void chooseIrFile();
-    void chooseWavFile();
-    void chooseWavDirectory();
-    void loadAndPlayWav(const juce::File& file);
-    void chooseRecordingTarget();
     void configureMainControls();
     void configureCuratedSelectors();
     void applyCuratedModel(const CuratedAmpModel& model);
     void configureRigs();
-    void loadSelectedRig();
+    void loadRig(int index);
+    void stashSoundForAB();
+    void refreshBlockEditor();
     juce::File defaultAssetsDirectory() const;
     juce::File drumKitsDirectory() const;
+    juce::File guitarBanksDirectory() const;
     void registerBundledDefaults();
     void timerCallback() override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -90,6 +86,10 @@ private:
     void setLoadedPreset(const juce::Uuid& id);
     void switchAB(bool useA);
     void showAudioSettings();
+    void showSettings(int page);
+    void adoptLinkedModels();
+    void chooseFfmpeg();
+    void ensurePluginManager();
     juce::String audioSummary() const;
     void updateAudioChip();
     /** Lays out the live rig below the top bar: sound bar, signal chain, amp, source, effects.
@@ -100,9 +100,7 @@ private:
     enum class View { rig, arrangement, library };
     void setView(View);
     void setArrangementVisible(bool visible) { setView(visible ? View::arrangement : View::rig); }
-    void showGraphicEq(juce::Rectangle<int> anchor);
     void applyGraphicEq(bool bypassed, const std::array<float, 10>& bands);
-    void showPitchShifter(juce::Rectangle<int> anchor);
     void showPedal();
     /** Applies an edited signal chain to the live rig. */
     void applyLayout(const chain::Layout&);
@@ -113,11 +111,14 @@ private:
     // The signal chain strip: blocks in processing order, LED = on/off, click = editor.
     void updateChainStrip();
     void toggleChainBlock(const juce::String& id);
-    void openChainBlock(const juce::String& id);
+    void openChainBlock(const juce::String& id, bool openWindows = true);
     [[nodiscard]] ModelFolder modelFolder() const { return ModelFolder(modelFolderRoot); }
-    void importModels(const juce::Array<juce::File>& selection, bool nam);
-    void showModelImportMenu(bool nam, juce::Component& target);
-    void addModelFolderItems(juce::PopupMenu&);
+    void importModels(const juce::Array<juce::File>& selection, bool nam, bool loadIntoRig = true);
+    void importModelFiles(bool nam, std::function<void()> done = {});
+    void fillModelSelectors();
+    void refreshModelSelectors();
+    void showAmpSelection(const SoundState&);
+    void showLibrarySelection(const SoundState&);
     void chooseModelFolder();
     void syncModelFolder();
     /** Scans plugin files (each in a child process) into the catalog; no files: everything. */
@@ -129,7 +130,10 @@ private:
     juce::Result setInstrumentSource(const juce::Uuid& trackId, const juce::PluginDescription* description);
     /** The instrument menu of a MIDI track (synth presets, VST3 instruments, plugin window). */
     juce::ValueTree spaceReverbSettings();
+    /** The amp and cabinet of a rock accompaniment guitar (0 left, 1 right); invalid if the bundled models are gone. */
+    juce::ValueTree rockGuitarSettings(int side);
     void showInstrumentMenu(const juce::Uuid& trackId, juce::Component& target);
+    void openOrganEditor(const juce::Uuid& trackId);
     [[nodiscard]] nam::ui::TrackFxComponent::Sources trackFxSources();
     void applyTrackSound(RigChain& chain, const SoundState& sound);
     [[nodiscard]] std::vector<juce::Component*> rigComponents();
@@ -142,7 +146,6 @@ private:
     std::shared_ptr<juce::FileChooser> modelChooser;
     PluginCatalog pluginCatalog;
     std::unique_ptr<nam::ui::PluginManagerComponent> pluginManager;
-    std::unique_ptr<juce::DocumentWindow> pluginManagerWindow;
     std::map<juce::String, std::unique_ptr<juce::DocumentWindow>> pluginEditors; // by chain block
     juce::ThreadPool pluginScanPool { juce::ThreadPoolOptions {}.withThreadName("Plugin scan").withNumberOfThreads(1) };
     bool scanningPlugins = false;
@@ -163,14 +166,15 @@ private:
     PresetManager presetManager;
     nam::ui::PresetManagementComponent presetBrowser;
     nam::ui::EffectParameterPanel effectParameters;
-    nam::ui::WavFileBrowser wavBrowser;
     nam::ui::LibraryBrowser namBrowser { namLibrary, "NAM-BIBLIOTHEK" };
     nam::ui::LibraryBrowser irBrowser { irLibrary, "IR-BIBLIOTHEK" };
+    // One row of actions for both library lists; it acts on the list last clicked.
+    juce::TextButton libraryImport, libraryRename { "Umbenennen" }, libraryTags { "Tags" }, libraryRelink, libraryDelete { "Entfernen" };
+    nam::ui::LibraryBrowser* activeLibrary = &namBrowser;
+    juce::Rectangle<int> libraryActionRow;
+    void updateLibraryActions();
     CuratedAmpLibrary curatedAmpLibrary;
     RigLibrary rigLibrary;
-    juce::ComboBox rigSelector;
-    juce::TextButton loadRigButton { "Laden" };
-    nam::ui::IconButton rigDetailsButton { nam::ui::Icon::info };
     juce::Uuid loadedPreset;
     SoundState currentSound;
     ABState abState;
@@ -181,23 +185,18 @@ private:
     nam::ui::StatusChip audioChip;
     nam::ui::IconButton settingsButton { nam::ui::Icon::gear };
     nam::ui::IconButton shortcutsButton { nam::ui::Icon::keyboard };
-    nam::ui::IconButton selectNam { nam::ui::Icon::importFile, "NAM" };
-    nam::ui::IconButton selectIr { nam::ui::Icon::importFile, "IR" };
     juce::ComboBox ampSelector;
+    juce::ComboBox irSelector; // the cabinet IR, beside amp and configuration
+    juce::Array<juce::Uuid> userModelIds, irSelectorIds;
+    static constexpr int firstUserModelId = 5000, importEntryId = 9001;
     juce::ComboBox configurationSelector;
-    juce::TextButton liveMode { "LIVE" };
-    juce::TextButton wavMode { "WAV" };
-    nam::ui::IconButton openWav { nam::ui::Icon::importFile, "Datei" };
-    nam::ui::IconButton chooseWavFolder { nam::ui::Icon::folder, "Ordner" };
-    nam::ui::IconButton playWav { nam::ui::Icon::play };
-    nam::ui::IconButton pauseWav { nam::ui::Icon::pause };
-    nam::ui::IconButton stopWav { nam::ui::Icon::stop };
-    nam::ui::IconButton loopWav { nam::ui::Icon::loop };
     juce::Label liveHint;
-    juce::Slider wavTimeline;
+    // Editors of the chain blocks that are not effect cards; the panel on the right shows one at a time.
+    nam::ui::PitchShiftComponent pitchEditor;
+    nam::ui::GraphicEqComponent graphicEqEditor;
+    juce::String editedBlock { "drive" };
     juce::ToggleButton namEnabled { "NAM" };
     juce::ToggleButton irEnabled { "IR" };
-    nam::ui::IconButton record { nam::ui::Icon::record, "REC" };
     juce::TextButton diagnosticsToggle { "Diagnose" };
     juce::ToggleButton wahEnabled { "Auto-Wah" };
     juce::ToggleButton chorusEnabled { "Chorus" };
@@ -216,22 +215,19 @@ private:
         [this] { return audioEngine.performanceSnapshot(); },
         [this] { return audioEngine.recentLogEntries(); }
     };
-    std::unique_ptr<juce::DocumentWindow> audioSettingsWindow;
+    std::unique_ptr<juce::DocumentWindow> settingsWindow;
     std::shared_ptr<juce::FileChooser> namChooser;
     std::shared_ptr<juce::FileChooser> irChooser;
-    std::shared_ptr<juce::FileChooser> wavChooser;
-    std::shared_ptr<juce::FileChooser> wavDirectoryChooser;
-    std::shared_ptr<juce::FileChooser> recordChooser;
     nam::ui::StudioLookAndFeel lookAndFeel;
     // Painted surfaces of the current layout (empty while their view is hidden).
     juce::Rectangle<int> topBar, statusBar, soundBar, chainCard, ampCard, sourceCard;
-    juce::Rectangle<int> brandArea, selectorArrow, rigCaption;
-    int soundDivider = 0;
+    juce::Rectangle<int> brandArea, selectorArrow;
     /** On large windows the whole rig is drawn enlarged instead of leaving empty margins. */
     float rigScale = 1.0f;
     std::vector<int> knobDividers;      // x positions between INPUT | tone | OUTPUT
     juce::Rectangle<int> knobZone;
     juce::String chainHint;
+    juce::TextButton chainHelp { "?" }; // the chain's gestures as a tooltip instead of a permanent line
     juce::StringArray curatedAmpIds;
     juce::StringArray curatedConfigurationIds;
     // On the desktop (no parent), so tooltips also work in the separate windows.

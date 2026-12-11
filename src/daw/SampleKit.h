@@ -27,6 +27,7 @@ public:
         float pan = 0.0f;     // -100 .. 100
         float volumeDb = 0.0f;
         int group = 0, offBy = 0;
+        int pitchKeycenter = -1; // for pitched banks (GuitarSampler); drum kits ignore it
     };
 
     /** Parses SFZ text; regions inherit <global>, <master> and <group> opcodes. */

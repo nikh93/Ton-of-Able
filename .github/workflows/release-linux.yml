@@ -72,6 +72,7 @@ jobs:
           cp packaging/icon/app-icon.png "$pkg/jamfoundry.png"
           cp -r "build/TonTuner_artefacts/Release/VST3/Ton Tuner.vst3" "$pkg/"
           cp third_party/rubberband/COPYING "$pkg/licenses/RubberBand-GPL.txt"
+          cp third_party/setBfree/COPYING "$pkg/licenses/setBfree-GPL.txt"
           cp third_party/NeuralAmpModelerCore/LICENSE "$pkg/licenses/NeuralAmpModelerCore-MIT.txt"
           cp third_party/JUCE/LICENSE.md "$pkg/licenses/JUCE-LICENSE.md"
 

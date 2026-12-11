@@ -10,7 +10,7 @@ Die Signalkette oben im Rig (und im Spur-Effekt-Fenster jeder Arrangement-Spur) 
 
 ## Bedienung
 
-- **Punkt** im Block: an/aus. **Klick** auf den Block: Einstellungen bzw. das Plugin-Fenster.
+- **Punkt** (LED) im Block: an/aus – der einzige Schalter. **Klick** auf den Block: Seine Einstellungen erscheinen rechts neben der Amp-Karte (immer nur ein Block), bei VST3-Plugins und dem NAM-Pedal öffnet sich deren Fenster. Die Bedienhinweise zur Kette stehen im Tooltip des **?** oben rechts in der Karte.
 - **Ziehen:** Block an eine andere Stelle der Kette schieben. Plugins lassen sich auch in die untere Reihe ziehen.
 - **+** am Ende einer Reihe: VST3-Effekt (auch Audio → MIDI wie TONIQ, MIDI Guitar, Transkr, MiGiC), VST3-Instrument (z. B. Vital) oder **MIDI transponieren** einfügen. Plugins werden mit „VST3-Plugins suchen“ gefunden (jedes in einem eigenen Prozess, 30 s Zeitlimit); *Plugins verwalten / importieren …* öffnet die Plugin-Verwaltung (siehe unten).
 - **Rechtsklick** auf einen Block: *Audio senden an*, *MIDI senden an*, *Audio empfangen von* (auch „Gitarre (trocken)“), *MIDI empfangen von* (auch „MIDI-Keyboards“), *Verbindungen und Pegel …*, in die Kette / neben die Kette stellen, entfernen. Ein Haken im Menü bedeutet: Verbindung besteht – erneut wählen trennt sie.
@@ -41,7 +41,7 @@ Die Liste, eigene Ordner, Importe und ausgeblendete Plugins werden in den Einste
 
 ## Speichern
 
-Reihenfolge, Plugins mit ihrem Zustand und alle Verbindungen gehören zum Sound: Sie werden mit Presets, A/B, Rigs („Zusatz-FX beim Laden AUS“ schaltet die Plugins aus) und beim Beenden gespeichert. Spur-Ketten werden mit dem Projekt gespeichert. Ältere Presets mit den früheren Slots „VST3 vor/nach dem Amp“ werden beim Laden in Blöcke an denselben Stellen umgewandelt.
+Reihenfolge, Plugins mit ihrem Zustand und alle Verbindungen gehören zum Sound: Sie werden mit Sounds (eigenen und Werks-Sounds), A/B (Werks-Sounds: „Zusatz-FX beim Laden AUS“ schaltet die Plugins aus) und beim Beenden gespeichert. Spur-Ketten werden mit dem Projekt gespeichert. Ältere Presets mit den früheren Slots „VST3 vor/nach dem Amp“ werden beim Laden in Blöcke an denselben Stellen umgewandelt.
 
 Fehlende Plugins erscheinen gestrichelt als „nicht geladen“ und werden in der Statuszeile gemeldet; der Signalweg läuft an ihnen vorbei.
 

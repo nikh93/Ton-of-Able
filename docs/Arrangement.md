@@ -7,7 +7,7 @@ Das Live-Rig (NAM, IR, Effekte, VST3) läuft in beiden Ansichten weiter.
 Aufbau der Oberfläche:
 - **Transportleiste** (oben): Projekt-Button mit Projektname (• = ungespeichert; Neu, Öffnen, Speichern), Transport (Anfang, Play, Stop, Aufnahme), Display mit Position in Takten und Zeit, Tempo (Doppelklick zum Ändern) und Taktart, dann Loop, Metronom und Vorzähler, rechts Master-Lautstärke und Tastenkürzel.
 - **Bearbeitungsleiste**: Werkzeuge Zeiger, Schere, Stretch, Raster, Zoom, Rückgängig/Wiederholen, rechts Import und Export.
-- **Spurspalte**: „+ Spur“ legt Audio-, Drum- oder Return-Spuren an. Jeder Spurkopf zeigt Name, Aufnahme-Scharfschaltung, Mute, Solo, Quelle mit Abhören (Kopfhörer), FX und SEND, Lautstärke, Panorama und Pegel. Alle Buttons erklären sich per Tooltip.
+- **Spurspalte**: „+ Spur“ legt Audio-, Drum-, MIDI- oder Return-Spuren an; dieselbe Liste steht per Rechtsklick in die Spurfläche unter **Neue Spur**. Jeder Spurkopf zeigt Name, Aufnahme-Scharfschaltung, Mute, Solo, Quelle mit Abhören (Kopfhörer), FX und SEND, Lautstärke, Panorama und Pegel. Alle Buttons erklären sich per Tooltip.
 
 ## Spuren und Eingänge
 
@@ -15,7 +15,7 @@ Jede Spur hat eine Aufnahmequelle (Auswahlfeld im Spurkopf):
 
 | Quelle | Was aufgenommen wird |
 | --- | --- |
-| **NAM-Rig (bearbeitet, Stereo)** | das fertige Signal des Live-Rigs |
+| **Live-Rig (bearbeitet, Stereo)** | das fertige Signal des Live-Rigs |
 | **In N: … (dry)** | der unbearbeitete Interface-Eingang N (Mono) |
 
 Mehrere Eingänge aktivierst du in den Audio-Einstellungen (Zahnrad oder Geräteanzeige oben rechts) unter **Active input channels**. Das Rig nutzt immer den ersten aktiven Eingang.
@@ -26,21 +26,21 @@ Rechtsklick auf den Spurkopf: Umbenennen, Farbe, Spur-Effekte, Spur exportieren,
 ## Aufnehmen
 
 1. Spur(en) scharf schalten (●). Ist keine Spur scharf, wird die ausgewählte Spur genommen.
-2. **REC** oder **F9**. Mit **Count-In** zählt das Metronom einen Takt vor.
+2. **REC** oder **F9**. Mit dem **Vorzähler** zählt das Metronom einen Takt vor.
 3. **Stop** oder **Leertaste** beendet die Aufnahme. Die Takes landen als WAV im Projektordner unter `Audio/`.
 
 - Mehrere scharfe Spuren werden gleichzeitig aufgenommen (bis zu 32).
 - Die Treiberlatenz und die Latenz der Effektkette werden automatisch ausgeglichen.
-- Liegen Takes trotzdem leicht daneben: **Projekt → Aufnahme-Latenz feinjustieren**.
-- Neue Takes überschreiben den darunterliegenden Bereich. **Ctrl+Z** stellt ihn wieder her.
+- Liegen Takes trotzdem leicht daneben: **Zahnrad → Ordner & Programme → Aufnahme-Latenz**.
+- Neue Takes überschreiben den darunterliegenden Bereich. **Strg+Z** stellt ihn wieder her.
 
 ### Loop-Aufnahme mit Takes
 
-Loop einschalten (**Ctrl+L**, Bereich oben im Lineal ziehen) und aufnehmen (**F9**): Der Loop läuft weiter und jede Runde wird ein **Take**. Nach dem Stopp liegt ein Clip über dem Loop-Bereich, der den zuletzt vollständig gespielten Take abspielt.
+Loop einschalten (**Strg+L**, Bereich oben im Lineal ziehen) und aufnehmen (**F9**): Der Loop läuft weiter und jede Runde wird ein **Take**. Nach dem Stopp liegt ein Clip über dem Loop-Bereich, der den zuletzt vollständig gespielten Take abspielt.
 
 - Das Feld **TAKE 3/5 ▾** im Clip öffnet die Liste der Takes – einfach den besten anklicken. Während der Loop weiterläuft, hört man den Wechsel sofort.
 - **]** / **[** (frei belegbar): nächster / vorheriger Take der ausgewählten Clips – auf mehreren Spuren zugleich.
-- **Comping:** Clip mit der Schere (oder **Ctrl+E**) teilen, dann für jeden Teil den besten Take wählen – z. B. Takt 1–2 aus Take 2, Takt 3–4 aus Take 5. Fades an den Schnitten glätten die Übergänge.
+- **Comping:** Clip mit der Schere (oder **Strg+E**) teilen, dann für jeden Teil den besten Take wählen – z. B. Takt 1–2 aus Take 2, Takt 3–4 aus Take 5. Fades an den Schnitten glätten die Übergänge.
 - **Andere Takes verwerfen** (im Take-Menü) behält nur den gewählten.
 - Steht die Abspielposition außerhalb des Loops, beginnen Wiedergabe und Aufnahme am Loop-Anfang (mit Vorzähler einen Takt davor). Innerhalb des Loops beginnen sie an der Abspielposition; diese angefangene erste Runde wird kein Take, ebenso eine letzte Runde unter einer halben Loop-Länge. Wird die Aufnahme bei laufender Wiedergabe vor dem Loop gestartet, bleibt der Vorlauf ein eigener Clip.
 - Alle Takes liegen in derselben Aufnahmedatei; Wechseln kostet nichts und ist rückgängig machbar. Takes werden mit dem Projekt gespeichert.
@@ -49,10 +49,10 @@ Loop einschalten (**Ctrl+L**, Bereich oben im Lineal ziehen) und aufnehmen (**F9
 
 **FX** im Spurkopf öffnet die Effektkette der Spur. Jede Spur ist unabhängig einstellbar:
 
-- NAM-Pedal, NAM-Amp, Cabinet-IR, Input/Bass/Mid/Treble/Output, Graphic EQ sowie Drive, Auto-Wah, Chorus, Delay und Reverb.
+- Das Fenster ist aufgebaut wie das Live-Rig: oben die **Signalkette**, links die Karte mit NAM-Pedal, **Amp, Konfiguration und Box** wie im Rig (Amps der Sammlung mit ihren Konfigurationen, darunter **Eigene Modelle**, am Ende *NAM-Dateien importieren …* bzw. *IR-Dateien importieren …* – ein Import von hier lässt das Live-Rig unverändert) und Input/Bass/Mid/Treble/Output, rechts die Einstellungen des Blocks, der in der Kette angeklickt ist (Pitch, Wah, Drive, Graphic EQ, Kompressor, Auto-Wah, Chorus, Delay, Reverb). Ein- und ausgeschaltet wird nur an der **LED des Blocks** in der Kette.
 - **Live-Rig übernehmen** kopiert den aktuellen Live-Sound inklusive VST3-Zuständen in die Spur.
 - **Insert (nachträglich)**: Die Spur wird trocken aufgenommen, die Kette läuft erst bei der Wiedergabe. Amp und Effekte bleiben jederzeit änderbar. So wendest du NAMs und Effekte auch im Nachhinein auf bestehende Spuren an.
-- **Print (bei Aufnahme)**: Die Kette wird beim Aufnehmen in die Datei eingerechnet. Das Abhören läuft dabei über die Kette.
+- **Mit aufnehmen**: Die Kette wird beim Aufnehmen in die Datei eingerechnet. Das Abhören läuft dabei über die Kette.
 
 Rig-Spuren nehmen das Live-Rig auf. Ihre eigene Kette wirkt dort zusätzlich als Insert.
 
@@ -60,7 +60,7 @@ Rig-Spuren nehmen das Live-Rig auf. Ihre eigene Kette wirkt dort zusätzlich als
 
 ### Re-Amping
 
-Rechtsklick auf eine Audio-Spur → **Re-Amp: ins Live-Rig spielen**. Bei der Wiedergabe spielt die Spur dann statt der Gitarre durch das Live-Rig: Wah per Maus, Amp, Plugins, Presets – alles lässt sich live verändern. Eine scharfgeschaltete Rig-Spur nimmt das Ergebnis auf, mit Loop auch als mehrere Takes.
+Rechtsklick auf eine Audio-Spur → **Re-Amp: ins Live-Rig spielen**. Bei der Wiedergabe spielt die Spur dann statt der Gitarre durch das Live-Rig: Wah per Maus, Amp, Plugins, Sounds – alles lässt sich live verändern. Eine scharfgeschaltete Rig-Spur nimmt das Ergebnis auf, mit Loop auch als mehrere Takes.
 
 - Die Spur hört man dabei nur über das Rig, nicht direkt. Ihr Fader und Mute wirken nicht auf das Re-Amping (wie ein Re-Amp-Ausgang vor dem Fader).
 - Im Spurkopf leuchtet **RE-AMP**; ein Klick darauf schaltet aus. Im Tab RIG steht der Rig-Eingang über der Quellenwahl.
@@ -85,12 +85,12 @@ Statt jeder Spur einen eigenen Hall zu geben, teilen sich mehrere Spuren einen E
 
 Spuren mit rechenintensiven NAMs, VST3-Effekten oder VST3-Drums lassen sich vorberechnen:
 
-- Rechtsklick auf den Spurkopf → **Spur einfrieren** oder **Strg+Umschalt+F** für die ausgewählte Spur.
+- Rechtsklick auf den Spurkopf → **Spur eingefroren** (ein Schalter mit Haken) oder **Strg+Umschalt+F** für die ausgewählte Spur.
 - Die Spur wird im Hintergrund durch Instrument und Effektkette in `Audio/Freeze/` gerendert, mit 4 s Nachlauf für Hall und Delay. Danach spielt sie diese Datei statt der Kette. Der Spurkopf zeigt ❄, die Clips einen hellblauen Schleier.
 - Lautstärke, Panorama, Mute/Solo und Sends wirken weiter, weil sie nach dem Einfrieren kommen.
 - **Bearbeiten taut automatisch auf**: Wer Clips, Patterns, Instrument, Effekte oder Tempo ändert, hört wieder die Live-Kette, und die Statuszeile meldet es. Rückgängig stellt den eingefrorenen Zustand wieder her.
-- **Auftauen**: Klick auf ❄, Rechtsklick → **Spur auftauen** oder **Strg+Umschalt+U**.
-- **Einfrieren und in Audio umwandeln** ersetzt die Clips durch das Ergebnis und schaltet die Kette aus. Die Einstellungen bleiben dabei erhalten.
+- **Auftauen**: Klick auf ❄, derselbe Menüpunkt **Spur eingefroren** noch einmal oder **Strg+Umschalt+U**.
+- **In Audio umwandeln** ersetzt die Clips durch das Ergebnis und schaltet die Kette aus. Die Einstellungen bleiben dabei erhalten.
 - Eingefrorene Spuren nehmen nicht auf. Return-Spuren lassen sich nicht einfrieren.
 
 ## Kompressor
@@ -118,7 +118,7 @@ Das Tastatur-Symbol oben rechts in der Kopfzeile oder **F1** öffnet die Übersi
 - **Klick auf eine Taste**: ändern oder entfernen. **+**: weitere Taste für denselben Befehl.
 - Ist eine Taste schon belegt, fragt das Programm, ob sie umgelegt werden soll.
 - **Standard wiederherstellen** setzt alles zurück. Änderungen gelten sofort und werden gespeichert.
-- Ohne Standardtaste und frei belegbar sind z. B. Metronom, Count-In, In Audio umwandeln und Sends.
+- Ohne Standardtaste und frei belegbar sind z. B. Metronom, Vorzähler, In Audio umwandeln und Sends.
 - Die Mausgesten stehen unten in der Übersicht, sie sind fest.
 
 ## Bearbeiten
@@ -126,43 +126,43 @@ Das Tastatur-Symbol oben rechts in der Kopfzeile oder **F1** öffnet die Übersi
 | Aktion | Bedienung |
 | --- | --- |
 | Clip verschieben (auch auf andere Spur) | Clip ziehen |
-| Kopie ziehen | **Ctrl** + ziehen |
+| Kopie ziehen | **Strg** + ziehen |
 | Kürzen (Trim) | linke/rechte Clipkante ziehen |
-| Time-Stretch (Rubber Band) | **Ctrl** + Kante ziehen oder Werkzeug **Stretch (T)** |
+| Time-Stretch (Rubber Band) | **Strg** + Kante ziehen oder Werkzeug **Stretch (T)** |
 | Fade-In/-Out | kleine Griffe oben links/rechts im Clip ziehen |
-| Teilen | **Ctrl+E** an der Abspielposition, Werkzeug **Schere (C)**, Rechtsklick → Hier teilen |
+| Teilen | **Strg+E** an der Abspielposition, Werkzeug **Schere (C)**, Rechtsklick → Hier teilen |
 | Ohne Raster | **Alt** beim Ziehen |
 | Mehrfachauswahl | **Shift**-Klick oder Rahmen in freier Fläche ziehen |
-| Duplizieren / Kopieren / Ausschneiden / Einfügen | **Ctrl+D / C / X / V** |
+| Duplizieren / Kopieren / Ausschneiden / Einfügen | **Strg+D / C / X / V** |
 | Löschen | **Entf** / **Backspace** |
-| Rückgängig / Wiederholen | **Ctrl+Z** / **Ctrl+Y** oder **Ctrl+Shift+Z** |
+| Rückgängig / Wiederholen | **Strg+Z** / **Strg+Y** oder **Strg+Umschalt+Z** |
 | Clip-Eigenschaften (Name, Gain, Stretch %, Transponieren) | Doppelklick auf den Clip |
 
-Rechtsklick auf einen Clip öffnet Time-Stretch-Vorgaben (50 % … 200 %, **An ganze Takte anpassen**) und **Transponieren** (Tonhöhe ohne Tempoänderung).
+Rechtsklick auf einen Clip → **Eigenschaften …** enthält neben Gain die Time-Stretch-Vorgaben (50 % … 200 %, **An ganze Takte anpassen**) und **Transponieren** (Tonhöhe ohne Tempoänderung, −12 … +12 Halbtöne); beides gilt für alle ausgewählten Clips.
 Beides rechnet die Rubber Band Library (R3-Engine, Offline-Modus) im Hintergrund. Bis das Ergebnis fertig ist, hörst du eine Varispeed-Vorschau und im Clip steht „Rubber Band rechnet …“.
 
 ## Zoom, Navigation, Loop
 
-- **Ctrl + Mausrad**: horizontal zoomen um die Mausposition, auch per Touchpad-Pinch, **Ctrl + / Ctrl -** oder die Lupen-Buttons. Der dritte Zoom-Button bzw. **Z** zeigt das ganze Arrangement.
+- **Strg + Mausrad**: horizontal zoomen um die Mausposition, auch per Touchpad-Pinch, **Strg + / Strg -** oder die Lupen-Buttons. Der dritte Zoom-Button bzw. **Z** zeigt das ganze Arrangement.
 - **Mausrad**: Spuren scrollen · **Shift + Mausrad**: horizontal scrollen · **Alt + Mausrad**: Spurhöhe.
 - Klick ins Lineal oder in eine freie Fläche setzt die Abspielposition. **Pos1** springt zum Anfang. **Stop** zweimal = zurück zum Anfang. **F** schaltet das Mitlaufen der Ansicht an/aus.
-- **Loop**: im oberen Lineal-Streifen außerhalb des Balkens ziehen legt einen neuen Bereich an; den Balken in der Mitte ziehen verschiebt ihn, **an Anfang oder Ende ziehen** (Mauszeiger ↔) verändert nur diese Grenze. Alles rastet am Raster ein (Alt: frei). Klick auf den Streifen schaltet an/aus. Der **Loop-Button** bzw. **Ctrl+L** nimmt beim Einschalten die ausgewählten Clips als Bereich; ohne Auswahl den bisherigen Bereich, wenn er im Bild ist, sonst 4 Takte ab dem Takt der Abspielposition (bzw. ab dem ersten sichtbaren Takt). Auch während einer Aufnahme läuft der Loop weiter – jede Runde wird ein Take. Play außerhalb des Loops springt an den Loop-Anfang.
-- Raster (1 Takt … 1/32 oder aus), Tempo (Doppelklick auf BPM), Taktart, Metronom (**Click**).
+- **Loop**: im oberen Lineal-Streifen außerhalb des Balkens ziehen legt einen neuen Bereich an; den Balken in der Mitte ziehen verschiebt ihn, **an Anfang oder Ende ziehen** (Mauszeiger ↔) verändert nur diese Grenze. Alles rastet am Raster ein (Alt: frei). Klick auf den Streifen schaltet an/aus. Der **Loop-Button** bzw. **Strg+L** nimmt beim Einschalten die ausgewählten Clips als Bereich; ohne Auswahl den bisherigen Bereich, wenn er im Bild ist, sonst 4 Takte ab dem Takt der Abspielposition (bzw. ab dem ersten sichtbaren Takt). Auch während einer Aufnahme läuft der Loop weiter – jede Runde wird ein Take. Play außerhalb des Loops springt an den Loop-Anfang.
+- Raster (1 Takt … 1/32 oder aus), Tempo (BPM-Feld: klicken und tippen, nach oben/unten ziehen oder Mausrad), Taktart, Metronom.
 
 ## Import
 
-**Import** (**Ctrl+I**) oder Dateien per Drag & Drop auf die Timeline ziehen. Mehrere Dateien landen auf neuen Spuren.
+**Import** (**Strg+I**) oder Dateien per Drag & Drop auf die Timeline ziehen. Mehrere Dateien landen auf neuen Spuren.
 
 - Direkt, ohne Zusatzsoftware: WAV, AIFF, FLAC, Ogg Vorbis, MP3 und unter Windows zusätzlich WMA/Windows-Media-Formate.
 - **Mit FFmpeg**: AAC/M4A, ALAC, Opus, AC3, APE, WavPack usw. und **Audio aus Videos** (MP4, MOV, MKV, AVI, WebM, WMV, FLV, MPG …). Die Tonspur wird als WAV in den Projektordner (`Audio/`) extrahiert.
 
-FFmpeg wird nicht mitgeliefert. JamFoundry findet `ffmpeg.exe` neben `JamFoundry.exe`, in einem Unterordner `ffmpeg\` bzw. `ffmpeg\bin\`, im `PATH` oder über **Projekt → FFmpeg auswählen …**.
+FFmpeg wird nicht mitgeliefert. JamFoundry findet `ffmpeg.exe` neben `JamFoundry.exe`, in einem Unterordner `ffmpeg\` bzw. `ffmpeg\bin\`, im `PATH` oder über **Zahnrad → Ordner & Programme → FFmpeg**.
 
 ## Export
 
-**Export-Bereich:** Der Balken **EXPORT-BEREICH** unter den Spuren legt fest, was exportiert wird – für Mix, Stems und einzelne Spuren. Ohne eigene Einstellung (blass, „Ganzer Song“) ist es das ganze Arrangement. Anfang und Ende ziehen (Mauszeiger ↔), die Mitte verschiebt den Bereich, außerhalb des Balkens ziehen legt einen neuen an; alles rastet am Raster ein (Alt: frei). Doppelklick = wieder ganzer Song. Der Bereich wird mit dem Projekt gespeichert und ist unabhängig vom Loop.
+**Bereich:** Das Menü **Export** fragt zuerst, was exportiert wird – für Mix, Stems und einzelne Spuren: **Ganzer Song**, **Loop-Bereich** (der Loop, wie er beim Export steht) oder **Eigener Bereich**. Nur beim eigenen Bereich erscheint unter den Spuren der Balken **EXPORT-BEREICH**: Anfang und Ende ziehen (Mauszeiger ↔), die Mitte verschiebt den Bereich, außerhalb des Balkens ziehen legt einen neuen an; alles rastet am Raster ein (Alt: frei). Doppelklick = wieder ganzer Song, der Balken verschwindet. Der Bereich wird mit dem Projekt gespeichert.
 
-**Export** bietet (das Menü zeigt oben den aktuellen Bereich):
+**Export** bietet darunter:
 
 - **Mix**
 - **Alle Spuren einzeln (Stems)** in einen Ordner. Stems enthalten Lautstärke und Panorama der Spur und ignorieren Mute/Solo. Return-Spuren erscheinen als eigene Stems.
@@ -184,23 +184,25 @@ Während des Exports ersetzt ein Fortschrittsbalken die Buttons Import/Export (b
 
 ## Akkorde (Lead-Sheet)
 
-Die Leiste **AKKORDE** über dem Lineal hält die Akkordfolge des Songs fest – pro Takt ein Akkord oder pro halbem Takt zwei.
+Die Leiste über dem Lineal hat zwei Zeilen: oben die **SONGTEILE**, darunter die **AKKORDE** – pro Takt ein Akkord oder pro halbem Takt zwei.
+
+- **Songteile** (obere Zeile): Jeder Teil (Intro, Strophe, Refrain …) ist ein beschrifteter Kasten; seine Füllung zeigt die Dynamik. **Ziehen** verschiebt den Teil taktweise, die **rechte Kante** ändert seine Länge – die Akkorde des Teils wandern mit, verknüpfte Begleitspuren ziehen nach. Ein **Klick** öffnet das Menü des Teils: Dynamik (*Sehr leise … Volle Kraft, Steigerung, Abfall, Ohne Vorgabe*), *Akkordfolge des Teils bearbeiten …*, *Songteil löschen* und *Dynamik des ganzen Songs*. Ein Klick in eine freie Stelle legt einen neuen Teil an. Teile bleiben zwischen ihren Nachbarn; die Drum-Spur folgt neuen Grenzen erst, wenn sie im Jam-Track-Dialog neu eingespielt wird.
 
 - **Takt anklicken und tippen**, z. B. `Am7`, `G/H`, `F#m7b5`, `Dsus4`, `N.C.`. **Enter** übernimmt, **Tab** übernimmt und springt in den nächsten Takt (so tippt man eine ganze Folge durch), **Esc** bricht ab, ein leeres Feld löscht den Akkord.
-- **Zwei Akkorde in einem Takt:** einfach mit Leerzeichen tippen (`Am G`) – der Takt wird in zwei halbe Takte geteilt. **Shift+Klick** bearbeitet gezielt eine Takthälfte; in einem geteilten Takt bearbeitet ein Klick die angeklickte Hälfte.
+- **Zwei Akkorde in einem Takt:** einfach mit Leerzeichen tippen (`Am G`) – der Takt wird in zwei halbe Takte geteilt. **Umschalt+Klick** bearbeitet gezielt eine Takthälfte; in einem geteilten Takt bearbeitet ein Klick die angeklickte Hälfte.
 - **Rechtsklick:** *Ganzer Takt (ein Akkord)*, *Halbe Takte (zwei Akkorde)*, *Akkord löschen*, *Alle Akkorde löschen*.
 - Grundton und Bass werden großgeschrieben (`am` → `Am`, `c/e` → `C/E`); H ist der deutsche Name für B, beide werden akzeptiert. Nicht erkannte Namen erscheinen rot.
 - Akkorde hängen an Takten, nicht an Sekunden: Bei Tempowechseln bleiben sie auf ihrem Takt. Sie werden mit dem Projekt gespeichert, jede Änderung lässt sich rückgängig machen.
 
-## Akkordfolgen-Editor, Bibliothek und Auto-Modus
+## Akkordfolgen-Editor und Bibliothek
 
-Rechtsklick in die Akkordleiste → **Akkordfolgen-Editor & Bibliothek …** (oder Klick auf „AKKORDE · Editor …“ links). Der Editor arbeitet mit **Abschnitten**: eine Folge über einen Taktbereich, die dort wiederholt wird – z. B. „Strophe“ Takt 1–8 und „Refrain“ Takt 9–16. So muss man nichts doppelt eintippen.
+Rechtsklick in die Akkordleiste → **Akkordfolgen-Editor & Bibliothek …** (oder Klick auf „AKKORDE · Editor …“ links). Der Editor arbeitet mit den **Songteilen** der Leiste: eine Folge über einen Taktbereich, die dort wiederholt wird – z. B. „Strophe“ Takt 1–8 und „Refrain“ Takt 9–16. So muss man nichts doppelt eintippen.
 
-- **Abschnitte** (links): *+ Abschnitt*, *Duplizieren* (gleiche Folge direkt dahinter, z. B. die zweite Strophe), *Löschen*. Für den markierten Abschnitt: Name, *Ab Takt*, *Takte* und die **Folge** als Akkordnamen, z. B. `Am | F | C G/H | Dm7 G`. Takte werden mit `|` getrennt, zwei Akkorde in einem Takt sind halbe Takte, `%` wiederholt den Takt davor, `-` ist eine Pause. Unbekannte Akkordnamen werden sofort rot angezeigt.
-- **Bibliothek** (rechts): **Grundton** und **Tonart** wählen – Ionisch (Dur), Dorisch, Phrygisch, Lydisch, Mixolydisch, Äolisch (Moll), Lokrisch, Harmonisch Moll, Melodisch Moll. Die Liste zeigt jede Folge als **Stufen** (z. B. `i | bVI | bIII | bVII`) und darunter als Akkorde in der gewählten Tonart (`Am | F | C | G`). Filter nach Länge (2, 4, 8, 12, 16 Takte) oder nur Kadenzen. Doppelklick oder *← In Abschnitt übernehmen* schreibt die Folge in den markierten Abschnitt.
+- **Songteile** (links): *+ Songteil*, *Duplizieren* (gleiche Folge direkt dahinter, z. B. die zweite Strophe), *Löschen*. Für den markierten Abschnitt: Name, *Ab Takt*, *Takte* und die **Folge** als Akkordnamen, z. B. `Am | F | C G/H | Dm7 G`. Takte werden mit `|` getrennt, zwei Akkorde in einem Takt sind halbe Takte, `%` wiederholt den Takt davor, `-` ist eine Pause. Unbekannte Akkordnamen werden sofort rot angezeigt.
+- **Bibliothek** (rechts): **Grundton** und **Tonart** wählen – Ionisch (Dur), Dorisch, Phrygisch, Lydisch, Mixolydisch, Äolisch (Moll), Lokrisch, Harmonisch Moll, Melodisch Moll. Die Liste zeigt jede Folge als **Stufen** (z. B. `i | bVI | bIII | bVII`) und darunter als Akkorde in der gewählten Tonart (`Am | F | C | G`). Filter nach Länge (2, 4, 8, 12, 16 Takte) oder nur Kadenzen. Doppelklick oder *← In Songteil übernehmen* schreibt die Folge in den markierten Teil.
 - **Stufen-Schreibweise:** bezogen auf die Dur-Tonleiter wie in Pop und Jazz üblich – Großbuchstaben Dur, Kleinbuchstaben Moll, ° vermindert, ø halbvermindert, + übermäßig, b/# erniedrigt/erhöht. Also z. B. `bVII` in Mixolydisch und Moll, `II` in Lydisch, `bII` in Phrygisch, `V7` in harmonisch Moll, `i(maj7)` in melodisch Moll.
-- **Auto-Modus** (unten): *Würfeln* wählt eine Tonart. Grundton und Tonart lassen sich dort einzeln festlegen oder auf „Zufällig“ stellen (z. B. fest E, Tonart zufällig – oder fest Dorisch, Grundton zufällig). Zufällig heißt: meist Dur oder Moll, seltener die anderen Modi; gitarrenfreundliche Grundtöne häufiger. Dann füllt er die gewünschte Zahl Takte ab dem markierten Abschnitt mit Phrasen aus vier Takten: zwei Takte Eröffnung aus der Bibliothek plus zwei Takte Kadenz. Form A · A' · B · A'': Halbschluss in der Mitte, Trug- oder Ganzschluss in A', ein vollständiger Schluss auf der Tonika am Ende. Übrige Takte werden mit Tonika bzw. Schlusskadenz gefüllt. Gefällt das Ergebnis nicht: nochmal würfeln.
-- **In Akkordleiste schreiben** überträgt alle Abschnitte (ein Schritt für Rückgängig). Die Abschnitte werden im Projekt gespeichert und stehen beim nächsten Öffnen wieder da. Verknüpfte Begleitspuren ziehen sofort mit.
+- **Jede Änderung gilt sofort** und steht gleich in der Akkordleiste (je ein Schritt für Rückgängig; getippter Text mit Enter oder beim Verlassen des Felds). Einen Knopf zum Schreiben gibt es nicht mehr. Was in der Leiste verschoben oder rückgängig gemacht wird, zeigt der offene Editor ebenfalls. Akkorde, die in einem unveränderten Teil von Hand überschrieben wurden, bleiben stehen. Verknüpfte Begleitspuren ziehen sofort mit.
+- **Neu würfeln …** (unten) öffnet **Jam-Track erstellen** beim Baustein *Akkordfolge*: Gewürfelt wird nur noch dort.
 
 **Bibliothek (Auswahl):**
 
@@ -216,20 +218,61 @@ Rechtsklick in die Akkordleiste → **Akkordfolgen-Editor & Bibliothek …** (od
 | Harmonisch Moll | i–V · i–iv–V–i · Andalusische Kadenz i–bVII–bVI–V · i–bVI–V–i · iiø7–V7–i · Flamenco 8 Takte | V7–i · iv V–i · iiø7 V7–i · Trugschluss V–bVI |
 | Melodisch Moll | i(maj7)–IV7 · i–IV · i(maj7)–ii7–V7–i(maj7) · i–bIII+–IV–V | V7–i · IV7 V7–i · ii7 V7–i |
 
-## Drum-Arrangement: Editor, Groove-Bibliothek und Auto-Modus
+## Drum-Arrangement: Editor und Groove-Bibliothek
 
 Rechtsklick auf den Kopf einer Drum-Spur (oder in ihre Spur) → **Drum-Arrangement: Editor & Groove-Bibliothek …**, oder der Knopf **Drum-Arrangement …** oben im Drumcomputer – das Gegenstück zum Akkordfolgen-Editor.
 
 - **Abschnitte** (links): ein Groove über einen Taktbereich, z. B. „Strophe“ Takt 1–8 mit *Rock: Standard*. Dazu ein **Fill** (*Nur im letzten Takt*, *alle 2/4/8 Takte* oder *Kein Fill*) und **Crash am Anfang** (der erste Takt bekommt ein Crash-Becken). *Duplizieren* setzt denselben Teil direkt dahinter. Groove „(Pause)“ lässt den Bereich leer.
 - **Groove-Bibliothek** (rechts): 14 Stile – Rock, Pop, Funk, Disco/House, Hip-Hop, Metal, Blues/Shuffle, Jazz, Reggae, Latin, Punk, Country, Ballade sowie 3/4 & 6/8 – mit je mehreren Grooves und Fills, angezeigt als kleines Step-Raster mit typischem Tempo und Swing. Es erscheinen nur Patterns, die zur Taktart des Songs passen (4/4: 16 Sechzehntel, 3/4 und 6/8: 12). *← Als Groove* / *← Als Fill* oder Doppelklick übernimmt in den markierten Abschnitt; die Patterns landen im Drumcomputer der Spur und lassen sich dort weiter bearbeiten.
-- **Auto-Modus** (unten): **Stil** fest wählen oder „Zufällig“, Taktzahl einstellen, *Würfeln*. Er nimmt einen Strophen- und einen Refrain-Groove des Stils mit Fills und arrangiert Strophe 1, Strophe 2, Refrain 1, Refrain 2 … (8-Takt-Teile, bei kurzen Songs 4), Fill am Ende jedes Teils (im Refrain zusätzlich nach 4 Takten), Crash zu Beginn neuer Teile und einen Schlusstakt mit Kick und Crash. *Tempo passend setzen* übernimmt beim Schreiben ein typisches Tempo des Stils.
-- **Akkord-Abschnitte folgen:** Gibt es im Akkordfolgen-Editor schon Abschnitte (z. B. vom Würfeln: A, A', B, A'' oder eigene wie Strophe/Refrain), übernimmt der Auto-Modus deren Grenzen und Namen, statt selbst einzuteilen. Gleichartige Teile – gleicher Name ohne Nummern und Striche (A, A', A''; Strophe 1, Strophe 2) bzw. bei Namen wie „Teil 3“ die gleiche Akkordfolge – bekommen denselben Groove; die erste Art den Strophen-Groove, die zweite den Refrain-Groove, weitere (Bridge, Solo) einen anderen Groove des Stils. Lücken zwischen den Abschnitten werden mit dem Strophen-Groove gefüllt, der letzte Takt wird zum Schluss. Der Schalter ist an, sobald es Akkord-Abschnitte gibt; „Takte“ zeigt dann deren Länge.
+- **Neu würfeln …** (unten) öffnet **Stil ändern** für diese Drum-Spur: anderer Groove-Stil oder **Andere Variante würfeln** (andere Grooves und Fills desselben Stils); **Übernehmen** spielt die vorhandene Spur neu ein, keine zweite entsteht.
+- **Das Schlagzeug folgt den Songteilen:** Eine erzeugte Drum-Spur trägt das Schild **SONGTEILE** und zieht von selbst mit, wenn Songteile verschoben, verlängert, gelöscht oder in der Dynamik geändert werden oder sich Tempo und Taktart ändern – genau wie die Begleitspuren den Akkorden folgen. Stil und Variante bleiben dabei. Wer Abschnitte in diesem Editor oder Clips von Hand ändert, löst die Verknüpfung (das Schild verschwindet); Rechtsklick auf den Spurkopf → **Wieder den Songteilen folgen** stellt sie her, **Von den Songteilen lösen** trennt sie bewusst.
 - Patterns aus der Bibliothek, die über die acht Plätze A–H hinausgehen, erreicht man im Drumcomputer über die Auswahl **Weitere: …** oben – dort lassen sie sich bearbeiten wie A–H.
-- **In Drum-Spur schreiben** ersetzt die Clips in den Bereichen der Abschnitte (ein Schritt für Rückgängig); gleiche Takte hintereinander werden ein Clip. Die Abschnitte werden mit der Spur gespeichert.
+- **Jede Änderung gilt sofort** auf der Drum-Spur (je ein Schritt für Rückgängig): Geänderte Abschnitte werden neu geschrieben, gelöschte oder verschobene räumen ihre alten Takte; gleiche Takte hintereinander werden ein Clip. Die Abschnitte werden mit der Spur gespeichert.
+
+## Jam-Track erstellen
+
+Ein Dialog für alles, was sich erzeugen lässt – Akkordfolge, Schlagzeug und die Instrumente, die die Akkorde spielen. Er öffnet sich über **„Jam-Track …“** links in der Akkordleiste, über **+ Spur → Jam-Track erstellen …** oder per Rechtsklick in die Akkordleiste.
+
+1. **Stil** – *Rock-Band* (Gitarren über Verstärker-Modelle, Bass, Schlagzeug, Orgel) oder *Sphärisch* (Synth-Flächen). Daneben das **Tempo**; in einem leeren Projekt schlägt der Schlagzeug-Stil eines vor.
+2. **Umfang** – eine Entscheidung, wie viel entstehen soll: **Nur Akkorde** · **Akkorde + Schlagzeug** · **Ganze Band** (bzw. *Alle Flächen*). Die Stufe schaltet die Bausteine darunter.
+3. **Bausteine** – je eine Zeile mit Schalter, Namen und einem Satz, was entsteht: *Akkordfolge würfeln*, *Schlagzeug*, dazu im Rock-Stil *E-Bass*, *Rhythmusgitarren*, *Hammond-Orgel*, im sphärischen Stil *Pad*, *Sub-Bass*, *Shimmer*, *Raum*. Jede Kombination ist erlaubt – etwa nur Schlagzeug zu vorhandenen Akkorden.
+4. **Anpassen** rechts in der Zeile klappt die wenigen Einstellungen eines Bausteins auf (immer nur einer): Grundton, Tonleiter, Länge und die gewürfelte Folge mit **Neu würfeln**; der Groove-Stil des Schlagzeugs; Spielweise und Riff der Gitarren; die Registrierung der Orgel; Lage, Farben und Swell des Pads; der Rhythmus des Shimmers. Was gewählt ist, steht danach in der Zeile.
+
+- Der Dialog sieht ins Projekt: Stehen schon Akkorde in der Leiste, bleibt *Akkordfolge würfeln* aus (eingeschaltet ersetzt es sie – die Zeile sagt das). Eine Drum-Spur oder Stimme, die es schon gibt, wird nicht ein zweites Mal angelegt, solange man sie nicht einschaltet.
+- Die Zeile unten sagt, was **Erzeugen** tut (z. B. „16 Takte Akkorde, 4 neue Spuren, Tempo 120 BPM“). Alles zusammen ist **ein** Schritt für Rückgängig (Strg+Z).
+- Bedienung ohne Maus: Tab wandert durch die Elemente, Leertaste schaltet, Enter erzeugt, Esc bricht ab; alle Elemente sind für Bildschirmleser benannt.
+- Das Schlagzeug gibt es hier in jedem Stil der Groove-Bibliothek (Rock, Pop, Funk, Blues/Shuffle …); es folgt den Songteilen der Akkordfolge und ihrer Dynamik. Feinheiten bleiben im Drum-Arrangement, die Akkordfolge im Akkordfolgen-Editor.
+
+**Was das Würfeln macht:** Es wählt eine Tonart. Grundton und Tonart lassen sich unter *Akkordfolge → Anpassen* einzeln festlegen oder auf „Zufällig“ stellen (z. B. fest E, Tonart zufällig – oder fest Dorisch, Grundton zufällig). Zufällig heißt: meist Dur oder Moll, seltener die anderen Modi; gitarrenfreundliche Grundtöne häufiger. Dann füllt es die gewählte Zahl Takte ab Takt 1 mit einem **Song aus Teilen**: je nach Länge Strophe und Refrain (8/16 Takte), dazu Pre-Chorus und Outro (24), Intro und Bridge (32) bis zu Intro · Strophe 1 · Pre-Chorus · Refrain 1 · Strophe 2 · Pre-Chorus · Refrain 2 · Bridge · Refrain 3 · Outro (64 Takte). Die Strophe kreist über einer Folge aus der Bibliothek, der Refrain bekommt bewusst eine **andere** Folge (wenn möglich mit anderem Anfangsakkord), der Pre-Chorus endet offen auf der Dominante bzw. dem Spannungsakkord der Tonart, die Bridge weicht aus und führt zurück, das Intro spielt die Strophenfolge an. Vor dem Refrain steht ein Halbschluss, am Ende ein Schluss auf der Tonika. Jeder Teil bekommt außerdem einen **Dynamikwert** (Song-Bogen, siehe „Dynamik“ unten). Gefällt das Ergebnis nicht: nochmal würfeln.
+
+### Dynamik: eine Kurve über dem Song
+
+Zur gewürfelten Akkordfolge gehört ein **Dynamikverlauf**: Jeder Songteil hat einen Wert von leise (0) bis volle Kraft (1) für Anfang und Ende, dazwischen verläuft er gerade. Unter *Akkordfolge würfeln → Anpassen* wählt man die **Länge** (8 bis 64 Takte – je länger, desto mehr Teile) und die **Dynamik**; darunter zeigt eine Vorschau die Kurve über den Songteilen und die Akkorde jedes Teils. Die Dynamik lässt sich umstellen, ohne neu zu würfeln.
+
+| Dynamik | Verlauf |
+|---|---|
+| **Song-Bogen** | Intro sehr leise, Strophe verhalten (die zweite etwas kräftiger), Pre-Chorus steigt an, Refrain voll (der letzte am lautesten), Bridge fällt ab und baut wieder auf, Outro klingt aus |
+| **Steigerung** | beginnt fast leer und wächst gleichmäßig bis zum Schluss |
+| **Laut/leise** | ruhige Strophen, volle Refrains |
+| **Ohne** | keine Dynamik – jeder Teil wird gespielt wie bisher |
+
+Alle erzeugten Spuren folgen der Kurve:
+
+- **Schlagzeug** in sechs Stufen: Pause · nur Becken mit Kick auf der Eins · leise mit Rimclick statt Snare und geschlossener Hi-Hat · verhalten · wie notiert · laut. Am Ende eines Teils steht ein Fill; geht es in einen deutlich lauteren Teil, wird daraus eine **Steigerung** (Snare-Achtel, dann Sechzehntel, lauter werdend, Kick auf den Vierteln). Vor einem leiseren Teil gibt es kein Fill, ein Crash nur, wo es nicht leiser wird. Im Rock-Stil wechselt außerdem der Groove mit der Spielweise (Standard · Treibend · Ride).
+- **Rhythmusgitarren:** ganz leise spielt nur eine Gitarre gedämpfte Viertel, die zweite setzt später ein; leise Teile bleiben durchgehend abgedämpft; darüber Strophe/Refrain wie gehabt, mit etwas härterem Anschlag je lauter. Im letzten Takt vor einem lauteren Teil kommen offene Achtel, die anwachsen. Unterhalb der untersten Stufe pausieren sie.
+- **E-Bass:** ganz leise ein langer Ton pro Takt, sonst mit der Bassdrum; vor einem lauteren Teil Achtel, die anwachsen.
+- **Hammond-Orgel:** wartet, solange der Song fast leer ist, dann leises Register, volles Register, im lautesten Bereich Oktave und schnelles Leslie; vor einem vollen Teil wird der letzte Schlag schon voll angeschlagen.
+- **Pad, Sub-Bass, Shimmer:** Anschlag folgt der Kurve; der Sub-Bass pausiert ganz unten, der Shimmer pausiert in leisen Teilen, läuft halb so schnell, solange es ruhig ist, und doppelt so schnell bei voller Kraft.
+
+Die Begleitspuren sind mit den Akkorden verknüpft und ziehen sofort mit, wenn sich die Dynamik ändert; das erzeugte Schlagzeug folgt den Songteilen ebenso (Schild **SONGTEILE**), solange es nicht von Hand geändert wurde. In der Zeile **SONGTEILE** zeigt die grüne Füllung jedes Teils die Kurve. **Ein Klick auf einen Songteil** stellt ihn ein (*Sehr leise · Leise · Mittel · Laut · Volle Kraft · Steigerung · Abfall*) oder legt über *Dynamik des ganzen Songs* einen der Verläufe über alles – auch über selbst geschriebene Abschnitte: Namen wie Intro, Strophe/Verse, Pre-Chorus, Refrain/Chorus, Bridge/Solo, Outro/Schluss werden erkannt, bei anderen Namen gilt die erste Art als Strophe und die zweite als Refrain.
+
+Grenze: Verzerrte Gitarren werden durch den Verstärker kaum leiser, wenn man sie weicher anschlägt. Der Lautstärkeunterschied im Mix entsteht deshalb vor allem durch die Besetzung und Spielweise (wer spielt, wie dicht), durch Schlagzeug, Bass und Orgel – nicht durch einen Lautstärkeregler hinter dem Amp.
 
 ## Begleitung aus Akkorden
 
-Rechtsklick in die Akkordleiste → **Begleitung aus Akkorden erzeugen …** macht aus den Akkorden eine sphärische Synth-Begleitung. Jede gewählte Ebene wird eine eigene MIDI-Spur:
+Die Instrumente des Jam-Tracks im Einzelnen. Ein Klick auf das Schild **AKKORDE** einer erzeugten Spur (bei der Drum-Spur **SONGTEILE**) öffnet **Stil ändern**: den Jam-Track-Dialog, auf den Baustein dieser Spur beschränkt, mit **Übernehmen** statt *Erzeugen*. Ein eigenes Fenster dafür gibt es nicht mehr. Neue Begleitspuren entstehen nur im Jam-Track-Dialog. Es gibt zwei Stile: **Sphärisch** (Synth-Flächen, wie unten beschrieben) und **Rock** (Gitarren über Verstärker-Modelle, Bass und Schlagzeug – siehe [Rock-Modus](#rock-modus-gitarren-über-nam-bass-schlagzeug)). Beide lassen sich nebeneinander verwenden.
+
+Im Stil *Sphärisch* wird jede gewählte Ebene eine eigene MIDI-Spur:
 
 | Ebene | Was sie spielt | Klang |
 |---|---|---|
@@ -244,10 +287,71 @@ Rechtsklick in die Akkordleiste → **Begleitung aus Akkorden erzeugen …** mac
 - Takte ohne Akkord, `N.C.` und rot markierte (unbekannte) Akkorde sind Pausen; zwischen solchen Lücken entstehen getrennte Clips. Statt des eingebauten Synths kann jede Spur über den Instrument-Knopf auch ein VST3-Instrument spielen – die Noten bleiben verknüpft.
 - Erzeugen, Ändern und jedes Nachziehen nach einer Akkordänderung sind ein gemeinsamer Schritt für Rückgängig (Strg+Z).
 
+### Rock-Modus: Gitarren über NAM, Bass, Schlagzeug
+
+Stil **Rock** im selben Dialog baut aus den Akkorden eine Band. Ein Verstärker-Modell erzeugt keine Gitarre – es reagiert auf ein trockenes Gitarrensignal. Deshalb spielt hier eine gesampelte **DI-Gitarre** (direkt aufgenommen, ohne Verstärker), und der Klang entsteht wie beim eigenen Spielen in der Effektkette der Spur: NAM-Modell und Box.
+
+| Spur | Was sie spielt | Klang |
+|---|---|---|
+| **Rhythmusgitarre L / R** | Powerchords (Grundton, Quinte, Oktave) auf den tiefen Saiten. Zwei Spuren, hart links und rechts – nicht kopiert, sondern zweimal verschieden „eingespielt“ (anderes Timing, andere Anschläge, andere Samples), so wie man Rhythmusgitarren im Studio doppelt. | Instrument „E-Gitarre (DI)“, in den Spur-Effekten links Peavey 6505+ (Red) und rechts Marshall JCM2000, beide über die 4x12 mit unterschiedlichem Mikrofon |
+| **E-Bass** | spielt mit der Bassdrum: jeder Kick der Drum-Spur ist ein Basston auf dem Grundton (bei `G/H` das H). Strophe: dazu kurze Vorschläge, auf der Snare ist Pause. Refrain: zusätzlich die Zählzeiten, gebunden. Weitere Teile: treibende Achtel. Am Phrasenende Quinte und Oktave | Instrument „E-Bass (Plektrum)“, ohne Effekte |
+| **Orgel** (im Dialog zuschaltbar) | die rechte Hand einer Hammond: Akkorde in enger Lage zwischen H3 und H5 – über den Powerchords der Gitarren, damit die Orgel neben ihnen zu hören ist –, von Akkord zu Akkord mit möglichst kurzen Wegen. Erste Strophe: liegend, **leises Register**, Leslie langsam. Refrain und weitere Teile: **volles Register**, jeder Takt neu angeschlagen, mit Oktave obenauf, Leslie schnell. Strophen nach dem ersten Refrain behalten das volle Register und die Oktave (Leslie wieder langsam) – der Song baut sich auf. Auf dem letzten Schlag vor einem lauteren Teil dreht der Leslie schon hoch – so wie ein Organist einen Schlag früher schaltet. | Instrument „Hammond-Orgel: Rock“ (leise 88 8000 000, voll 88 8800 000, heiße Zerre, Leslie) |
+| **Drums (Rock)** | Schlagzeug im Stil Rock nach den Songteilen: geschlossene HiHat zur Strophe, Ride zum Refrain, Fills und Crashs an den Übergängen, Schlusstakt; „Menschlich“ ist eingeschaltet | SM Drums |
+
+- **Songteile:** Gitarre, Bass und Schlagzeug lesen die Form des Songs gleich – aus den Abschnitten des Akkordfolgen-Editors (die erste Art von Teil ist die Strophe, die zweite der Refrain, weitere Teile werden mit durchgehenden offenen Abschlägen gespielt, ein Schluss/Outro wie ein Refrain), ohne Abschnitte als Strophe, Strophe, Refrain, Refrain in 8-Takt-Teilen (bei kurzen Songs 4). Im letzten Takt wird der Akkord einmal angeschlagen und klingt aus.
+  - **Strophe:** Palm Mutes mit offenen Akzenten, im gewählten **Riff**.
+  - **Refrain:** offen geschlagen, Ab- und Aufschläge; Aufschläge treffen nur die hohen Saiten. Das Schlagmuster passt zum Riff der Strophe.
+  - Jeder vierte Takt eines Teils und sein letzter bekommen eine Variation.
+- **Riff** (im 4/4-Takt, auf Sechzehnteln geschrieben; je zwei Takte, die einander antworten):
+
+  | Riff | Strophe |
+  |---|---|
+  | **Klassisch** | gedämpfte Achtel, Akzente 3 + 3 + 2 |
+  | **Galopp** | Achtel und zwei Sechzehntel („dam da-da“), der zweite Takt bricht mit Akzenten aus |
+  | **Synkopen und Stopps** | drei kurz abgestoppte Akkordschläge gegen den Takt, dann Palm Mutes; am Phrasenende eine Pause vor den letzten Akzenten |
+  | **Mit der Kick** (Standard) | Palm-Mute-Achtel, offene Akzente genau dort, wo die Bassdrum der Drum-Spur schlägt; der zweite Takt läuft mit einem Sechzehntel in die Akzente |
+  | **Halten und Chug** | ein stehender Akkord, darauf eine gedämpfte Antwort |
+
+  Andere Taktarten bekommen ein Achtel-Muster mit Akzenten in Dreier- und Zweiergruppen.
+- **Zusammenspiel:** Bass und Gitarre lesen Kick und Snare aus der ersten Drum-Spur mit Clips – egal ob vom Rock-Modus angelegt oder selbst programmiert. Ändert man dort ein Pattern oder das Drum-Arrangement, ziehen Bass und (beim Riff *Mit der Kick*) Gitarre mit. Ohne Drum-Spur gilt die Kick eines schlichten Rock-Grooves (1, 3, 3+). Eine durchgetretene Doublebass spielt der Bass nicht mit, er bleibt auf den Achteln.
+- **Gitarren:** *Nach Songteil* (Standard), *Durchgehend gedämpft* oder *Durchgehend offen*, dazu das Riff – nachträglich über das Schild **AKKORDE** einer Gitarrenspur änderbar; die Änderung gilt für beide Gitarrenspuren, damit sie dasselbe spielen.
+- **So gespielt wie notiert:** Jede Saite eines Anschlags ist eine eigene Note, wenige Millisekunden nach der vorigen. In der Piano-Roll gilt: **Anschlag unter 64 = Palm Mute, ab 64 = offen** (je höher, desto härter). Eine Note-Off dämpft die Saite, derselbe Ton zweimal hintereinander nimmt nie dasselbe Sample.
+- **Anderer Sound:** Die Gitarrenspuren sind normale Spuren mit Effektkette – im Spur-Effektfenster ein anderes NAM-Modell, eine andere Box, Drive davor oder den Sound des Live-Rigs übernehmen. Die DI-Gitarre kommt mit dem Pegel einer kräftig gespielten Gitarre an (Abschlag über drei Saiten um −18 dBFS). Wer sie ohne Verstärker hört, hört sie trocken.
+- **Verknüpft** wie die Synth-Ebenen: Gitarren und Bass folgen jeder Änderung der Akkorde und der Abschnitte, bis man ihre Noten von Hand bearbeitet. Das **Schlagzeug** ist ein normales Drum-Arrangement und folgt Änderungen der Akkorde nicht von selbst – im Drum-Arrangement-Editor neu würfeln (Stil Rock, „Akkord-Abschnitte folgen“) oder von Hand anpassen.
+- **Orgel in der Piano-Roll:** Orgeltasten kennen keine Anschlagstärke. Der Anschlag einer Note ist stattdessen die andere Hand des Organisten: **unter 64 das leise Register, ab 64 das volle, ab 96 dazu Leslie schnell** – Horn und Trommel brauchen dann wie beim echten Gerät ihre Zeit, um hoch- und herunterzudrehen. Die Zugriegel wechseln wie am Instrument für alle klingenden Tasten.
+- Die Spurlautstärken sind so gesetzt, dass der Mix ausgewogen ist und der Master nicht übersteuert (Drums −4 dB, Gitarren, Bass und Orgel −2 dB). Die Orgel ist so gepegelt, dass sie im Refrain etwa so laut ist wie eine der beiden Gitarren und knapp unter beiden zusammen liegt.
+- Die beiden Instrumente stehen auch jeder anderen MIDI-Spur zur Verfügung (Instrument-Knopf im Spurkopf → *Gesampelte Instrumente*), zum Selberspielen und -schreiben.
+
 ## MIDI-Spuren und Piano-Roll
 
-**+ Spur → MIDI-Spur** legt eine Instrumentspur an. Ihr Klang kommt vom Knopf im Spurkopf: der **eingebaute Synth** (Pad, Keys, Bass, Lead – funktioniert ohne Plugins) oder ein **VST3-Instrument** wie Vital oder Surge XT (dort auch „Plugin-Fenster öffnen“). VST3-Instrumente empfangen die Noten auf MIDI-Kanal 1.
+**+ Spur → MIDI-Spur** legt eine Instrumentspur an. Ihr Klang kommt vom Knopf im Spurkopf: der **eingebaute Synth** (Pad, Keys, Bass, Lead – funktioniert ohne Plugins), ein **gesampeltes Instrument** – die trockene **E-Gitarre (DI)** für Verstärker-Modelle in den Spur-Effekten (Anschlag unter 64 = Palm Mute) oder der **E-Bass (Plektrum)** –, die **Hammond-Orgel mit Leslie** oder ein **VST3-Instrument** wie Vital oder Surge XT (dort auch „Plugin-Fenster öffnen“). VST3-Instrumente empfangen die Noten auf MIDI-Kanal 1.
 
+- **Hammond-Orgel:** eine Tonrad-Orgel mit neun Zugriegeln, Percussion, Tastenklick, Scanner-Vibrato/Chorus, Röhrenzerre und Leslie – gerechnet vom Klangkern von [setBfree](https://github.com/pantherb/setBfree) (GPL). Jede Orgel hat **zwei Register**, zwischen denen der Anschlag der Noten umschaltet – so wie ein Organist zwischen Strophe und Refrain Zugriegel nachzieht und den Leslie umlegt:
+
+  | Anschlag | Register | Schweller | Leslie (Einstellung „Nach Anschlag“) |
+  |---|---|---|---|
+  | unter 64 | leise | etwas zurück (ca. −2,5 dB, weniger Zerre) | langsam |
+  | 64–95 | voll | offen | langsam |
+  | ab 96 | voll | offen | schnell |
+
+  Der Instrument-Knopf bietet fertige Registrierungen an (leise / voll), zusammengestellt nach dem, was Rock-, Blues- und Gospel-Organisten als ihre Einstellungen beschreiben:
+
+  | Registrierung | leise | voll | Dazu |
+  |---|---|---|---|
+  | **Rock** | 88 8000 000 | 88 8800 000 | heiße Zerre. Die ersten drei Zugriegel sind der Grundklang, der vierte (4') gibt die Durchsetzung neben verzerrten Gitarren. |
+  | **Hard Rock** | 88 8800 000 | 88 8888 888 | heiße Zerre, Percussion auf der zweiten Harmonischen |
+  | **Rock, schneidend** | 88 8000 000 | 88 8000 008 | heiße Zerre; der 1'-Zugriegel pfeift über der Band |
+  | **Rockballade** | 68 8000 000 | 68 8600 000 | clean, weich; neben verzerrten Gitarren die leiseste Registrierung |
+  | **Blues / R&B** | 80 3600 000 | 88 8800 000 | Chorus C3, Röhrenzerre |
+  | **Soul, erdig** | 88 0000 220 | 88 8000 220 | Chorus C3, Zerre |
+  | **Gospel** | 80 8800 600 | 66 8848 588 | Chorus C3, Zerre |
+  | **Jazz** | 88 8000 000 | 88 8800 000 | Percussion (dritte Harmonische, leise, kurz), Chorus C3, clean |
+
+  **Zugriegel, Leslie und Zerre einstellen …** (ganz oben im Instrument-Menü) öffnet den Orgel-Editor: beide Zugriegelsätze zum Ziehen (Maus oder Mausrad; ziehen = lauter), Percussion (aus / 2. / 3. Harmonische, leise, kurz), Vibrato/Chorus (V1–C3), Leslie (nach Anschlag / steht / langsam / schnell) und Zerre (clean / Röhrenzerre / heiß). Jede Änderung klingt sofort, auch während der Song läuft; die Knöpfe unter den Zugriegeln halten einen Akkord zum Anhören – leise, voll, und voll mit schnellem Leslie. Nur eine andere Zerr-Stufe startet die Orgel neu (kurze Unterbrechung). „Wie voll“ gleicht das leise Register dem vollen an, dann ändert der Anschlag nur noch Schweller und Leslie.
+
+  **Zerre und Durchsetzung:** Eine cleane Orgel hat oberhalb von etwa 1 kHz kaum Anteile und verschwindet hinter verzerrten Gitarren. Erst die Röhrenstufe erzeugt die Obertöne, mit denen sie im Mix zu hören ist – deshalb laufen die Rock-Registrierungen mit heißer Zerre, und alle drei Stufen sind auf etwa gleiche Lautstärke abgeglichen. Wer die Orgel clean will, spielt sie höher oder zieht die oberen Zugriegel.
+
+  Gespielt wird das obere Manual (61 Tasten, MIDI 36–96; Noten darunter oder darüber erklingen in der nächsten Oktave des Manuals). Für noch mehr Rock – Jon Lord spielte seine Orgel über Marshall-Türme – in den Spur-Effekten ein Verstärker-Modell dahinter setzen. Der Tastenklick ist zufällig wie beim Original, deshalb sind zwei Exporte nicht bis aufs Sample gleich. Eine Note beginnt mit dem nächsten Rechenblock der Orgel, höchstens 2,7 ms nach ihrem Zeitpunkt.
 - **MIDI-Clip anlegen:** Doppelklick in die leere Spur (4 Takte ab diesem Takt) oder Rechtsklick → *MIDI-Clip einfügen*. Clips lassen sich wie Audio verschieben, kürzen, teilen, kopieren und einfrieren; sie folgen dem Tempo.
 - **Piano-Roll** (Doppelklick auf den Clip): links die Tastatur (Klick spielt den Ton), in der Mitte die Noten, unten der Anschlag.
   - Klick ins Leere zeichnet eine Note, Ziehen bestimmt ihre Länge. Die nächste Note bekommt die zuletzt verwendete Länge.
@@ -269,6 +373,7 @@ Rechtsklick in die Akkordleiste → **Begleitung aus Akkorden erzeugen …** mac
 - **8 bis 64 Schritte** (Sechzehntel) und **Swing**.
 - **Bedienung im Raster:** Klick schaltet einen Schritt an/aus, Ziehen malt, Shift setzt einen Akzent, Rechtsklick wechselt die Anschlagstärke (ghost/normal/Akzent/aus). Ein Klick auf den Instrumentnamen hört den Klang vor.
 - **▶ Vorhören** spielt das Pattern bei gestopptem Transport in Schleife.
+- **Menschlich** (gilt für die ganze Spur): jeder Schlag kommt minimal früher oder später und etwas härter oder weicher – auf den Zählzeiten weniger als dazwischen. Die Abweichung hängt an der Stelle im Song, klingt also bei jedem Durchlauf und im Export gleich. Aus ist der Standard; der Rock-Modus der Begleitung schaltet es ein.
 - **In Arrangement einfügen** legt einen Pattern-Clip über 1–32 Takte an der Abspielposition an. Pattern-Clips lassen sich verschieben, kopieren, kürzen, teilen und duplizieren wie Audio-Clips. Rechtsklick → **Pattern wechseln**. Sie folgen dem Projekttempo und werden deshalb nicht gestretcht.
 - Mix, Stems und Einzelspur-Export rendern Drum-Spuren mit, auch mit VST3-Instrumenten. Dafür wird eine unabhängige Kopie des Instruments benutzt.
 
@@ -305,11 +410,12 @@ Für JDrummer oder jedes andere VST3-Drum-Instrument gibt es einen eigenen Test,
 ## Graphic EQ
 
 10 Bänder nach ISO-Oktaven (31,5 Hz … 16 kHz, ±12 dB) mit Frequenzgang-Anzeige und Presets.
-Im Live-Rig über den Block **GRAPHIC EQ** der Signalkette (wird mit Presets/A-B gespeichert), pro Spur im FX-Fenster.
+Im Live-Rig über den Block **GRAPHIC EQ** der Signalkette (wird mit Sounds/A-B gespeichert); seine Regler erscheinen rechts neben der Amp-Karte, sobald der Block angeklickt ist – im Live-Rig wie im FX-Fenster der Spur.
 Er sitzt in der Kette nach dem Amp-EQ und vor Kompressor (Stellung „nach Amp“), Auto-Wah, Chorus, Delay und Reverb.
 Technisch sind es konstant-Q-RBJ-Peaking-Filter aus JUCEs `dsp::IIR::ArrayCoefficients`, die ohne Speicherallokation auskommen und damit echtzeitsicher sind.
 
 ## Lizenzen
 
+- **Gitarren- und Bass-Samples** (`resources/guitars`): „EGuitar FSBS direct“ (Version 2022-09-11) und „Picked Bass YR“ (Version 2019-09-30, Andrea Biasior) aus dem [FreePats](http://freepats.zenvoid.org/)-Projekt, beide **CC0 1.0** (gemeinfrei). Für die App gekürzt und neu verpackt mit `tools/guitars/convert_freepats.py`; der Lizenztext liegt jeweils im Ordner.
 - **Rubber Band Library** (Breakfast Quay / Particular Programs, <https://breakfastquay.com/rubberband/>) liegt als Submodul unter `third_party/rubberband` (v4.0.0) und wird über den Single-File-Build einkompiliert. Lizenz: GPL-2.0-or-later. Wer die Anwendung unter anderen Bedingungen als der GPL verbreiten will, braucht eine kommerzielle Rubber-Band-Lizenz.
 - **FFmpeg** wird als externes Programm aufgerufen. Das Windows-Paket aus dem Release-Workflow legt einen statischen LGPL-Build (`ffmpeg.exe`) neben die exe, die Lizenz steht in `licenses/FFmpeg-LICENSE.txt`. Bei eigener Weitergabe gelten die Bedingungen des verwendeten Builds (LGPL/GPL).

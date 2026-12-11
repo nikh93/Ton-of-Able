@@ -7,3 +7,6 @@
 [submodule "third_party/rubberband"]
 	path = third_party/rubberband
 	url = https://github.com/breakfastquay/rubberband.git
+[submodule "third_party/setBfree"]
+	path = third_party/setBfree
+	url = https://github.com/pantherb/setBfree.git

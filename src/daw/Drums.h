@@ -51,10 +51,12 @@ constexpr juce::uint8 allNotesOffNote = 255;
 
 /** Collects the events of a pattern clip for [position, position + length).
     patternOffset is the pattern time (samples) at clipStart. Returns the
-    number of events written (unsorted). */
+    number of events written (unsorted).
+    humanise: every hit is a little early or late and harder or softer, the
+    way a drummer plays - the same at the same place of the song every time. */
 int collectPatternEvents(const DrumPattern&, double samplesPerStep,
                          juce::int64 clipStart, juce::int64 clipEnd, double patternOffset,
-                         juce::int64 position, int length, DrumEvent* out, int maxEvents) noexcept;
+                         juce::int64 position, int length, DrumEvent* out, int maxEvents, bool humanise = false) noexcept;
 void sortEvents(DrumEvent* events, int count) noexcept;
 
 /** The sound source of a drum track. */

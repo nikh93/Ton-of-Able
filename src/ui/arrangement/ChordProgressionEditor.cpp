@@ -86,12 +86,11 @@ ChordProgressionEditor::ChordProgressionEditor(daw::ArrangementController& c, in
         label.setColour(juce::Label::textColourId, Theme::subduedText());
         addAndMakeVisible(label);
     };
-    title(sectionsTitle, text("ABSCHNITTE"));
+    title(sectionsTitle, text("SONGTEILE"));
     title(libraryTitle, text("BIBLIOTHEK"));
-    title(autoTitle, text("AUTO-MODUS"));
     for (auto [label, name] : { std::pair { &nameLabel, "Name" }, std::pair { &fromLabel, "Ab Takt" }, std::pair { &barsLabel, "Takte" },
                                 std::pair { &textLabel, "Folge" }, std::pair { &keyLabel, "Grundton" }, std::pair { &modeLabel, "Tonart" },
-                                std::pair { &lengthLabel, "Länge" }, std::pair { &autoBarsLabel, "Takte" } })
+                                std::pair { &lengthLabel, "Länge" } })
     {
         label->setText(text(name), juce::dontSendNotification);
         label->setColour(juce::Label::textColourId, Theme::subduedText());
@@ -106,8 +105,6 @@ ChordProgressionEditor::ChordProgressionEditor(daw::ArrangementController& c, in
     preview.setColour(juce::Label::textColourId, Theme::amber());
     preview.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(preview);
-    autoResult.setColour(juce::Label::textColourId, Theme::amberBright());
-    addAndMakeVisible(autoResult);
 
     sectionBox.setModel(sectionModel.get());
     sectionBox.setRowHeight(26);
@@ -129,7 +126,7 @@ ChordProgressionEditor::ChordProgressionEditor(daw::ArrangementController& c, in
         }
         addAndMakeVisible(b);
     };
-    button(addButton, text("+ Abschnitt"), [this]
+    button(addButton, text("+ Songteil"), [this]
     {
         const auto first = sections.empty() ? 0 : sections.back().firstBar + sections.back().bars;
         addSection(first, 4, {});
@@ -145,8 +142,11 @@ ChordProgressionEditor::ChordProgressionEditor(daw::ArrangementController& c, in
         addSection(end, copy.bars, copy.text);
         sections.back().name = copy.name;
         sections.back().key = copy.key;
+        sections.back().level = copy.level;
+        sections.back().levelEnd = copy.levelEnd;
         sectionBox.updateContent();
         showSection();
+        commit();
     });
     button(removeButton, text("Löschen"), [this]
     {
@@ -155,14 +155,13 @@ ChordProgressionEditor::ChordProgressionEditor(daw::ArrangementController& c, in
         sections.erase(sections.begin() + selected);
         sectionBox.updateContent();
         selectSection(std::min(selected, static_cast<int>(sections.size()) - 1));
+        commit();
     });
-    button(takeButton, text("← In Abschnitt übernehmen"), [this] { takeFromLibrary(); });
-    button(autoButton, text("Würfeln"), [this] { runAuto(); });
-    button(writeButton, text("In Akkordleiste schreiben"), [this] { writeToLeadSheet(); }, true);
-    button(closeButton, text("Schließen"), [this] { if (onClose) onClose(); });
+    button(takeButton, text("← In Songteil übernehmen"), [this] { takeFromLibrary(); });
+    button(autoButton, text("Neu würfeln …"), [this] { commit(); if (onReroll) onReroll(); });
+    button(closeButton, text("Schließen"), [this] { commit(); if (onClose) onClose(); });
     takeButton.setTooltip(text("Die gewählte Folge in der eingestellten Tonart in den markierten Abschnitt schreiben (auch per Doppelklick)."));
-    autoButton.setTooltip(text("Wählt eine Tonart (Grundton und Modus fest oder zufällig) und füllt die Takte mit Phrasen aus vier Takten: "
-                               "Eröffnung plus Kadenz, Halbschluss in der Mitte, Ganzschluss am Ende, Form A A' B A."));
+    autoButton.setTooltip(text("Öffnet „Jam-Track erstellen“ beim Baustein Akkordfolge: Tonart, Länge und Dynamik wählen und einen neuen Song in Teilen würfeln."));
 
     for (auto* editor : { &nameEditor, &textEditor })
     {
@@ -170,11 +169,14 @@ ChordProgressionEditor::ChordProgressionEditor(daw::ArrangementController& c, in
         editor->setColour(juce::TextEditor::textColourId, Theme::text());
         editor->setColour(juce::TextEditor::outlineColourId, Theme::outline());
         editor->setColour(juce::TextEditor::focusedOutlineColourId, Theme::amber());
-        editor->onTextChange = [this] { storeSection(); };
+        // Typing shows in the list; Enter or leaving the field writes it to the lead sheet.
+        editor->onTextChange = [this] { typing = true; storeSection(); };
+        editor->onReturnKey = [this] { commit(); };
+        editor->onFocusLost = [this] { commit(); };
         addAndMakeVisible(*editor);
     }
     textEditor.setFont(juce::FontOptions(16.0f, juce::Font::bold));
-    for (auto* slider : { &fromSlider, &barsSlider, &autoBars })
+    for (auto* slider : { &fromSlider, &barsSlider })
     {
         slider->setTextBoxStyle(juce::Slider::TextBoxLeft, false, 52, 22);
         slider->setColour(juce::Slider::textBoxTextColourId, Theme::text());
@@ -182,10 +184,8 @@ ChordProgressionEditor::ChordProgressionEditor(daw::ArrangementController& c, in
     }
     fromSlider.setRange(1, 999, 1);
     barsSlider.setRange(1, 256, 1);
-    autoBars.setRange(2, 128, 1);
-    fromSlider.onValueChange = [this] { storeSection(); };
-    barsSlider.onValueChange = [this] { storeSection(); };
-    autoBars.setValue(16, juce::dontSendNotification);
+    fromSlider.onValueChange = [this] { storeSection(); commit(); };
+    barsSlider.onValueChange = [this] { storeSection(); commit(); };
 
     for (int pitch = 0; pitch < 12; ++pitch)
     {
@@ -203,23 +203,6 @@ ChordProgressionEditor::ChordProgressionEditor(daw::ArrangementController& c, in
         box->onChange = [this] { refreshLibrary(); };
         addAndMakeVisible(*box);
     }
-    // The auto mode has its own key choice: each part fixed or random.
-    autoTonic.addItem(text("Zufällig"), 100);
-    autoMode.addItem(text("Zufällig"), 100);
-    for (int pitch = 0; pitch < 12; ++pitch)
-        autoTonic.addItem(tonicBox.getItemText(pitch), pitch + 1);
-    for (int mode = 0; mode < harmony::numModes; ++mode)
-        autoMode.addItem(harmony::modeName(static_cast<harmony::Mode>(mode)), mode + 1);
-    autoTonic.setSelectedId(100, juce::dontSendNotification);
-    autoMode.setSelectedId(100, juce::dontSendNotification);
-    autoTonic.setTooltip(text("Grundton für das Würfeln – fest oder zufällig."));
-    autoMode.setTooltip(text("Tonart für das Würfeln – fest (z. B. Dorisch) oder zufällig."));
-    addAndMakeVisible(autoTonic);
-    addAndMakeVisible(autoMode);
-    autoKeyLabel.setText(text("Tonart"), juce::dontSendNotification);
-    autoKeyLabel.setColour(juce::Label::textColourId, Theme::subduedText());
-    addAndMakeVisible(autoKeyLabel);
-
     // Start at the clicked bar: its section, or a new one there.
     int found = -1;
     for (size_t index = 0; index < sections.size(); ++index)
@@ -232,12 +215,22 @@ ChordProgressionEditor::ChordProgressionEditor(daw::ArrangementController& c, in
         sectionBox.selectRow(found);
     }
     else
-        addSection(std::max(0, clickedBar), 4, {});
-    setSize(1080, 680);
+    {
+        // Nothing is added just for looking: "+ Abschnitt" or a progression of the library makes a part.
+        sectionBox.updateContent();
+        if (! sections.empty())
+            sectionBox.selectRow(0);
+        else
+            selectSection(-1);
+    }
+    setSize(1080, 640);
+    startTimerHz(4);
 }
 
 ChordProgressionEditor::~ChordProgressionEditor()
 {
+    stopTimer();
+    commit();
     sectionBox.setModel(nullptr);
     libraryBox.setModel(nullptr);
 }
@@ -281,6 +274,29 @@ void ChordProgressionEditor::addSection(int firstBar, int bars, const juce::Stri
     sectionBox.updateContent();
     sectionBox.selectRow(static_cast<int>(sections.size()) - 1);
     selectSection(static_cast<int>(sections.size()) - 1);
+    commit();
+}
+
+void ChordProgressionEditor::commit()
+{
+    typing = false;
+    if (sections == controller.state().chordSections)
+        return;
+    auto copy = sections;
+    controller.perform(text("Akkordfolgen"), [&copy](daw::ArrangementState& state) { harmony::setSections(state, std::move(copy)); });
+}
+
+void ChordProgressionEditor::timerCallback()
+{
+    // The strip above the lead sheet, the jam track dialog and undo change the parts too.
+    if (typing || controller.isInGesture() || sections == controller.state().chordSections)
+        return;
+    sections = controller.state().chordSections;
+    sectionBox.updateContent();
+    sectionBox.repaint();
+    selectSection(sections.empty() ? -1 : juce::jlimit(0, static_cast<int>(sections.size()) - 1, selected));
+    if (selected >= 0)
+        sectionBox.selectRow(selected, true);
 }
 
 void ChordProgressionEditor::selectSection(int index)
@@ -353,65 +369,21 @@ void ChordProgressionEditor::takeFromLibrary()
     sectionBox.updateContent();
     sectionBox.repaintRow(selected);
     showSection();
-}
-
-void ChordProgressionEditor::runAuto()
-{
-    const auto first = selected >= 0 ? sections[static_cast<size_t>(selected)].firstBar : 0;
-    const auto bars = static_cast<int>(autoBars.getValue());
-    const auto tonicChoice = autoTonic.getSelectedId(), modeChoice = autoMode.getSelectedId();
-    const auto result = harmony::autoFill(first, bars, random,
-                                          tonicChoice >= 1 && tonicChoice <= 12 ? std::optional<int>(tonicChoice - 1) : std::nullopt,
-                                          modeChoice >= 1 && modeChoice <= harmony::numModes ? std::optional<harmony::Mode>(static_cast<harmony::Mode>(modeChoice - 1)) : std::nullopt);
-    // The generated sections replace those inside the range.
-    sections.erase(std::remove_if(sections.begin(), sections.end(), [&](const daw::ChordSection& s) { return s.firstBar < first + bars && s.firstBar + s.bars > first; }),
-                   sections.end());
-    sections.insert(sections.end(), result.sections.begin(), result.sections.end());
-    std::stable_sort(sections.begin(), sections.end(), [](const daw::ChordSection& a, const daw::ChordSection& b) { return a.firstBar < b.firstBar; });
-    {
-        const juce::ScopedValueSetter<bool> guard(updating, true);
-        tonicBox.setSelectedId(result.key.tonic + 1, juce::dontSendNotification);
-        modeBox.setSelectedId(static_cast<int>(result.key.mode) + 1, juce::dontSendNotification);
-    }
-    refreshLibrary();
-    autoResult.setText(text("Gewürfelt: ") + harmony::keyName(result.key) + text(" · ") + juce::String(bars) + text(" Takte ab Takt ") + juce::String(first + 1),
-                       juce::dontSendNotification);
-    sectionBox.updateContent();
-    for (size_t index = 0; index < sections.size(); ++index)
-        if (sections[index].firstBar == first)
-        {
-            sectionBox.selectRow(static_cast<int>(index));
-            selectSection(static_cast<int>(index)); // also when that row was selected before
-            break;
-        }
-    repaint();
-}
-
-void ChordProgressionEditor::writeToLeadSheet()
-{
-    const auto copy = sections;
-    controller.perform(text("Akkordfolgen"), [&copy](daw::ArrangementState& state)
-    {
-        state.chordSections = copy;
-        for (const auto& section : copy)
-            harmony::apply(state, section);
-    });
-    if (onClose)
-        onClose();
+    commit();
 }
 
 void ChordProgressionEditor::paint(juce::Graphics& g)
 {
     g.fillAll(Theme::surface());
     g.setColour(Theme::outline());
-    g.drawVerticalLine(getWidth() / 2 - 4, 12.0f, static_cast<float>(getHeight() - 110));
-    g.drawHorizontalLine(getHeight() - 104, 12.0f, static_cast<float>(getWidth() - 12));
+    g.drawVerticalLine(getWidth() / 2 - 4, 12.0f, static_cast<float>(getHeight() - 66));
+    g.drawHorizontalLine(getHeight() - 60, 12.0f, static_cast<float>(getWidth() - 12));
 }
 
 void ChordProgressionEditor::resized()
 {
     auto area = getLocalBounds().reduced(16);
-    auto bottom = area.removeFromBottom(88);
+    auto bottom = area.removeFromBottom(44);
     area.removeFromBottom(12);
     auto left = area.removeFromLeft(area.getWidth() / 2 - 12);
     area.removeFromLeft(24);
@@ -460,23 +432,9 @@ void ChordProgressionEditor::resized()
     right.removeFromBottom(6);
     libraryBox.setBounds(right);
 
-    bottom.removeFromTop(6);
-    autoTitle.setBounds(bottom.removeFromTop(22));
-    row = bottom.removeFromTop(30);
-    autoBarsLabel.setBounds(row.removeFromLeft(48));
-    autoBars.setBounds(row.removeFromLeft(110));
-    row.removeFromLeft(14);
-    autoKeyLabel.setBounds(row.removeFromLeft(48));
-    autoTonic.setBounds(row.removeFromLeft(110).reduced(0, 2));
-    row.removeFromLeft(6);
-    autoMode.setBounds(row.removeFromLeft(160).reduced(0, 2));
-    row.removeFromLeft(10);
-    autoButton.setBounds(row.removeFromLeft(100));
-    row.removeFromLeft(12);
-    closeButton.setBounds(row.removeFromRight(100));
-    row.removeFromRight(8);
-    writeButton.setBounds(row.removeFromRight(200));
-    autoResult.setBounds(bottom.removeFromTop(24).withTrimmedLeft(48));
+    bottom.removeFromTop(12);
+    autoButton.setBounds(bottom.removeFromLeft(150));
+    closeButton.setBounds(bottom.removeFromRight(110));
     hint.toFront(false);
 }
 } // namespace nam::ui

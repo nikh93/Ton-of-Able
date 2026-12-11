@@ -63,6 +63,14 @@ bundled** with the program. Present them as optional user-download links only.
 | Balanced body | Marshall 1960A G12M25 — Royer R121, close/cap position — Redwirez | [free pack](https://redwirez.com/pages/the-marshall-1960a-ir-pack) | Free newsletter-download; **user-download link only, no redistribution**. | Fuller, smoother ribbon-mic Greenback 4x12. | A deliberately contrasting ribbon option that tames the top end of the high-gain model and provides a strong rock lead baseline. |
 | Open/clean detail | Marshall 1960A G12M25 — Neumann KM84, edge or mid-distance position — Redwirez | [free pack](https://redwirez.com/pages/the-marshall-1960a-ir-pack) | Free newsletter-download; **user-download link only, no redistribution**. | Detailed condenser-mic Greenback 4x12. | Gives clean and lower-gain models more air and articulation than the two close-mic defaults, making IR changes audibly educational. |
 
+## Bundled guitar and bass samples
+
+`resources/guitars` holds the sampled DI electric guitar and the picked bass
+of the rock accompaniment: "EGuitar FSBS direct" (2022-09-11) and "Picked
+Bass YR" (2019-09-30) from [FreePats](http://freepats.zenvoid.org/), both
+CC0 1.0. They may be bundled and redistributed; the licence text ships in
+each folder (see `resources/guitars/README.md`).
+
 ## Source and compliance checks
 
 - [NAM_models README and GPL-3.0 declaration](https://github.com/pelennor2170/NAM_models#readme)

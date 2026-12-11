@@ -135,6 +135,7 @@ jobs:
           if (-not (Test-Path "$pkg/ffmpeg.exe")) { throw 'ffmpeg.exe missing from the package' }
 
           Copy-Item third_party/rubberband/COPYING "$pkg/licenses/RubberBand-GPL.txt"
+          Copy-Item third_party/setBfree/COPYING "$pkg/licenses/setBfree-GPL.txt"
           Copy-Item third_party/NeuralAmpModelerCore/LICENSE "$pkg/licenses/NeuralAmpModelerCore-MIT.txt"
           Copy-Item third_party/JUCE/LICENSE.md "$pkg/licenses/JUCE-LICENSE.md"
 
