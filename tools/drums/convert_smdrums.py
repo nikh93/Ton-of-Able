@@ -1,4 +1,4 @@
-"""Builds a compact SM Drums kit for Ton of Able.
+"""Builds a compact SM Drums kit for JamFoundry.
 
 usage: convert_smdrums.py <SMDrums git checkout> <output dir> <AVL kit dir>
 
@@ -109,7 +109,7 @@ with open(os.path.join(out, "..", "needed.txt"), "w") as f:
 subprocess.run(["git", "-C", src, "checkout", "HEAD", "--pathspec-from-file=" + os.path.abspath(os.path.join(out, "..", "needed.txt"))],
                check=True)
 
-lines = ["// SM Drums (Scott McLean, Tod Stillwell, Suleiman Ali), condensed for Ton of Able:",
+lines = ["// SM Drums (Scott McLean, Tod Stillwell, Suleiman Ali), condensed for JamFoundry:",
          "// evenly spaced velocity layers and round robins, decays trimmed below -70 dBFS.", "",
          "// Level matched to the other bundled kits.", "<global> volume=4", ""]
 total = 0

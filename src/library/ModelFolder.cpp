@@ -1,10 +1,12 @@
 #include "ModelFolder.h"
 
+#include "config/AppPaths.h"
+
 ModelFolder::ModelFolder(juce::File folder) : rootFolder(std::move(folder)) {}
 
 juce::File ModelFolder::defaultLocation()
 {
-    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Ton of Able").getChildFile("Modelle");
+    return apppaths::documentsFolder().getChildFile("Modelle");
 }
 
 juce::File ModelFolder::folderFor(const LibraryManager& library) const

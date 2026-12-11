@@ -1,4 +1,4 @@
-// "Ton Tuner": the tuner of Ton of Able as a VST3 plugin, so it sits in any
+// "Ton Tuner": the tuner of JamFoundry as a VST3 plugin, so it sits in any
 // signal chain (and in other hosts). The audio passes through, or is muted
 // while tuning; the pitch is detected on the message thread from a copy of
 // the most recent input.

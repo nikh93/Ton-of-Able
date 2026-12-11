@@ -1,4 +1,5 @@
 #include "Arrangement.h"
+#include "config/AppPaths.h"
 #include "Synth.h"
 #include "SampleKit.h"
 
@@ -716,7 +717,7 @@ bool moveMany(ArrangementState& state, const std::vector<MoveRequest>& requests)
 
 juce::ValueTree toValueTree(const ArrangementState& state, const juce::File& projectDirectory)
 {
-    juce::ValueTree root("TonOfAbleProject");
+    juce::ValueTree root(apppaths::projectType);
     root.setProperty("version", 1, nullptr);
     root.setProperty("sampleRate", state.sampleRate, nullptr);
     root.setProperty("bpm", state.bpm, nullptr);
@@ -863,7 +864,7 @@ juce::ValueTree toValueTree(const ArrangementState& state, const juce::File& pro
 ArrangementState fromValueTree(const juce::ValueTree& root, const juce::File& projectDirectory)
 {
     ArrangementState state;
-    if (! root.hasType("TonOfAbleProject"))
+    if (! apppaths::isProject(root))
         return state;
     state.sampleRate = std::max(8000.0, static_cast<double>(root.getProperty("sampleRate", 48000.0)));
     state.bpm = juce::jlimit(20.0, 300.0, static_cast<double>(root.getProperty("bpm", 120.0)));

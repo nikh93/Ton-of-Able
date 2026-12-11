@@ -61,7 +61,7 @@ public:
             }
         }
 
-        const auto kits = juce::File(TON_OF_ABLE_RESOURCES_DIR).getChildFile("drums");
+        const auto kits = juce::File(JAMFOUNDRY_RESOURCES_DIR).getChildFile("drums");
         expect(kits.getChildFile("AVL-Drumkits/LICENSE").existsAsFile(), "Licence must ship with the samples");
         for (const auto& info : SampleKit::bundledKits())
         {

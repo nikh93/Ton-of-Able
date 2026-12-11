@@ -3,7 +3,7 @@
 Free deeply sampled acoustic drum kit by Scott McLean, Tod Stillwell and
 Suleiman Ali ("SM Drums", SFZ version: https://github.com/sfzinstruments/SMDrums).
 
-This folder holds a condensed version for Ton of Able, made with
+This folder holds a condensed version for JamFoundry, made with
 `tools/drums/convert_smdrums.py`: stereo room mix, 8-16 evenly spaced velocity
 layers and 3-4 round robins per drum, decays trimmed below -70 dBFS, 16-bit FLAC.
 The hand clap comes from the AVL Drumkits (../AVL-Drumkits).

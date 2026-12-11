@@ -1,5 +1,7 @@
 #include "AppSettings.h"
 
+#include "AppPaths.h"
+
 namespace
 {
 constexpr auto audioDeviceXmlKey = "audioDeviceXml";
@@ -57,9 +59,17 @@ AppSettings::AudioSelection AppSettings::AudioSelection::fromValueTree(const juc
 juce::PropertiesFile::Options AppSettings::defaultOptions()
 {
     juce::PropertiesFile::Options options;
-    options.applicationName = "Ton of Able";
+    // PropertiesFile puts the folder into the home directory on Linux and into AppData on Windows.
+   #if JUCE_LINUX || JUCE_BSD
+    const auto parent = juce::File::getSpecialLocation(juce::File::userHomeDirectory);
+   #else
+    const auto parent = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+   #endif
+    // An installation from before the rename keeps its folder and its settings file.
+    const auto name = apppaths::folderNameIn(parent);
+    options.applicationName = name;
     options.filenameSuffix = ".settings";
-    options.folderName = "Ton of Able";
+    options.folderName = name;
     options.osxLibrarySubFolder = "Application Support";
     options.storageFormat = juce::PropertiesFile::storeAsXML;
     options.millisecondsBeforeSaving = 1000;

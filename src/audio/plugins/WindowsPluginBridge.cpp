@@ -1,5 +1,7 @@
 #include "WindowsPluginBridge.h"
 
+#include "config/AppPaths.h"
+
 #include <cstdlib>
 
 namespace windowsbridge
@@ -63,7 +65,9 @@ juce::String installYabridge()
 juce::File stableBundledPlugins()
 {
     const auto source = bundledPluginFolder();
-    const auto target = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile(".local/share/ton-of-able/windows-plugins");
+    // yabridge remembers this folder, so one from before the rename ("ton-of-able") stays in use.
+    const auto target = apppaths::folderIn(juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile(".local/share"),
+                                           "jamfoundry", "ton-of-able").getChildFile("windows-plugins");
     for (const auto& plugin : source.findChildFiles(juce::File::findFilesAndDirectories, false, "*.vst3"))
     {
         const auto copy = target.getChildFile(plugin.getFileName());

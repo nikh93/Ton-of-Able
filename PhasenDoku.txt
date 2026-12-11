@@ -192,3 +192,9 @@ Phase 44 abgeschlossen – Fehlerprüfung Treiberwechsel und Aufnahme
 - Rig-Aufnahme: Die WAV-Datei wird beim Stoppen abgeschlossen (vorher erst beim Beenden), eine vorhandene Zieldatei wird ersetzt statt angehängt, ein Samplerate-Wechsel des Geräts beendet die Aufnahme.
 - UI: Pegelverlauf läuft ab dem Start und nach dem Minimieren, die Bibliothekssuche behält die Auswahl, die Signalkette macht Platz für Verbindungen aus geladenen Sounds, der Re-Amp-Hinweis passt in die Quelle-Karte (Details im Tooltip).
 - Im Programm geprüft: "Ton of Able.exe" --device-test schaltet alle Treiberarten zweimal und Puffer 64 ↔ 2048 durch (Ergebnis im Protokoll, [DeviceTest]). Der Testlauf schreibt Testnamen auf stdout.
+
+Umbenennung nach v0.3.0 – das Programm heißt jetzt JamFoundry (vorher „Ton of Able“)
+- Programm, exe (JamFoundry.exe bzw. jamfoundry), Installer, Pakete, AppImage und Doku tragen den neuen Namen. Ältere Einträge in dieser Datei und die Release-Notes bis v0.2.2 nennen weiter den damaligen Namen.
+- Bestehende Installationen: Ordner, die unter dem alten Namen schon existieren (Einstellungen, Dokumente/Ton of Able, ~/.local/share/ton-of-able), bleiben in Gebrauch, solange kein Ordner mit dem neuen Namen daneben liegt (config/AppPaths.h). Neue Installationen legen JamFoundry-Ordner an.
+- Projekte: Neue Dateien haben den Wurzeltyp JamFoundryProject, alte (TonOfAbleProject) werden weiter gelesen. Die Endung .tonproj, das Plugin „Ton Tuner“ und dessen Plugin-IDs bleiben, damit gespeicherte Projekte und Ketten gültig sind.
+- Installer: gleiche AppId, ein Update ersetzt „Ton of Able.exe“ und die alten Verknüpfungen.

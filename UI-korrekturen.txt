@@ -206,7 +206,7 @@ Ein optionales Diagnostics-/Logfenster darf separat geöffnet werden.
 Bevorzugte Struktur:
 
 ┌──────────────────────────────────────────────────────────┐
-│ TON OF ABLE                      48k · 64 · 4.2 ms   ⚙ │
+│ JAMFOUNDRY                       48k · 64 · 4.2 ms   ⚙ │
 │ Fender Twin Reverb · Normal Bright                     │
 ├──────────────────────────────────────────────────────────┤
 │ AMP                        CONFIGURATION                 │

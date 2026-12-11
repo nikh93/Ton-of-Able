@@ -18,7 +18,7 @@ public:
 
     void runTest() override
     {
-        const auto defaults = juce::File(TON_OF_ABLE_RESOURCES_DIR).getChildFile("defaults");
+        const auto defaults = juce::File(JAMFOUNDRY_RESOURCES_DIR).getChildFile("defaults");
         CuratedAmpLibrary catalog;
         juce::String error;
         beginTest("Catalog loads");

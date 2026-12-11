@@ -157,7 +157,7 @@ juce::String stackFrom(const CONTEXT& faultContext)
 
 void writeMinidump(EXCEPTION_POINTERS* info)
 {
-    const auto dump = target().getSiblingFile("Ton of Able crash " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S") + ".dmp");
+    const auto dump = target().getSiblingFile("JamFoundry crash " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S") + ".dmp");
     const auto file = CreateFileW(dump.getFullPathName().toWideCharPointer(), GENERIC_WRITE, 0, nullptr,
                                   CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE)

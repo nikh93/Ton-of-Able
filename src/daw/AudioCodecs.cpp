@@ -22,7 +22,7 @@ juce::String runFfmpeg(const juce::StringArray& arguments, juce::Result& result)
     if (! executable.existsAsFile())
     {
        #if JUCE_WINDOWS
-        result = juce::Result::fail(text("Für dieses Format wird FFmpeg benötigt. Lege ffmpeg.exe neben \"Ton of Able.exe\", "
+        result = juce::Result::fail(text("Für dieses Format wird FFmpeg benötigt. Lege ffmpeg.exe neben \"JamFoundry.exe\", "
                                          "installiere es im PATH oder wähle es im Projektmenü unter \"FFmpeg auswählen\"."));
        #else
         result = juce::Result::fail(text("Für dieses Format wird FFmpeg benötigt: installiere es (z. B. \"sudo apt install ffmpeg\") "

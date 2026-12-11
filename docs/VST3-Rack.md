@@ -19,7 +19,7 @@ Die Signalkette oben im Rig (und im Spur-Effekt-Fenster jeder Arrangement-Spur) 
 
 ## Stimmgerät „Ton Tuner“
 
-Ton of Able bringt ein eigenes Stimmgerät als VST3-Plugin mit (auch in anderen DAWs nutzbar). Einfügen über „+“ → *Effekt* → **Ton Tuner**; am besten in die **untere Reihe neben der Kette**: Dort hört es automatisch die trockene Gitarre, ist aber nicht im Ausgang. Klick auf den Block öffnet die Anzeige: Notenname (deutsch, mit H), Oktave, Frequenz, Abweichung in Cent mit Nadel (grün = gestimmt, ±3 Cent), Kammerton A einstellbar (430–450 Hz). In der Kette eingesetzt kann es mit „Stumm beim Stimmen“ den Ton abschalten.
+JamFoundry bringt ein eigenes Stimmgerät als VST3-Plugin mit (auch in anderen DAWs nutzbar). Einfügen über „+“ → *Effekt* → **Ton Tuner**; am besten in die **untere Reihe neben der Kette**: Dort hört es automatisch die trockene Gitarre, ist aber nicht im Ausgang. Klick auf den Block öffnet die Anzeige: Notenname (deutsch, mit H), Oktave, Frequenz, Abweichung in Cent mit Nadel (grün = gestimmt, ±3 Cent), Kammerton A einstellbar (430–450 Hz). In der Kette eingesetzt kann es mit „Stumm beim Stimmen“ den Ton abschalten.
 
 ## Plugins verwalten
 
@@ -49,7 +49,7 @@ Fehlende Plugins erscheinen gestrichelt als „nicht geladen“ und werden in de
 
 Der Signalweg ist ein `juce::AudioProcessorGraph`. Jedes Plugin läuft in einem `Vst3Slot` (Absturz- und NaN-Schutz, latenzkorrigiertes Bypass, Effekte, Instrumente und MIDI-Erzeuger). Geladene Plugins laufen im Audioprozess: Ein fehlerhaftes fremdes Plugin kann die Anwendung weiterhin abstürzen lassen. Umverdrahten lädt Plugins nicht neu; nur ein geänderter Plugin-Zustand (z. B. ein anderes Preset) lädt das Plugin.
 
-Prüfung mit echten VST3-Plugins: `"Ton of Able" --chain-routing-test <tracker.vst3> <instrument.vst3> <report.xml>` (Gitarre → Audio-to-MIDI → Transponieren → Instrument → Ausgang, Umverdrahten ohne Neuladen, Ketten-Pegel).
+Prüfung mit echten VST3-Plugins: `"JamFoundry" --chain-routing-test <tracker.vst3> <instrument.vst3> <report.xml>` (Gitarre → Audio-to-MIDI → Transponieren → Instrument → Ausgang, Umverdrahten ohne Neuladen, Ketten-Pegel).
 
 ## Frühere Tests der mitgelieferten Plugins
 
