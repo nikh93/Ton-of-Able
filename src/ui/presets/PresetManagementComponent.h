@@ -5,11 +5,13 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "../../presets/PresetManager.h"
+#include "../components/Icons.h"
 
 namespace nam::ui
 {
 /**
-    Reusable message-thread UI for a non-owning PresetManager. The component
+    Reusable message-thread UI for a non-owning PresetManager: one row with the
+    selector, load, save, a menu for the rarer actions and A/B. The component
     never alters sound state itself: its callbacks let the application prepare
     and publish changes safely outside the audio callback.
 */
@@ -44,14 +46,18 @@ private:
     void requestName(const juce::String& title, const juce::String& initial,
                      std::function<void(juce::String)> completion);
     void requestDeleteConfirmation();
+    void showMoreMenu();
+    static constexpr int captionWidth = 62;
 
     const PresetManager* presetManager = nullptr;
     juce::Uuid selectedPreset;
     bool usingA = true;
 
     juce::ComboBox presetSelector;
-    juce::TextButton saveButton { "Speichern" }, saveAsButton;
-    juce::TextButton loadButton { "Laden" }, renameButton { "Umbenennen" }, deleteButton;
+    juce::TextButton saveButton { "Speichern" }, loadButton { "Laden" };
+    // Save as, rename and delete live in the "more" menu; the buttons only carry their actions.
+    juce::TextButton saveAsButton, renameButton { "Umbenennen" }, deleteButton;
+    IconButton moreButton { Icon::more };
     juce::TextButton aButton { "A" }, bButton { "B" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PresetManagementComponent)

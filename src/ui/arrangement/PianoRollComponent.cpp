@@ -57,9 +57,9 @@ PianoRollComponent::PianoRollComponent(daw::ArrangementController& c, const juce
 {
     if (const auto* track = trackData())
         trackId = track->id;
-    title.setFont(juce::FontOptions(16.0f, juce::Font::bold));
+    title.setFont(juce::FontOptions(17.0f, juce::Font::bold));
     title.setColour(juce::Label::textColourId, Theme::text());
-    hint.setFont(juce::FontOptions(11.5f));
+    hint.setFont(juce::FontOptions(12.5f));
     hint.setColour(juce::Label::textColourId, Theme::subduedText());
     hint.setText(text("Klick: Note · Ziehen: Länge/Verschieben · Rand: Länge · Doppelklick: löschen · Shift+Ziehen: Auswahl · "
                       "↑↓ Halbton (Shift: Oktave) · ←→ Raster · Strg+D duplizieren · Q quantisieren"),
@@ -260,7 +260,7 @@ void PianoRollComponent::paint(juce::Graphics& g)
             if (bounds.getWidth() > 34.0f && rowHeight >= 11.0f)
             {
                 g.setColour(juce::Colours::black.withAlpha(0.75f));
-                g.setFont(juce::FontOptions(10.0f));
+                g.setFont(juce::FontOptions(11.0f));
                 g.drawText(pitchName(note.pitch), bounds.reduced(3.0f, 0.0f), juce::Justification::centredLeft, false);
             }
         }
@@ -305,7 +305,7 @@ void PianoRollComponent::paint(juce::Graphics& g)
             if (pitch % 12 == 0)
             {
                 g.setColour(juce::Colour(0xff40352a));
-                g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+                g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
                 g.drawText(pitchName(pitch), row.withTrimmedRight(4.0f).toNearestInt(), juce::Justification::centredRight, false);
             }
         }
@@ -317,8 +317,8 @@ void PianoRollComponent::paint(juce::Graphics& g)
         g.setColour(Theme::panel());
         g.fillRect(lane);
         g.setColour(Theme::subduedText());
+        g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
         g.setFont(juce::FontOptions(10.5f, juce::Font::bold));
-        g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
         g.drawFittedText(text("ANSCHLAG"), juce::Rectangle<int>(0, lane.getY(), keyboardWidth, lane.getHeight()).reduced(4, 0),
                          juce::Justification::centred, 1, 0.8f);
         juce::Graphics::ScopedSaveState save(g);

@@ -64,13 +64,24 @@ public:
         if (args.size() == 1 && args[0].endsWithIgnoreCase(".tonproj"))
             if (auto* c = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
                 c->openProject(juce::File::getCurrentWorkingDirectory().getChildFile(args[0]));
+        if (args.size() == 1 && args[0] == "--device-test")
+        {
+            // Switches through all drivers and buffer sizes (see the log), then quits.
+            juce::Timer::callAfterDelay(2500, [this] {
+                if (auto* c = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
+                    c->runDeviceSwitchTest([this](int failures) { setApplicationReturnValue(failures == 0 ? 0 : 1); quit(); });
+                else
+                    quit();
+            });
+        }
         if (commandLine.startsWith("--design-preview="))
         {
             auto folder = juce::File(commandLine.fromFirstOccurrenceOf("=", false, false).unquoted());
             juce::Timer::callAfterDelay(1800, [this, folder] {
                 if (auto* c = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
-                    c->exportDesignPreviews(folder);
-                quit();
+                    c->exportDesignPreviews(folder, [] { quit(); });
+                else
+                    quit();
             });
         }
     }
@@ -83,7 +94,7 @@ private:
     {
     public:
         explicit MainWindow(const juce::String& name)
-            : DocumentWindow(name, juce::Colour(0xff17130f), DocumentWindow::allButtons)
+            : DocumentWindow(name, nam::ui::AmberTheme::background(), DocumentWindow::allButtons)
         {
             setUsingNativeTitleBar(true);
             setResizable(true, true);
@@ -103,6 +114,7 @@ private:
                 content->appSettings().saveWindowBounds(getBounds());
         }
 
+        void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
         void closeButtonPressed() override
         {
             JUCEApplication::getInstance()->systemRequestedQuit();

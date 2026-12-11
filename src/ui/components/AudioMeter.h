@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -38,5 +39,33 @@ private:
     juce::Rectangle<int> meterBounds;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioMeter)
+};
+
+/**
+ * The last seconds of two peak values as a scrolling graph, e.g. what arrives
+ * at the input and what leaves the rig. Polls like AudioMeter, only while showing.
+ */
+class LevelHistory final : public juce::Component, private juce::Timer
+{
+public:
+    LevelHistory(const std::atomic<float>* inputPeak, const std::atomic<float>* outputPeak);
+    ~LevelHistory() override;
+
+    void setLabels(juce::String inputName, juce::String outputName);
+
+    void paint(juce::Graphics&) override;
+
+private:
+    void timerCallback() override;
+
+    static constexpr int numPoints = 360; // twelve seconds at 30 Hz
+    const std::atomic<float>* input = nullptr;
+    const std::atomic<float>* output = nullptr;
+    std::array<float, numPoints> inputLevels {}, outputLevels {}; // 0 .. 1 on a 60 dB scale
+    int head = 0;
+    float inputNow = 0.0f, outputNow = 0.0f;
+    juce::String inputLabel { "Eingang" }, outputLabel { "Ausgang" };
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LevelHistory)
 };
 } // namespace nam::ui

@@ -18,7 +18,7 @@ Jede Spur hat eine Aufnahmequelle (Auswahlfeld im Spurkopf):
 | **NAM-Rig (bearbeitet, Stereo)** | das fertige Signal des Live-Rigs |
 | **In N: … (dry)** | der unbearbeitete Interface-Eingang N (Mono) |
 
-Mehrere Eingänge aktivierst du unter **Einstellungen → Active input channels**. Das Rig nutzt immer den ersten aktiven Eingang.
+Mehrere Eingänge aktivierst du in den Audio-Einstellungen (Zahnrad oder Geräteanzeige oben rechts) unter **Active input channels**. Das Rig nutzt immer den ersten aktiven Eingang.
 
 Spurkopf: **●** scharf schalten · **M** Stumm · **S** Solo · **FX** eigene Effektkette · **IN** Eingang abhören · Lautstärke · Panorama · Pegelanzeige.
 Rechtsklick auf den Spurkopf: Umbenennen, Farbe, Spur-Effekte, Spur exportieren, Spur löschen.
@@ -113,7 +113,7 @@ Im Effekt-Rack gibt es die Karte **WAH-PEDAL**: ein klassisches Wah wie Cry Baby
 
 ## Tastenkürzel
 
-Das Tastatur-Symbol rechts in der Transportleiste oder **F1** öffnet die Übersicht aller Befehle, nach Bereich sortiert.
+Das Tastatur-Symbol oben rechts in der Kopfzeile oder **F1** öffnet die Übersicht aller Befehle, nach Bereich sortiert.
 
 - **Klick auf eine Taste**: ändern oder entfernen. **+**: weitere Taste für denselben Befehl.
 - Ist eine Taste schon belegt, fragt das Programm, ob sie umgelegt werden soll.
@@ -305,7 +305,7 @@ Für JDrummer oder jedes andere VST3-Drum-Instrument gibt es einen eigenen Test,
 ## Graphic EQ
 
 10 Bänder nach ISO-Oktaven (31,5 Hz … 16 kHz, ±12 dB) mit Frequenzgang-Anzeige und Presets.
-Im Live-Rig über den Button **GRAPHIC EQ** (wird mit Presets/A-B gespeichert), pro Spur im FX-Fenster.
+Im Live-Rig über den Block **GRAPHIC EQ** der Signalkette (wird mit Presets/A-B gespeichert), pro Spur im FX-Fenster.
 Er sitzt in der Kette nach dem Amp-EQ und vor Kompressor (Stellung „nach Amp“), Auto-Wah, Chorus, Delay und Reverb.
 Technisch sind es konstant-Q-RBJ-Peaking-Filter aus JUCEs `dsp::IIR::ArrayCoefficients`, die ohne Speicherallokation auskommen und damit echtzeitsicher sind.
 

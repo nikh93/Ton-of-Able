@@ -31,7 +31,13 @@ enum class Icon
     keyboard,
     snowflake,
     headphones,
-    sliders
+    sliders,
+    gear,
+    more,
+    info,
+    pause,
+    save,
+    chevronRight
 };
 
 /** Draws an icon centred in the area with the given colour. */

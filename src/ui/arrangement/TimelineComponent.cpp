@@ -350,7 +350,7 @@ void TimelineComponent::transposeSelection(double semitones, bool relative)
 void TimelineComponent::paint(juce::Graphics& g)
 {
     const auto& state = controller.state();
-    g.fillAll(juce::Colour(0xff1b1714));
+    g.fillAll(juce::Colour(0xff151312));
     auto lanes = getLocalBounds().withTrimmedTop(rulerHeight);
     {
         juce::Graphics::ScopedSaveState save(g);
@@ -361,7 +361,7 @@ void TimelineComponent::paint(juce::Graphics& g)
             if (top > getHeight() || top + laneHeight < rulerHeight)
                 continue;
             const auto lane = juce::Rectangle<int>(0, top, getWidth(), laneHeight);
-            g.setColour(static_cast<int>(index) == currentTrack ? juce::Colour(0xff2a221b) : (index % 2 == 0 ? juce::Colour(0xff211b16) : juce::Colour(0xff1e1915)));
+            g.setColour(static_cast<int>(index) == currentTrack ? juce::Colour(0xff26221d) : (index % 2 == 0 ? juce::Colour(0xff1c1a17) : juce::Colour(0xff191715)));
             g.fillRect(lane);
             if (state.tracks[index].armed)
             {
@@ -374,7 +374,7 @@ void TimelineComponent::paint(juce::Graphics& g)
                 g.setColour(track.colour.withAlpha(0.07f));
                 g.fillRect(lane);
                 g.setColour(track.colour.withAlpha(0.55f));
-                g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
+                g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
                 g.drawText(text("Return ") + daw::returnName(track.returnSlot) + text(" · spielt, was die Spuren per SEND schicken (keine Clips)"),
                            lane.reduced(12, 0), juce::Justification::centredLeft);
             }
@@ -414,7 +414,7 @@ void TimelineComponent::paint(juce::Graphics& g)
                 g.setColour(juce::Colour(0xff9fd8ff).withAlpha(isFreezing ? 0.10f : 0.16f));
                 g.fillRect(veil);
                 g.setColour(juce::Colour(0xff9fd8ff).withAlpha(0.8f));
-                g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+                g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
                 g.drawText(isFreezing ? text("wird eingefroren …") : text("❄ eingefroren"),
                            veil.reduced(6.0f, 3.0f).removeFromBottom(14.0f), juce::Justification::bottomLeft);
             }
@@ -435,7 +435,7 @@ void TimelineComponent::paint(juce::Graphics& g)
                     g.setColour(Theme::danger());
                     g.drawRoundedRectangle(area, 4.0f, 1.2f);
                     g.setColour(juce::Colours::white);
-                    g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+                    g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
                     g.drawText("REC", area.reduced(6.0f, 2.0f).removeFromTop(14.0f), juce::Justification::topLeft);
                 }
         }
@@ -448,9 +448,9 @@ void TimelineComponent::paint(juce::Graphics& g)
             if (area.getBottom() > getHeight())
                 area = getLocalBounds().withTrimmedTop(rulerHeight).withSizeKeepingCentre(getWidth(), 120);
             g.setColour(Theme::subduedText().withAlpha(0.85f));
-            g.setFont(juce::FontOptions(15.0f, juce::Font::bold));
+            g.setFont(juce::FontOptions(16.0f, juce::Font::bold));
             g.drawText(text("Noch keine Aufnahmen"), area.removeFromTop(26), juce::Justification::centred);
-            g.setFont(juce::FontOptions(13.0f));
+            g.setFont(juce::FontOptions(14.0f));
             g.drawFittedText(text("Spur scharf schalten (●) und REC drücken (F9) · Audio- oder Videodateien hierher ziehen · "
                                   "+ Spur → Drum-Spur für den Drumcomputer · F1 zeigt alle Tastenkürzel"),
                              area.reduced(40, 0), juce::Justification::centredTop, 3);
@@ -508,10 +508,10 @@ void TimelineComponent::paintRuler(juce::Graphics& g)
     const auto& state = controller.state();
     const auto grid = controller.grid();
     auto ruler = getLocalBounds().removeFromTop(rulerHeight);
-    g.setColour(juce::Colour(0xff2b231c));
+    g.setColour(juce::Colour(0xff23201c));
     g.fillRect(ruler);
     auto loopStrip = ruler.removeFromTop(12);
-    g.setColour(juce::Colour(0xff221c17));
+    g.setColour(juce::Colour(0xff1c1a17));
     g.fillRect(loopStrip);
 
     if (state.loopEnd > state.loopStart)
@@ -532,7 +532,7 @@ void TimelineComponent::paintRuler(juce::Graphics& g)
     auto labelEvery = 1;
     while (pixelsPerBar * labelEvery < 38.0)
         labelEvery *= 2;
-    g.setFont(juce::FontOptions(11.0f));
+    g.setFont(juce::FontOptions(12.0f));
     const auto firstBar = static_cast<int>(std::floor(firstSample / bar));
     for (auto number = firstBar; static_cast<double>(number) * bar <= xToSampleExact(static_cast<float>(getWidth())); ++number)
     {
@@ -637,12 +637,12 @@ void TimelineComponent::paintClip(juce::Graphics& g, const daw::Clip& clip, int 
         g.setColour(juce::Colour(0xff1a140f).withAlpha(0.85f));
         g.fillRoundedRectangle(badge, 3.0f);
         g.setColour(colour.brighter(0.6f));
-        g.setFont(juce::FontOptions(10.5f, juce::Font::bold));
+        g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
         g.drawText(text("TAKE ") + juce::String(clip.activeTake + 1) + "/" + juce::String(static_cast<int>(clip.takes.size())) + text(" ▾"),
                    badge, juce::Justification::centred, false);
     }
     g.setColour(juce::Colour(0xff1a140f));
-    g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+    g.setFont(juce::FontOptions(12.5f, juce::Font::bold));
     g.drawText(label, labelArea, juce::Justification::centredLeft, true);
 
     g.setColour(selected ? Theme::amberBright() : juce::Colours::black.withAlpha(0.6f));

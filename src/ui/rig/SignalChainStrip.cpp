@@ -15,12 +15,13 @@ using daw::text;
 namespace
 {
 constexpr float gap = 10.0f;        // room for the connector arrow between blocks
-constexpr float rowHeight = 66.0f;
+constexpr float rowHeight = 70.0f;
 constexpr float band = 22.0f;       // between the rows: where the connection curves run
 constexpr float terminalWidth = 40.0f;
 constexpr float addWidth = 30.0f;
-constexpr float minBlockWidth = 70.0f;
-const juce::Colour midiColour { 0xff5aa9e6 };
+constexpr float minBlockWidth = 72.0f;
+constexpr float blockRadius = 9.0f;
+const juce::Colour midiColour { 0xff62aee8 };
 
 /** The levels of the connections of one block (or all), editable in place. */
 class ConnectionsPanel final : public juce::Component
@@ -31,11 +32,11 @@ public:
         : working(layout), id(std::move(focus)), nameOf(std::move(name)), onChange(std::move(changed))
     {
         title.setText(id.isEmpty() ? text("Alle Verbindungen") : text("Verbindungen von ") + nameOf(id), juce::dontSendNotification);
-        title.setFont(juce::FontOptions(14.0f, juce::Font::bold));
+        title.setFont(Theme::font(15.0f, true));
         title.setColour(juce::Label::textColourId, Theme::text());
         addAndMakeVisible(title);
         hint.setColour(juce::Label::textColourId, Theme::subduedText());
-        hint.setFont(juce::FontOptions(12.0f));
+        hint.setFont(Theme::font(13.0f));
         addAndMakeVisible(hint);
         rebuild();
     }
@@ -150,7 +151,9 @@ bool SignalChainStrip::hasSideRow() const
 
 int SignalChainStrip::preferredHeight() const
 {
-    return static_cast<int>(rowHeight + band + (hasSideRow() ? rowHeight * 0.85f : 0.0f));
+    // The band below the row only exists for the connection curves and the second row.
+    const auto needsBand = hasSideRow() || ! current.links.empty();
+    return static_cast<int>(rowHeight + (needsBand ? band : 3.0f) + (hasSideRow() ? rowHeight * 0.85f : 0.0f));
 }
 
 int SignalChainStrip::preferredWidth(int available) const
@@ -220,7 +223,7 @@ int SignalChainStrip::itemAt(juce::Point<float> point) const
 
 juce::Rectangle<float> SignalChainStrip::ledBounds(const Item& item) const
 {
-    return item.bounds.withSize(24.0f, 24.0f); // generous hit area around the LED
+    return item.bounds.withSize(26.0f, 26.0f); // generous hit area around the LED
 }
 
 juce::Rectangle<int> SignalChainStrip::screenBoundsOf(const juce::String& id) const
@@ -323,10 +326,10 @@ void SignalChainStrip::paintLinks(juce::Graphics& g)
             const auto label = muted ? juce::String("aus") : (link.gainDb > 0 ? "+" : "") + juce::String(link.gainDb, 1) + " dB";
             const auto at = path.getPointAlongPath(path.getLength() * 0.5f);
             auto box = juce::Rectangle<float>(48.0f, 14.0f).withCentre(at);
-            g.setColour(Theme::panel());
+            g.setColour(Theme::well());
             g.fillRoundedRectangle(box, 4.0f);
             g.setColour(colour);
-            g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+            g.setFont(Theme::font(11.0f, true));
             g.drawText(label, box, juce::Justification::centred);
         }
     }
@@ -334,7 +337,7 @@ void SignalChainStrip::paintLinks(juce::Graphics& g)
 
 void SignalChainStrip::paint(juce::Graphics& g)
 {
-    // Connector arrows along the serial row: the signal flows left to right.
+    // Connectors along the serial row: the signal flows left to right.
     for (size_t index = 0; index + 1 < items.size(); ++index)
     {
         const auto& item = items[index];
@@ -342,17 +345,17 @@ void SignalChainStrip::paint(juce::Graphics& g)
             continue;
         const auto y = item.bounds.getCentreY();
         const auto x = item.bounds.getRight();
-        g.setColour(Theme::amber().withAlpha(0.45f));
-        g.drawLine(x + 1.0f, y, x + gap - 2.0f, y, 1.5f);
+        g.setColour(Theme::amber().withAlpha(0.5f));
+        g.drawLine(x + 1.5f, y, x + gap - 3.0f, y, 1.4f);
         juce::Path arrow;
         arrow.addTriangle(x + gap - 1.0f, y, x + gap - 5.0f, y - 3.0f, x + gap - 5.0f, y + 3.0f);
         g.fillPath(arrow);
     }
     if (hasSideRow())
     {
-        g.setColour(Theme::subduedText().withAlpha(0.55f));
-        g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
-        g.drawText(text("NEBEN DER KETTE"), juce::Rectangle<float>(0.0f, rowHeight + 4.0f, 140.0f, 12.0f), juce::Justification::centredLeft);
+        g.setColour(Theme::faintText());
+        g.setFont(Theme::captionFont(10.0f));
+        g.drawText(text("NEBEN DER KETTE"), juce::Rectangle<float>(0.0f, rowHeight + 5.0f, 160.0f, 12.0f), juce::Justification::centredLeft);
     }
 
     for (size_t index = 0; index < items.size(); ++index)
@@ -362,28 +365,44 @@ void SignalChainStrip::paint(juce::Graphics& g)
         auto body = item.bounds.reduced(0.5f);
         if (item.type == ItemType::addSerial || item.type == ItemType::addSide)
         {
-            g.setColour(isHovered ? Theme::amber().withAlpha(0.25f) : juce::Colours::white.withAlpha(0.05f));
-            g.fillRoundedRectangle(body, 6.0f);
+            // A dashed slot that invites a new block.
+            g.setColour(isHovered ? Theme::amber().withAlpha(0.16f) : juce::Colours::white.withAlpha(0.025f));
+            g.fillRoundedRectangle(body, 7.0f);
+            const float dashes[] { 3.5f, 3.0f };
+            juce::Path outline, dashed;
+            outline.addRoundedRectangle(body, 7.0f);
+            juce::PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
+            g.setColour(isHovered ? Theme::amber().withAlpha(0.8f) : juce::Colours::white.withAlpha(0.2f));
+            g.fillPath(dashed);
             g.setColour(isHovered ? Theme::amberBright() : Theme::subduedText());
             const auto c = body.getCentre();
-            g.drawLine(c.x - 6.0f, c.y, c.x + 6.0f, c.y, 1.8f);
-            g.drawLine(c.x, c.y - 6.0f, c.x, c.y + 6.0f, 1.8f);
+            g.drawLine(c.x - 5.5f, c.y, c.x + 5.5f, c.y, 1.7f);
+            g.drawLine(c.x, c.y - 5.5f, c.x, c.y + 5.5f, 1.7f);
             continue;
         }
         if (item.type != ItemType::block)
         {
             // Terminals: the guitar input, the output and the MIDI keyboards.
-            g.setColour(Theme::well());
-            g.fillRoundedRectangle(body, 7.0f);
-            g.setColour(item.type == ItemType::keys ? midiColour.withAlpha(0.6f) : Theme::amber().withAlpha(0.5f));
-            g.drawRoundedRectangle(body, 7.0f, 1.2f);
-            g.setFont(juce::FontOptions(10.5f, juce::Font::bold));
-            g.drawText(item.type == ItemType::input ? "IN" : item.type == ItemType::output ? "OUT" : "KEYS", body, juce::Justification::centred);
-            if (item.type == ItemType::output && current.chainLevelDb != 0.0f)
+            Theme::drawWell(g, body, blockRadius);
+            const auto accent = item.type == ItemType::keys ? midiColour : Theme::amber();
+            if (isHovered)
             {
-                g.setFont(juce::FontOptions(9.0f));
+                g.setColour(accent.withAlpha(0.5f));
+                g.drawRoundedRectangle(body, blockRadius, 1.0f);
+            }
+            g.setColour(accent);
+            g.setFont(Theme::captionFont(11.0f));
+            auto label = body;
+            const auto hasLevel = item.type == ItemType::output && current.chainLevelDb != 0.0f;
+            if (hasLevel)
+                label = label.withTrimmedBottom(14.0f).translated(0.0f, 4.0f);
+            g.drawText(item.type == ItemType::input ? "IN" : item.type == ItemType::output ? "OUT" : "KEYS", label, juce::Justification::centred);
+            if (hasLevel)
+            {
+                g.setColour(Theme::subduedText());
+                g.setFont(Theme::font(10.5f));
                 g.drawText(current.chainLevelDb <= -59.9f ? "aus" : juce::String(current.chainLevelDb, 0) + " dB",
-                           body.removeFromBottom(16.0f), juce::Justification::centred);
+                           body.removeFromBottom(26.0f), juce::Justification::centredTop);
             }
             continue;
         }
@@ -392,60 +411,61 @@ void SignalChainStrip::paint(juce::Graphics& g)
         const auto block = it != described.end() ? it->second : Block {};
         const auto isSelected = item.id == selected;
         const auto beingDragged = dragging && pressed == static_cast<int>(index);
-        const auto fill = block.active ? juce::Colour(0xff3d2f22) : juce::Colour(0xff241e19);
         if (block.empty)
         {
-            g.setColour(juce::Colour(0xff1c1815));
-            g.fillRoundedRectangle(body, 7.0f);
-            g.setColour(Theme::subduedText().withAlpha(0.35f));
+            g.setColour(juce::Colours::black.withAlpha(0.18f));
+            g.fillRoundedRectangle(body, blockRadius);
+            g.setColour(Theme::subduedText().withAlpha(isHovered ? 0.6f : 0.32f));
             const float dashes[] { 4.0f, 3.0f };
             juce::Path outline, dashed;
-            outline.addRoundedRectangle(body, 7.0f);
+            outline.addRoundedRectangle(body, blockRadius);
             juce::PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
             g.fillPath(dashed);
         }
         else
         {
-            g.setColour(isHovered ? fill.brighter(0.12f) : fill);
-            g.fillRoundedRectangle(body, 7.0f);
-            g.setColour(block.active ? Theme::amber().withAlpha(0.65f) : juce::Colours::white.withAlpha(0.12f));
-            g.drawRoundedRectangle(body, 7.0f, block.active ? 1.4f : 1.0f);
+            // Lit blocks are warm and framed in the accent; bypassed ones recede.
+            const auto top = block.active ? juce::Colour(0xff40331f) : Theme::surfaceRaised();
+            const auto bottom = block.active ? juce::Colour(0xff2a2218) : Theme::surfaceRaised().darker(0.14f);
+            g.setColour(juce::Colours::black.withAlpha(0.3f));
+            g.fillRoundedRectangle(body.translated(0.0f, 2.0f), blockRadius);
+            g.setGradientFill({ isHovered ? top.brighter(0.1f) : top, 0.0f, body.getY(), isHovered ? bottom.brighter(0.1f) : bottom, 0.0f, body.getBottom(), false });
+            g.fillRoundedRectangle(body, blockRadius);
+            g.setColour(block.active ? Theme::amber().withAlpha(isHovered ? 0.9f : 0.62f) : juce::Colours::white.withAlpha(isHovered ? 0.2f : 0.09f));
+            g.drawRoundedRectangle(body, blockRadius, 1.0f);
+            g.setColour(juce::Colours::white.withAlpha(block.active ? 0.1f : 0.045f));
+            g.fillRect(body.reduced(blockRadius, 0.0f).withY(body.getY() + 1.0f).withHeight(1.0f));
         }
         if (beingDragged)
         {
             g.setColour(Theme::background().withAlpha(0.6f));
-            g.fillRoundedRectangle(body, 7.0f);
+            g.fillRoundedRectangle(body, blockRadius);
         }
         if (isSelected)
         {
+            g.setColour(Theme::amberBright().withAlpha(0.22f));
+            g.drawRoundedRectangle(body.expanded(1.5f), blockRadius + 1.5f, 3.0f);
             g.setColour(Theme::amberBright());
-            g.drawRoundedRectangle(body.reduced(1.5f), 6.0f, 2.0f);
+            g.drawRoundedRectangle(body, blockRadius, 1.6f);
         }
         if (block.toggleable)
         {
-            const auto led = ledBounds(item).withSizeKeepingCentre(10.0f, 10.0f).translated(2.0f, 2.0f);
-            if (block.active)
-            {
-                g.setColour(Theme::amberBright().withAlpha(0.35f));
-                g.fillEllipse(led.expanded(3.0f));
-            }
-            g.setColour(block.active ? Theme::amberBright() : juce::Colour(0xff4a3f35));
-            g.fillEllipse(led);
-            g.setColour(juce::Colours::black.withAlpha(0.5f));
-            g.drawEllipse(led, 1.0f);
+            const auto led = juce::Rectangle<float>(8.0f, 8.0f).withCentre(item.bounds.getTopLeft().translated(12.0f, 12.0f));
+            Theme::drawLed(g, led, block.active, Theme::amberBright());
             if (isHovered && hoveredLed)
             {
-                g.setColour(juce::Colours::white.withAlpha(0.5f));
-                g.drawEllipse(led.expanded(2.5f), 1.0f);
+                g.setColour(juce::Colours::white.withAlpha(0.55f));
+                g.drawEllipse(led.expanded(3.0f), 1.0f);
             }
         }
-        auto content = item.bounds.reduced(6.0f, 4.0f);
-        content.removeFromTop(block.toggleable ? 14.0f : 6.0f);
+        auto content = item.bounds.reduced(6.0f, 5.0f);
+        content.removeFromTop(block.toggleable ? 15.0f : 8.0f);
         g.setColour(block.active ? Theme::text() : Theme::subduedText());
-        g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
-        g.drawFittedText(block.label, content.removeFromTop(16.0f).toNearestInt(), juce::Justification::centred, 1, 0.75f);
-        g.setColour(block.active ? Theme::amberBright().withAlpha(0.9f) : Theme::subduedText().withAlpha(0.75f));
-        g.setFont(juce::FontOptions(10.5f));
+        g.setFont(Theme::captionFont(12.0f));
+        g.drawFittedText(block.label, content.removeFromTop(16.0f).toNearestInt(), juce::Justification::centred, 1, 0.72f);
+        content.removeFromTop(1.0f);
+        g.setColour(block.active ? Theme::amberBright().withAlpha(0.92f) : Theme::faintText().brighter(0.25f));
+        g.setFont(Theme::font(12.0f));
         g.drawFittedText(block.detail, content.toNearestInt(), juce::Justification::centredTop, 2, 0.75f);
     }
 
@@ -460,7 +480,7 @@ void SignalChainStrip::paint(juce::Graphics& g)
         if (toSide)
         {
             const auto top = rowHeight + band;
-            g.drawRoundedRectangle(juce::Rectangle<float>(0.0f, top, static_cast<float>(getWidth()), rowHeight * 0.85f).reduced(1.0f), 7.0f, 1.5f);
+            g.drawRoundedRectangle(juce::Rectangle<float>(0.0f, top, static_cast<float>(getWidth()), rowHeight * 0.85f).reduced(1.0f), blockRadius, 1.5f);
         }
         else
         {
@@ -479,9 +499,9 @@ void SignalChainStrip::paint(juce::Graphics& g)
         const auto& item = items[static_cast<size_t>(pressed)];
         auto ghost = item.bounds.withCentre(dragPosition);
         g.setColour(Theme::amber().withAlpha(0.25f));
-        g.fillRoundedRectangle(ghost, 7.0f);
+        g.fillRoundedRectangle(ghost, blockRadius);
         g.setColour(Theme::amberBright());
-        g.drawRoundedRectangle(ghost, 7.0f, 1.5f);
+        g.drawRoundedRectangle(ghost, blockRadius, 1.5f);
     }
 }
 

@@ -106,6 +106,7 @@ public:
         setResizable(editor->isResizable(), false);
         centreWithSize(getWidth(), getHeight());
     }
+    void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
     void closeButtonPressed() override { setVisible(false); }
 };
 } // namespace

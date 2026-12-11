@@ -8,8 +8,10 @@ RotaryParameterControl::RotaryParameterControl(juce::String parameterName)
 {
     nameLabel.setText(std::move(parameterName), juce::dontSendNotification);
     nameLabel.setJustificationType(juce::Justification::centred);
-    nameLabel.setFont(juce::FontOptions(12.0f, juce::Font::bold));
-    nameLabel.setColour(juce::Label::textColourId, AmberTheme::text());
+    nameLabel.setFont(AmberTheme::captionFont(12.0f));
+    nameLabel.setColour(juce::Label::textColourId, AmberTheme::subduedText());
+    nameLabel.setMinimumHorizontalScale(0.75f);
+    nameLabel.setBorderSize({});
     addAndMakeVisible(nameLabel);
 
     rotary.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
@@ -24,8 +26,13 @@ RotaryParameterControl::RotaryParameterControl(juce::String parameterName)
     addAndMakeVisible(rotary);
 
     valueLabel.setJustificationType(juce::Justification::centred);
-    valueLabel.setFont(juce::FontOptions(11.0f));
-    valueLabel.setColour(juce::Label::textColourId, AmberTheme::amberBright());
+    valueLabel.setFont(AmberTheme::font(13.5f));
+    valueLabel.setColour(juce::Label::textColourId, AmberTheme::text());
+    valueLabel.setMinimumHorizontalScale(0.8f);
+    valueLabel.setBorderSize({});
+    // The value belongs to the knob: clicks on either label go to nobody, wheel and drag to the knob.
+    nameLabel.setInterceptsMouseClicks(false, false);
+    valueLabel.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(valueLabel);
     updateValueLabel();
 }
@@ -58,10 +65,13 @@ void RotaryParameterControl::setValueFormatter(std::function<juce::String(double
 
 void RotaryParameterControl::resized()
 {
-    auto area = getLocalBounds();
-    nameLabel.setBounds(area.removeFromTop(18));
-    valueLabel.setBounds(area.removeFromBottom(18));
-    rotary.setBounds(area.reduced(2));
+    // Name, knob and value form one stack, centred in a tall cell.
+    constexpr int nameHeight = 17, valueHeight = 18, largestKnob = 124;
+    const auto knob = juce::jmin(getWidth(), getHeight() - nameHeight - valueHeight, largestKnob);
+    auto area = getLocalBounds().withSizeKeepingCentre(getWidth(), juce::jmin(getHeight(), juce::jmax(40, knob) + nameHeight + valueHeight));
+    nameLabel.setBounds(area.removeFromTop(nameHeight));
+    valueLabel.setBounds(area.removeFromBottom(valueHeight));
+    rotary.setBounds(area);
 }
 
 void RotaryParameterControl::updateValueLabel()

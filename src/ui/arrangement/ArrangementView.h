@@ -35,8 +35,6 @@ public:
     void autosave();
 
     std::function<void(const juce::String&)> onStatus;
-    /** Opens the shortcut overview (owned by the app). */
-    std::function<void()> onShowShortcuts;
     /** Supplies the editor for a track's effect chain (needs the app's libraries). */
     std::function<std::unique_ptr<juce::Component>(const juce::Uuid& trackId)> createTrackFxEditor;
     void openTrackFx(const juce::Uuid& trackId);
@@ -102,7 +100,7 @@ private:
     IconButton zoomOut { Icon::zoomOut }, zoomIn { Icon::zoomIn }, zoomFit { Icon::zoomFit };
     IconButton undo { Icon::undo }, redo { Icon::redo };
     IconButton importButton { Icon::importFile, "Import" }, exportButton { Icon::exportFile, "Export" };
-    IconButton projectButton { Icon::folder }, shortcutsButton { Icon::keyboard };
+    IconButton projectButton { Icon::folder };
     // Shown instead of Import/Export while an export runs.
     double exportFraction = 0.0;
     juce::ProgressBar exportBar { exportFraction };

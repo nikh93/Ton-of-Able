@@ -1,6 +1,8 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
+#include <memory>
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -48,7 +50,8 @@ public:
     SourceMode getSourceMode() const noexcept { return sourceMode.load(std::memory_order_acquire); }
     FilePlayer& player() noexcept { return filePlayer; }
     juce::Result startRecording(const juce::File& target);
-    void stopRecording() noexcept { recorder.stop(); }
+    /** Stops the rig recording and completes its WAV file. Message thread. */
+    void stopRecording();
     bool isRecording() const noexcept { return recorder.isRecording(); }
     void setInputGainDb(float value) noexcept { rig.setInputGainDb(value); }
     void setOutputGainDb(float value) noexcept { rig.setOutputGainDb(value); }
@@ -83,6 +86,11 @@ public:
     /** Processing latency of the live rig (IR, drive oversampling, VST3). */
     int rigLatencySamples() const { return rig.latencySamples(); }
     daw::ArrangementEngine& arrangement() noexcept { return arrangementEngine; }
+    /** Diagnostic (--device-test): switches through every driver type twice and
+        between the largest and smallest buffer size while the rig keeps running
+        on a silent input, logs each result and restores the original device.
+        done receives the number of failed steps. Message thread. */
+    void runDeviceSwitchTest(std::function<void(int failures)> done);
 
 private:
     void audioDeviceAboutToStart(juce::AudioIODevice*) override;
@@ -97,7 +105,10 @@ private:
                                           int numSamples,
                                           const juce::AudioIODeviceCallbackContext&) override;
 
-    bool preferLowLatencyDeviceType(bool firstStart);
+    bool preferLowLatencyDeviceType();
+    struct DeviceTestRun;
+    void deviceTestStep();
+    std::shared_ptr<DeviceTestRun> deviceTest;
     void activateDefaultChannelsIfNoneActive();
 
     // Routes JUCE's own log output (ASIO driver diagnostics) into the log file.
@@ -124,6 +135,7 @@ private:
     std::atomic<SourceMode> sourceMode { SourceMode::live };
     FilePlayer filePlayer;
     Recorder recorder;
+    double recordingSampleRate = 0.0; // rate in the header of the running rig recording
     daw::ArrangementEngine arrangementEngine;
     PerformanceMonitor performanceMonitor;
     std::atomic<bool> firstCallbackLogged { false };

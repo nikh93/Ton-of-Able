@@ -27,12 +27,12 @@ TrackFxComponent::TrackFxComponent(daw::ArrangementController& c, const juce::Uu
     insertMode.setConnectedEdges(juce::Button::ConnectedOnRight);
     printMode.setConnectedEdges(juce::Button::ConnectedOnLeft);
 
-    title.setFont(juce::FontOptions(18.0f, juce::Font::bold));
+    title.setFont(juce::FontOptions(19.0f, juce::Font::bold));
     title.setColour(juce::Label::textColourId, Theme::text());
     for (auto* label : { &modeInfo })
     {
         label->setColour(juce::Label::textColourId, Theme::subduedText());
-        label->setFont(juce::FontOptions(12.0f));
+        label->setFont(juce::FontOptions(13.0f));
     }
 
     fill(amp, sources.amps, "Kein NAM-Amp");
@@ -278,7 +278,10 @@ void TrackFxComponent::showState()
     graphicEq.setValues(sound.graphicEqBypassed, sound.graphicEqDb);
     pitch.setSettings({ sound.pitchBypassed, sound.pitchSemitones, sound.pitchMix, sound.pitchFormantPreserved, sound.pitchHighQuality, sound.pitchAnalogOctave });
     effects.setState(sound);
+    const auto stripHeight = chainStrip.preferredHeight();
     chainStrip.setLayout(sound.layout);
+    if (chainStrip.preferredHeight() != stripHeight)
+        resized(); // links or a side row need the band below the blocks
     const auto* track = controller.state().findTrack(trackId);
     modeInfo.setText(track != nullptr && track->isReturn()
                          ? text("Return-Spur: die Kette bearbeitet, was die Spuren per SEND schicken – Hall/Delay hier auf 100 % Mix lassen.")
@@ -301,7 +304,8 @@ void TrackFxComponent::publish()
 
 void TrackFxComponent::paint(juce::Graphics& g)
 {
-    g.fillAll(Theme::background());
+    g.fillAll(Theme::surface());
+    Theme::drawInsetCard(g, effects.getBounds().toFloat(), Theme::cardRadius);
 }
 
 void TrackFxComponent::resized()
@@ -334,7 +338,7 @@ void TrackFxComponent::resized()
     }
     area.removeFromTop(8);
 
-    auto knobs = area.removeFromTop(118);
+    auto knobs = area.removeFromTop(124);
     const auto cell = knobs.getWidth() / 5;
     for (auto* knob : { &inputGain, &bass, &mid, &treble, &outputGain })
         knob->setBounds(knobs.removeFromLeft(cell).reduced(4));
@@ -343,6 +347,6 @@ void TrackFxComponent::resized()
     pitch.setBounds(left.removeFromTop(200));
     left.removeFromTop(8);
     graphicEq.setBounds(left);
-    effects.setBounds(area.withTrimmedLeft(8));
+    effects.setBounds(area.withTrimmedLeft(4));
 }
 } // namespace nam::ui

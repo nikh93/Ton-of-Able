@@ -8,7 +8,7 @@ namespace nam::ui
 {
 WavFileBrowser::WavFileBrowser()
 {
-    list.setRowHeight(30);
+    list.setRowHeight(28);
     list.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     addAndMakeVisible(list);
 }
@@ -37,21 +37,17 @@ int WavFileBrowser::getNumRows() { return wavFiles.size(); }
 void WavFileBrowser::paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool selected)
 {
     if (!juce::isPositiveAndBelow(row, wavFiles.size())) return;
-    auto box = juce::Rectangle<float>(0, 1, float(width), float(height - 2)).reduced(2, 0);
+    const auto box = juce::Rectangle<float>(0.0f, 1.0f, static_cast<float>(width), static_cast<float>(height - 2)).reduced(2.0f, 0.0f);
     if (selected)
     {
-        g.setGradientFill(juce::ColourGradient(AmberTheme::amber().withAlpha(.48f), 0, box.getY(),
-            juce::Colour(0xff845126).withAlpha(.45f), 0, box.getBottom(), false));
-        g.fillRoundedRectangle(box, 6);
-    }
-    else
-    {
-        g.setColour(juce::Colours::white.withAlpha(.045f));
-        g.fillRoundedRectangle(box, 6);
+        g.setColour(AmberTheme::amber().withAlpha(0.18f));
+        g.fillRoundedRectangle(box, 6.0f);
+        g.setColour(AmberTheme::amber());
+        g.fillRoundedRectangle(box.getX() + 1.0f, box.getY() + 6.0f, 3.0f, box.getHeight() - 12.0f, 1.5f);
     }
     g.setColour(selected ? AmberTheme::amberBright() : AmberTheme::text());
-    g.setFont(juce::FontOptions(12.0f));
-    g.drawText(wavFiles.getReference(row).getFileNameWithoutExtension(), box.reduced(10, 0), juce::Justification::centredLeft, true);
+    g.setFont(AmberTheme::font(13.5f));
+    g.drawText(wavFiles.getReference(row).getFileNameWithoutExtension(), box.reduced(12.0f, 0.0f), juce::Justification::centredLeft, true);
 }
 
 void WavFileBrowser::selectedRowsChanged(int row)
@@ -68,19 +64,16 @@ void WavFileBrowser::listBoxItemDoubleClicked(int row, const juce::MouseEvent&)
 
 void WavFileBrowser::paint(juce::Graphics& g)
 {
-    auto r = getLocalBounds().toFloat();
-    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff79908b).withAlpha(.26f), 0, 0,
-        juce::Colour(0xff111d1a).withAlpha(.62f), 0, r.getBottom(), false));
-    g.fillRoundedRectangle(r, 8);
-    g.setColour(juce::Colours::white.withAlpha(.13f));
-    g.drawRoundedRectangle(r.reduced(.5f), 8, 1);
+    AmberTheme::drawWell(g, getLocalBounds().toFloat(), 8.0f);
     if (wavFiles.isEmpty())
     {
         g.setColour(AmberTheme::subduedText());
-        g.setFont(juce::FontOptions(12.0f));
-        g.drawFittedText(currentDirectory.isDirectory() ? "Keine WAV-Dateien in diesem Ordner" : "WAV-Ordner auswählen", getLocalBounds().reduced(12), juce::Justification::centred, 2);
+        g.setFont(AmberTheme::font(13.0f));
+        g.drawFittedText(currentDirectory.isDirectory() ? juce::String("Keine WAV-Dateien in diesem Ordner")
+                                                        : juce::String(juce::CharPointer_UTF8("\xe2\x80\x9eOrdner\xe2\x80\x9c w\xc3\xa4hlt einen Ordner mit WAV-Dateien, \xe2\x80\x9e" "Datei\xe2\x80\x9c \xc3\xb6" "ffnet eine einzelne.")),
+                         getLocalBounds().reduced(14), juce::Justification::centred, 2);
     }
 }
 
-void WavFileBrowser::resized() { list.setBounds(getLocalBounds().reduced(5)); }
+void WavFileBrowser::resized() { list.setBounds(getLocalBounds().reduced(4)); }
 }

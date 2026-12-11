@@ -1,8 +1,8 @@
 # Komplette Rigs
 
-Oben die Rig-Vorlage auswählen und **Rig laden** drücken. Die Auswahl allein verändert den laufenden Sound nicht. Laden aktiviert die zusammengehörigen NAM-/Cabinet-Stufen, setzt Amp-EQ und Pedal-Trims neutral und schaltet alle zusätzlichen internen Effekte sowie beide VST3-Slots aus. Master-Input und -Output bleiben erhalten.
+In der Leiste oben rechts unter **RIG** die Vorlage auswählen und **Laden** drücken. Die Auswahl allein verändert den laufenden Sound nicht. Laden aktiviert die zusammengehörigen NAM-/Cabinet-Stufen, setzt Amp-EQ und Pedal-Trims neutral und schaltet alle zusätzlichen internen Effekte sowie beide VST3-Slots aus. Master-Input und -Output bleiben erhalten.
 
-**Details** zeigt die Bestandteile und Capture-Einschränkungen. Die rechte Seite ist als **Optionale Effekte** gekennzeichnet.
+Das **Info-Symbol** daneben zeigt die Bestandteile und Capture-Einschränkungen; der Tooltip der Auswahl nennt das Routing. Die zusätzlichen Effekte stehen rechts unter **EFFEKTE**.
 
 Keine automatischen Delay-/Hall-Startwerte. Bereits im Capture enthaltene Effekte bleiben natürlich enthalten; der Katalog kennzeichnet sie, statt einen zweiten Effekt einzuschalten. Optionale Effekte können nach dem Laden wieder manuell aktiviert und mit dem Sound gespeichert werden.
 

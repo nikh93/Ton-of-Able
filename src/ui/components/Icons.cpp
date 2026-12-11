@@ -193,6 +193,46 @@ IconPaths makePaths(Icon icon)
                 f.addRoundedRectangle(x - 2.5f, knob, 5.0f, 4.0f, 1.0f);
             }
             break;
+        case Icon::gear:
+        {
+            juce::Path cog;
+            cog.addStar({ 12.0f, 12.0f }, 8, 6.4f, 9.2f);
+            s = cog.createPathWithRoundedCorners(1.6f);
+            s.addEllipse(9.2f, 9.2f, 5.6f, 5.6f);
+            break;
+        }
+        case Icon::more:
+            for (int index = 0; index < 3; ++index)
+                f.addEllipse(3.6f + static_cast<float>(index) * 6.5f, 10.1f, 3.8f, 3.8f);
+            break;
+        case Icon::info:
+            s.addEllipse(3.5f, 3.5f, 17.0f, 17.0f);
+            s.startNewSubPath(12.0f, 11.0f);
+            s.lineTo(12.0f, 16.5f);
+            f.addEllipse(10.8f, 6.6f, 2.4f, 2.4f);
+            break;
+        case Icon::pause:
+            f.addRoundedRectangle(6.5f, 5.5f, 4.0f, 13.0f, 1.0f);
+            f.addRoundedRectangle(13.5f, 5.5f, 4.0f, 13.0f, 1.0f);
+            break;
+        case Icon::save:
+            s.startNewSubPath(4.5f, 4.5f);
+            s.lineTo(15.5f, 4.5f);
+            s.lineTo(19.5f, 8.5f);
+            s.lineTo(19.5f, 19.5f);
+            s.lineTo(4.5f, 19.5f);
+            s.closeSubPath();
+            s.addRectangle(8.0f, 13.0f, 8.0f, 6.5f);
+            s.startNewSubPath(8.5f, 4.5f);
+            s.lineTo(8.5f, 8.5f);
+            s.lineTo(14.0f, 8.5f);
+            s.lineTo(14.0f, 4.5f);
+            break;
+        case Icon::chevronRight:
+            s.startNewSubPath(9.0f, 6.0f);
+            s.lineTo(15.0f, 12.0f);
+            s.lineTo(9.0f, 18.0f);
+            break;
     }
     return p;
 }
@@ -253,7 +293,7 @@ void IconButton::paintButton(juce::Graphics& g, bool highlighted, bool down)
         drawIcon(g, shape, area.withSizeKeepingCentre(iconSize, iconSize), glyph);
         return;
     }
-    const juce::Font font(juce::FontOptions(13.0f));
+    const juce::Font font(juce::FontOptions(14.0f));
     const auto textWidth = juce::GlyphArrangement::getStringWidth(font, label);
     const auto hasIcon = shape != Icon::none;
     const auto total = (hasIcon ? iconSize + 6.0f : 0.0f) + textWidth;

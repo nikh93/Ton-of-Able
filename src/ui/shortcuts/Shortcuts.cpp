@@ -165,7 +165,7 @@ class ShortcutEditor::Editor final : public juce::KeyMappingEditorComponent
 public:
     explicit Editor(juce::KeyPressMappingSet& mappings) : juce::KeyMappingEditorComponent(mappings, true)
     {
-        setColours(Theme::surface(), Theme::text());
+        setColours(Theme::well(), Theme::text());
     }
 
     juce::String getDescriptionForKeyPress(const juce::KeyPress& press) override { return describeKey(press); }
@@ -174,12 +174,12 @@ public:
 ShortcutEditor::ShortcutEditor(juce::KeyPressMappingSet& mappings) : editor(std::make_unique<Editor>(mappings))
 {
     title.setText(text("Tastenkürzel"), juce::dontSendNotification);
-    title.setFont(juce::FontOptions(18.0f, juce::Font::bold));
+    title.setFont(juce::FontOptions(19.0f, juce::Font::bold));
     title.setColour(juce::Label::textColourId, Theme::text());
     hint.setText(text("Klick auf eine Taste: ändern oder entfernen · \"+\": weitere Taste · Änderungen gelten sofort und werden gespeichert."),
                  juce::dontSendNotification);
     mouseTitle.setText("Maus (fest)", juce::dontSendNotification);
-    mouseTitle.setFont(juce::FontOptions(13.0f, juce::Font::bold));
+    mouseTitle.setFont(juce::FontOptions(14.0f, juce::Font::bold));
     for (auto* label : { &hint, &mouseTitle })
         label->setColour(juce::Label::textColourId, Theme::subduedText());
 
@@ -187,7 +187,7 @@ ShortcutEditor::ShortcutEditor(juce::KeyPressMappingSet& mappings) : editor(std:
     gestures.setReadOnly(true);
     gestures.setScrollbarsShown(true);
     gestures.setCaretVisible(false);
-    gestures.setColour(juce::TextEditor::backgroundColourId, Theme::surface());
+    gestures.setColour(juce::TextEditor::backgroundColourId, Theme::well());
     gestures.setColour(juce::TextEditor::textColourId, Theme::text());
     gestures.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
     gestures.setText(text(
@@ -210,12 +210,12 @@ ShortcutEditor::ShortcutEditor(juce::KeyPressMappingSet& mappings) : editor(std:
 
 void ShortcutEditor::paint(juce::Graphics& g)
 {
-    g.fillAll(Theme::background());
+    g.fillAll(Theme::surface());
 }
 
 void ShortcutEditor::resized()
 {
-    auto area = getLocalBounds().reduced(12);
+    auto area = getLocalBounds().reduced(16, 14);
     title.setBounds(area.removeFromTop(26));
     hint.setBounds(area.removeFromTop(20));
     area.removeFromTop(6);

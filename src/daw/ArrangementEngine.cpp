@@ -216,7 +216,11 @@ std::shared_ptr<const ArrangementEngine::Snapshot> ArrangementEngine::buildSnaps
         const auto detached = detachedFx != nullptr && detachedFx->count(track.id) > 0;
         render.processor = detached ? nullptr : track.fx->processor.get();
         if (track.fx->processor != nullptr)
+        {
             snapshot->retainedProcessors.push_back(track.fx->processor);
+            if (detached)
+                snapshot->detachedProcessors.push_back(track.fx->processor.get());
+        }
         if (track.hasInstrument())
         {
             render.drums = true;
@@ -417,10 +421,14 @@ void ArrangementEngine::prepare(double rate, int maximumBlockSize)
     reampBuffer.setSize(2, maximumBlock, false, true, false);
     silence.assign(static_cast<size_t>(maximumBlock), 0.0f);
     // The device is stopped here, so the published chains can be re-prepared.
+    // A chain in offline use belongs to the render thread until it is
+    // reattached; reattachFx() prepares it for the device format then.
     if (owned != nullptr)
     {
+        const auto& detached = owned->detachedProcessors;
         for (const auto& processor : owned->retainedProcessors)
-            processor->prepare(rate, maximumBlock);
+            if (std::find(detached.begin(), detached.end(), processor.get()) == detached.end())
+                processor->prepare(rate, maximumBlock);
         for (const auto& instrument : owned->retainedInstruments)
             instrument->prepare(rate, maximumBlock);
     }
@@ -428,10 +436,15 @@ void ArrangementEngine::prepare(double rate, int maximumBlockSize)
     sampleRate.store(rate);
 }
 
-bool ArrangementEngine::takesKeyboard() const noexcept
+bool ArrangementEngine::takesKeyboard() noexcept
 {
+    // Counted like process(): publish() frees a retired snapshot only while no
+    // callback is in flight, so the pointer must be loaded inside the count.
+    callbacksInFlight.fetch_add(1);
     const auto* snapshot = live.load();
-    return snapshot != nullptr && snapshot->keyboardTaken;
+    const auto taken = snapshot != nullptr && snapshot->keyboardTaken;
+    callbacksInFlight.fetch_sub(1);
+    return taken;
 }
 
 int ArrangementEngine::keyboardEvents(int inputOffset, int length, DrumEvent* out, int maxEvents) const noexcept
@@ -478,10 +491,13 @@ std::vector<edit::RecordedMidiEvent> ArrangementEngine::takeRecordedMidi()
 
 bool ArrangementEngine::renderReampInput(float* mono, int numSamples) noexcept
 {
+    callbacksInFlight.fetch_add(1); // before the load, see takesKeyboard()
     const auto* snapshot = live.load();
     if (snapshot == nullptr || snapshot->reampTrack < 0 || ! playing.load() || maximumBlock <= 0)
+    {
+        callbacksInFlight.fetch_sub(1);
         return false;
-    callbacksInFlight.fetch_add(1);
+    }
     const auto& track = snapshot->tracks[static_cast<size_t>(snapshot->reampTrack)];
     // The same positions processChunk() is about to play, loop jumps included.
     auto position = playhead.load(std::memory_order_relaxed);

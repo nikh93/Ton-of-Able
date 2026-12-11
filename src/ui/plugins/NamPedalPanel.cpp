@@ -1,5 +1,7 @@
 #include "NamPedalPanel.h"
 
+#include "ui/components/AmberTheme.h"
+
 NamPedalPanel::NamPedalPanel(AudioEngine& e) : engine(e)
 {
     title.setText("NAM PEDAL > NAM AMP",juce::dontSendNotification);
@@ -7,6 +9,16 @@ NamPedalPanel::NamPedalPanel(AudioEngine& e) : engine(e)
     inputLabel.setText("PEDAL INPUT",juce::dontSendNotification);
     outputLabel.setText("PEDAL OUTPUT",juce::dontSendNotification);
     for (auto* l : {&title,&hint,&status,&inputLabel,&outputLabel}) addAndMakeVisible(*l);
+    using Theme = nam::ui::AmberTheme;
+    for (auto* l : {&title,&inputLabel,&outputLabel})
+    {
+        l->setFont(Theme::captionFont(12.0f));
+        l->setColour(juce::Label::textColourId, Theme::subduedText());
+    }
+    hint.setFont(Theme::font(13.5f));
+    hint.setColour(juce::Label::textColourId, Theme::subduedText());
+    status.setFont(Theme::font(14.0f));
+    enabled.setButtonText("Aktiv");
     addAndMakeVisible(models); addAndMakeVisible(enabled);
     addAndMakeVisible(importButton); addAndMakeVisible(removeButton);
     for (auto* s : {&input,&output})
@@ -112,13 +124,31 @@ void NamPedalPanel::restoreSaved(const juce::ValueTree& t)
 }
 void NamPedalPanel::paint(juce::Graphics& g)
 {
-    g.setColour(juce::Colour(0xff35443c)); g.fillRoundedRectangle(getLocalBounds().toFloat(),9.f);
+    g.fillAll(nam::ui::AmberTheme::surface());
 }
 void NamPedalPanel::resized()
 {
-    const int w=getWidth(); title.setBounds(12,5,w-100,25); enabled.setBounds(w-70,5,60,25);
-    models.setBounds(12,36,w-335,28); importButton.setBounds(w-310,36,185,28); removeButton.setBounds(w-115,36,100,28);
-    inputLabel.setBounds(12,72,110,22); input.setBounds(120,70,w/2-132,26);
-    outputLabel.setBounds(w/2+8,72,115,22); output.setBounds(w/2+125,70,w/2-140,26);
-    hint.setBounds(12,103,w-24,22); status.setBounds(12,130,w-24,28);
+    auto area = getLocalBounds().reduced(18, 14);
+    auto top = area.removeFromTop(28);
+    enabled.setBounds(top.removeFromRight(76));
+    title.setBounds(top.withTrimmedLeft(-4));
+    area.removeFromTop(10);
+    auto row = area.removeFromTop(30);
+    removeButton.setBounds(row.removeFromRight(100));
+    row.removeFromRight(6);
+    importButton.setBounds(row.removeFromRight(184));
+    row.removeFromRight(8);
+    models.setBounds(row);
+    area.removeFromTop(16);
+    row = area.removeFromTop(28);
+    auto left = row.removeFromLeft(row.getWidth() / 2).withTrimmedRight(10);
+    inputLabel.setBounds(left.removeFromLeft(112).withTrimmedLeft(-4));
+    input.setBounds(left);
+    row.removeFromLeft(10);
+    outputLabel.setBounds(row.removeFromLeft(122).withTrimmedLeft(-4));
+    output.setBounds(row);
+    area.removeFromTop(16);
+    hint.setBounds(area.removeFromTop(22).withTrimmedLeft(-4));
+    area.removeFromTop(4);
+    status.setBounds(area.removeFromTop(24).withTrimmedLeft(-4));
 }

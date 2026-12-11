@@ -22,10 +22,10 @@ public:
         g.fillAll(selected ? Theme::amber().withAlpha(0.25f) : (row % 2 == 0 ? Theme::well() : Theme::panel()));
         auto area = juce::Rectangle<int>(0, 0, width, height).reduced(8, 2);
         g.setColour(Theme::amberBright());
-        g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
+        g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
         g.drawText(section.name, area.removeFromLeft(130), juce::Justification::centredLeft, true);
         g.setColour(Theme::subduedText());
-        g.setFont(juce::FontOptions(12.0f));
+        g.setFont(juce::FontOptions(13.0f));
         g.drawText(text("Takt ") + juce::String(section.firstBar + 1) + text("–") + juce::String(section.firstBar + section.bars),
                    area.removeFromLeft(90), juce::Justification::centredLeft, true);
         g.setColour(Theme::text());
@@ -52,19 +52,19 @@ public:
         auto area = juce::Rectangle<int>(0, 0, width, height).reduced(8, 3);
         auto top = area.removeFromTop(18);
         g.setColour(Theme::amberBright());
-        g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
+        g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
         const auto kind = entry.kind == harmony::Progression::Kind::body ? juce::String()
                         : entry.kind == harmony::Progression::Kind::cadence ? text("  · Kadenz")
                         : entry.kind == harmony::Progression::Kind::halfCadence ? text("  · Halbschluss") : text("  · Trugschluss");
         g.drawText(entry.name + kind, top, juce::Justification::centredLeft, true);
         g.setColour(Theme::subduedText());
-        g.setFont(juce::FontOptions(11.0f));
+        g.setFont(juce::FontOptions(12.0f));
         g.drawText(juce::String(entry.bars()) + text(" Takte"), top, juce::Justification::centredRight);
         g.setColour(Theme::text());
-        g.setFont(juce::FontOptions(13.0f));
+        g.setFont(juce::FontOptions(14.0f));
         g.drawText(harmony::toRomans(entry.degrees, key), area.removeFromTop(17), juce::Justification::centredLeft, true);
         g.setColour(Theme::subduedText());
-        g.setFont(juce::FontOptions(12.0f));
+        g.setFont(juce::FontOptions(13.0f));
         g.drawText(harmony::toChords(entry.degrees, key), area, juce::Justification::centredLeft, true);
     }
     void listBoxItemDoubleClicked(int, const juce::MouseEvent&) override { editor.takeFromLibrary(); }
@@ -82,7 +82,7 @@ ChordProgressionEditor::ChordProgressionEditor(daw::ArrangementController& c, in
     const auto title = [this](juce::Label& label, const juce::String& name)
     {
         label.setText(name, juce::dontSendNotification);
-        label.setFont(juce::FontOptions(12.0f, juce::Font::bold));
+        label.setFont(juce::FontOptions(13.0f, juce::Font::bold));
         label.setColour(juce::Label::textColourId, Theme::subduedText());
         addAndMakeVisible(label);
     };
@@ -100,11 +100,11 @@ ChordProgressionEditor::ChordProgressionEditor(daw::ArrangementController& c, in
     hint.setText(text("Takte mit | trennen · zwei Akkorde in einem Takt = halbe Takte · % wiederholt den Takt davor · - ist eine Pause. "
                       "Die Folge wird über alle Takte des Abschnitts wiederholt."), juce::dontSendNotification);
     hint.setColour(juce::Label::textColourId, Theme::subduedText().withAlpha(0.8f));
-    hint.setFont(juce::FontOptions(11.5f));
+    hint.setFont(juce::FontOptions(12.5f));
     hint.setJustificationType(juce::Justification::topLeft);
     addAndMakeVisible(hint);
     preview.setColour(juce::Label::textColourId, Theme::amber());
-    preview.setFont(juce::FontOptions(12.0f));
+    preview.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(preview);
     autoResult.setColour(juce::Label::textColourId, Theme::amberBright());
     addAndMakeVisible(autoResult);
@@ -173,7 +173,7 @@ ChordProgressionEditor::ChordProgressionEditor(daw::ArrangementController& c, in
         editor->onTextChange = [this] { storeSection(); };
         addAndMakeVisible(*editor);
     }
-    textEditor.setFont(juce::FontOptions(15.0f, juce::Font::bold));
+    textEditor.setFont(juce::FontOptions(16.0f, juce::Font::bold));
     for (auto* slider : { &fromSlider, &barsSlider, &autoBars })
     {
         slider->setTextBoxStyle(juce::Slider::TextBoxLeft, false, 52, 22);

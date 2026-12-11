@@ -176,3 +176,19 @@ Phase 42 abgeschlossen – Drums folgen den Akkord-Abschnitten:
 - Drum-Editor: Schalter „Akkord-Abschnitte folgen (n)“, an wenn es Abschnitte gibt; Takte zeigt deren Spanne.
 - Drumcomputer: Knopf „Drum-Arrangement …“; Auswahl „Weitere: …“ für Patterns jenseits A–H (aus der Groove-Bibliothek), selectPattern ohne Begrenzung auf acht.
 - Tests: A/A'/B/A'' (gleicher Groove für A-Teile, eigener für B, Schluss im letzten Takt, Crash), generische Namen mit Lücke, partKind. Im Programm geprüft: Akkorde würfeln, Drum-Editor aus dem Drumcomputer öffnen, Würfeln folgt den vier Abschnitten.
+
+Phase 43 abgeschlossen – Neues UI-Design:
+- Design-System: AmberTheme mit neutral-warmer Palette, Flächen (drawCard, drawInsetCard, drawWell, drawCaption, drawLed) und Schriften; Segoe UI (Semibold statt Bold) als Schrift unter Windows, Schriftgrößen angehoben. StudioLookAndFeel: Knöpfe mit Verlauf und Lichtkante, gefräste Drehregler, Schieberegler, Auswahlfelder, runde Menüs (eigenes Fenster ohne Systemschatten), Call-outs mit Schatten, Meldungsfenster, Tooltips, Fortschrittsbalken. Dunkle native Titelleisten (useDarkTitleBar, DWM).
+- Aufbau: Kopfzeile (Marke, Navigation als SegmentedTabs, Audiogerät als StatusChip, Tastenkürzel, Zahnrad), Statusleiste (Meldung, Latenz/Last/Aussetzer, Diagnose). Rig: Sound-Leiste (Preset, Laden, Speichern, Menü, A/B, Rig-Vorlage), Signalkette, Amp-Karte mit senkrechten LED-Pegeln, Quelle-Karte (LIVE mit Pegelverlauf LevelHistory, WAV-Player mit Symbolen), Effekte rechts. Große Fenster vergrößern das Rig (bis 140 %).
+- Entfallen: Holz- und Glasflächen, zweizeiliges Preset-Feld, eigene Rig-Zeile mit Infotext, versteckte Altknöpfe (Ansicht, Bibliotheken, GRAPHIC EQ, PITCH, Save, A/B), Tastenkürzel-Knopf in der Arrangement-Leiste (jetzt in der Kopfzeile).
+- Effekte: zugeklappt nur die Kopfzeile (alle sieben ohne Scrollen), Vorgaben im aufgeklappten Bereich, Reglerreihen zentriert. Bibliothek: Karten mit Suchfeld (Name, Tag, Datei). Diagnose als Overlay rechts unten. NAM-Pedal-, Spur-Effekt-, EQ-, Pitch- und Tastenkürzel-Fenster an die Flächen angepasst.
+- Im Programm geprüft: --design-preview schreibt alle Ansichten in 1020/1280/1800/2560 px, die Nebenfenster sowie ein echtes Menü und Call-out (docs/design-2026-12); Titelleiste per Fensteraufnahme.
+
+Phase 44 abgeschlossen – Fehlerprüfung Treiberwechsel und Aufnahme
+- Treiberwahl: Eine gespeicherte Treiberwahl, die sich öffnen lässt, bleibt beim Start erhalten (vorher schaltete jeder Start auf ASIO zurück, sobald ein ASIO-Treiber installiert war). Ohne gespeicherte Wahl gilt weiter ASIO → WASAPI exklusiv → Low Latency → Shared. Die Statusanzeige warnt auch, wenn ein Treiber zwar gewählt, aber nicht geöffnet ist.
+- Gerätewechsel während Export/Einfrieren: ArrangementEngine::prepare lässt Ketten in Offline-Nutzung in Ruhe (Snapshot::detachedProcessors); der Export bereitet seine Ketten mit dem eigenen Format vor.
+- Snapshot-Zugriff: takesKeyboard() und renderReampInput() laden den Snapshot innerhalb der Callback-Zählung (vorher ein mögliches Lesen nach Freigabe).
+- WAV-Player: Geräteneustart mit gleicher Samplerate behält Quelle und Position (kein erneutes Resampling auf dem Message-Thread); alte Quellen werden freigegeben statt bis zum Programmende gehalten.
+- Rig-Aufnahme: Die WAV-Datei wird beim Stoppen abgeschlossen (vorher erst beim Beenden), eine vorhandene Zieldatei wird ersetzt statt angehängt, ein Samplerate-Wechsel des Geräts beendet die Aufnahme.
+- UI: Pegelverlauf läuft ab dem Start und nach dem Minimieren, die Bibliothekssuche behält die Auswahl, die Signalkette macht Platz für Verbindungen aus geladenen Sounds, der Re-Amp-Hinweis passt in die Quelle-Karte (Details im Tooltip).
+- Im Programm geprüft: "Ton of Able.exe" --device-test schaltet alle Treiberarten zweimal und Puffer 64 ↔ 2048 durch (Ergebnis im Protokoll, [DeviceTest]). Der Testlauf schreibt Testnamen auf stdout.

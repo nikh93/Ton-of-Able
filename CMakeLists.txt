@@ -128,6 +128,9 @@ target_sources(NamTestProgram PRIVATE
     src/ui/components/AmberTheme.cpp
     src/ui/components/Icons.cpp
     src/ui/components/AmberTheme.h
+    src/ui/components/HeaderControls.cpp
+    src/ui/components/HeaderControls.h
+    src/ui/components/WindowChrome.cpp
     src/ui/components/RotaryParameterControl.cpp
     src/ui/components/RotaryParameterControl.h
     src/ui/components/AudioMeter.cpp
@@ -251,6 +254,7 @@ if (NAM_TEST_PROGRAM_BUILD_TESTS)
         src/library/CuratedAmpLibrary.cpp
         src/presets/PresetManager.cpp
         src/playback/FilePlayer.cpp
+        src/playback/Recorder.cpp
         src/diagnostics/PerformanceMonitor.cpp
         src/audio/effects/DriveProcessor.cpp
         tests/ArrangementTests.cpp

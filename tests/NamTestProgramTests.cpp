@@ -13,6 +13,7 @@
 #include "../src/library/NamLibrary.h"
 #include "../src/library/CuratedAmpLibrary.h"
 #include "../src/playback/FilePlayer.h"
+#include "../src/playback/Recorder.h"
 #include "../src/presets/PresetManager.h"
 
 namespace
@@ -344,6 +345,33 @@ public:
             expectEquals (stereoPlayer.getStatus().fileName, stereo.getFileName());
         }
 
+        beginTest ("A device restart at the same rate keeps the source and its position");
+        {
+            FilePlayer restart;
+            expect (restart.setOutputSampleRate (48000.0).wasOk());
+            expect (restart.load (wav).wasOk());
+            restart.play();
+            std::array<float, 2> two {};
+            restart.process (two.data(), 2);
+            expect (restart.setOutputSampleRate (48000.0).wasOk());
+            expect (restart.getStatus().state == FilePlayer::State::playing);
+            expectEquals (restart.getStatus().positionSamples, static_cast<juce::int64> (2));
+            restart.process (two.data(), 2);
+            expectWithinAbsoluteError (two[0], -0.5f, 0.0001f);
+            expectWithinAbsoluteError (two[1], 1.0f, 0.0001f);
+
+            beginTest ("A changed device rate renders the file again and stops");
+            expect (restart.setOutputSampleRate (96000.0).wasOk());
+            expect (restart.getStatus().state == FilePlayer::State::stopped);
+            expectEquals (restart.getStatus().lengthSamples, static_cast<juce::int64> (8));
+            expectWithinAbsoluteError (restart.getStatus().sampleRate, 96000.0, 0.01);
+            restart.play();
+            std::array<float, 8> eight {};
+            restart.process (eight.data(), 8);
+            for (const auto sample : eight)
+                expect (std::isfinite (sample));
+        }
+
         // Optional integration fixture, without a machine-specific path in the suite.
         const auto integrationPath = juce::SystemStats::getEnvironmentVariable("NAM_TEST_STEREO_WAV", "");
         if (integrationPath.isNotEmpty())
@@ -367,6 +395,47 @@ public:
             }
             expect (energy > 0.0);
         }
+    }
+};
+
+class RecorderTests final : public juce::UnitTest
+{
+public:
+    RecorderTests() : UnitTest ("Recorder files", "NAM Test Program") {}
+
+    void runTest() override
+    {
+        TemporaryDirectory temporary;
+        const auto target = temporary.getFile ("take.wav");
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        const auto lengthOnDisk = [&]
+        {
+            const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (target));
+            return reader != nullptr ? reader->lengthInSamples : static_cast<juce::int64> (-1);
+        };
+        std::array<float, 480> left, right;
+        left.fill (0.25f);
+        right.fill (-0.25f);
+        const float* channels[] { left.data(), right.data() };
+        Recorder recorder;
+        const auto record = [&] (int blocks)
+        {
+            const auto started = recorder.start (target, 48000.0, 2);
+            expect (started.wasOk(), started.getErrorMessage());
+            for (int block = 0; block < blocks; ++block)
+                recorder.process (channels, 2, 480);
+            recorder.stop();
+            recorder.finaliseStoppedRecordings();
+        };
+
+        beginTest ("A stopped take is complete on disk while the recorder lives on");
+        record (10);
+        expectEquals (lengthOnDisk(), static_cast<juce::int64> (4800));
+
+        beginTest ("Recording to the same file again replaces it");
+        record (2);
+        expectEquals (lengthOnDisk(), static_cast<juce::int64> (960));
     }
 };
 
@@ -616,6 +685,7 @@ ModelFolderTests modelFolderTests;
 PresetManagerTests presetManagerTests;
 CuratedAmpLibraryTests curatedAmpLibraryTests;
 FilePlayerTests filePlayerTests;
+RecorderTests recorderTests;
 PerformanceMonitorTests performanceMonitorTests;
 EffectParameterTests effectParameterTests;
 DriveProcessorTests driveProcessorTests;

@@ -18,12 +18,12 @@ constexpr int removeWidth = 28;
 PluginManagerComponent::PluginManagerComponent(Host h) : host(std::move(h))
 {
     title.setText(text("VST3-Plugins"), juce::dontSendNotification);
-    title.setFont(juce::FontOptions(18.0f, juce::Font::bold));
+    title.setFont(juce::FontOptions(19.0f, juce::Font::bold));
     foldersHeading.setText(text("SUCHORDNER"), juce::dontSendNotification);
     pluginsHeading.setText(text("PLUGINS  ·  Haken = im „+“-Menü angeboten, Rechtsklick für mehr"), juce::dontSendNotification);
     for (auto* label : { &foldersHeading, &pluginsHeading })
     {
-        label->setFont(juce::FontOptions(11.0f, juce::Font::bold));
+        label->setFont(juce::FontOptions(12.0f, juce::Font::bold));
         label->setColour(juce::Label::textColourId, Theme::subduedText());
     }
     status.setColour(juce::Label::textColourId, Theme::subduedText());
@@ -37,7 +37,7 @@ PluginManagerComponent::PluginManagerComponent(Host h) : host(std::move(h))
     windowsButton.setTooltip(text("Einen Ordner mit Windows-VST3-Plugins über yabridge und Wine einbinden"));
     windowsButton.onClick = [this] { addWindowsFolder(); };
     bridgeInfo.setColour(juce::Label::textColourId, Theme::subduedText());
-    bridgeInfo.setFont(juce::FontOptions(12.5f));
+    bridgeInfo.setFont(juce::FontOptions(13.5f));
     importButton.onClick = [this] { importFiles(); };
     folderButton.onClick = [this] { addFolder(); };
     rescanButton.onClick = [this] { scan({}, text("Alle Plugins")); };
@@ -193,7 +193,7 @@ void PluginManagerComponent::Folders::paintListBoxItem(int row, juce::Graphics& 
     const auto& entry = owner.folderRows[static_cast<size_t>(row)];
     const auto& path = entry.path;
     auto area = juce::Rectangle<int>(0, 0, width, height).reduced(8, 0);
-    g.setFont(juce::FontOptions(13.0f));
+    g.setFont(juce::FontOptions(14.0f));
     if (entry.kind == FolderRow::Kind::standard)
     {
         g.setColour(Theme::subduedText());
@@ -261,7 +261,7 @@ void PluginManagerComponent::paintCell(juce::Graphics& g, int rowNumber, int col
     const auto& row = rows[static_cast<size_t>(rowNumber)];
     const auto& catalog = host.catalog();
     const auto area = juce::Rectangle<int>(0, 0, width, height).reduced(6, 0);
-    g.setFont(juce::FontOptions(13.0f));
+    g.setFont(juce::FontOptions(14.0f));
     if (row.failure >= 0)
     {
         const auto& failure = catalog.failures[static_cast<size_t>(row.failure)];

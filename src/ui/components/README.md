@@ -5,8 +5,16 @@ The classes in this folder are small, reusable JUCE widgets. They do not depend 
 
 ## `AmberTheme`
 
-`AmberTheme` provides the warm amber palette and `applyTo(juce::LookAndFeel_V4&)`
-for configuring a local or application-wide JUCE look-and-feel.
+`AmberTheme` provides the palette (warm charcoal layers, one amber accent), the shared
+surfaces (`drawCard`, `drawInsetCard`, `drawWell`, `drawCaption`, `drawLed`), the fonts and
+`applyTo(juce::LookAndFeel_V4&)` for configuring a JUCE look-and-feel. `StudioLookAndFeel`
+draws the controls, menus, call-outs and alerts. `useDarkTitleBar` gives a native window
+the dark system title bar (Windows).
+
+## `HeaderControls`
+
+`SegmentedTabs` is the main navigation (a recessed pill with one raised segment);
+`StatusChip` a status light with a line of text that acts as a button.
 
 ## `RotaryParameterControl`
 
@@ -21,3 +29,6 @@ attachment is preferable.
 value. The audio callback only writes that atomic; the component polls it at 30 Hz
 on JUCE's message thread and performs drawing there. Peak values are expected in
 the linear `[0, 1]` range.
+
+`LevelHistory` (same header) shows the last seconds of two such peak values as a
+scrolling graph; it only polls while it is showing.

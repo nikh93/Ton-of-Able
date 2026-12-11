@@ -34,6 +34,7 @@ public:
         setResizeLimits(620, 420, 1000, 900);
     }
 
+    void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
     void closeButtonPressed() override
     {
         if (onClosed) onClosed();
@@ -97,6 +98,7 @@ public:
         centreWithSize(getWidth(), getHeight());
     }
     ~InstrumentEditorWindow() override { clearContentComponent(); }
+    void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
     void closeButtonPressed() override { setVisible(false); }
 
 private:
@@ -115,6 +117,7 @@ public:
         setResizeLimits(520, 480, 1200, 1400);
         centreWithSize(getWidth(), getHeight());
     }
+    void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
     void closeButtonPressed() override { setVisible(false); }
 };
 
@@ -126,6 +129,7 @@ public:
         setUsingNativeTitleBar(true); setContentNonOwned(&panel,true);
         setResizable(true,false); setResizeLimits(560,300,1200,700); centreWithSize(640,340);
     }
+    void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
     void closeButtonPressed() override { setVisible(false); }
 };
 
@@ -136,30 +140,37 @@ MainComponent::MainComponent()
     Theme::applyTo(lookAndFeel); setLookAndFeel(&lookAndFeel);
     // Separate windows (track effects, plugin rack, call-outs) share the theme.
     juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel);
-    openWav.setButtonText(uiText("Datei öffnen"));
-    chooseWavFolder.setButtonText(uiText("Ordner öffnen"));
     record.setIconColour(nam::ui::AmberTheme::record());
+    record.setColour(juce::TextButton::buttonOnColourId, Theme::record());
+    record.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
     liveMode.setConnectedEdges(juce::Button::ConnectedOnRight);
     wavMode.setConnectedEdges(juce::Button::ConnectedOnLeft);
-    configureAudio.setButtonText(uiText("Einstellungen"));
-    configureAudio.setTooltip(uiText("Audio-Interface, Ein-/Ausgänge, Samplerate und Puffergröße"));
-    audioSummaryLabel.onClick = [this] { showAudioSettings(); };
-    audioSummaryLabel.setMouseCursor(juce::MouseCursor::PointingHandCursor);
-    audioSummaryLabel.setTooltip(uiText("Aktuelles Audiogerät – Klick öffnet die Einstellungen"));
-    liveHint.setJustificationType(juce::Justification::topLeft);
-    liveHint.setMinimumHorizontalScale(1.0f);
+    playWav.setConnectedEdges(juce::Button::ConnectedOnRight);
+    pauseWav.setConnectedEdges(juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
+    stopWav.setConnectedEdges(juce::Button::ConnectedOnLeft);
+    loopWav.setClickingTogglesState(true);
+    playWav.setTooltip(uiText("WAV abspielen"));
+    pauseWav.setTooltip(uiText("Pause"));
+    stopWav.setTooltip(uiText("Stopp – zurück zum Anfang"));
+    loopWav.setTooltip(uiText("Datei in Schleife abspielen"));
+    openWav.setTooltip(uiText("Eine WAV-Datei öffnen und abspielen"));
+    chooseWavFolder.setTooltip(uiText("Ordner mit WAV-Dateien wählen – die Dateien erscheinen in der Liste"));
+    settingsButton.setTooltip(uiText("Audio-Einstellungen: Interface, Ein-/Ausgänge, Samplerate und Puffergröße"));
+    shortcutsButton.setTooltip(uiText("Tastenkürzel ansehen und frei belegen (F1)"));
+    audioChip.onClick = [this] { showAudioSettings(); };
+    audioChip.setTooltip(uiText("Aktuelles Audiogerät – Klick öffnet die Einstellungen"));
+    liveHint.setJustificationType(juce::Justification::centredLeft);
+    liveHint.setFont(Theme::font(14.0f));
+    liveHint.setMinimumHorizontalScale(0.85f);
     addChildComponent(liveHint);
     liveMode.setTooltip(uiText("Live-Eingang des Interfaces durch das Rig"));
     wavMode.setTooltip(uiText("WAV-Datei statt Gitarre durch das Rig spielen – zum Vergleichen von Amps und Presets"));
     record.setTooltip(uiText("Den Rig-Ausgang als WAV aufnehmen (für Mehrspuraufnahmen das Arrangement nutzen)"));
     diagnosticsToggle.setTooltip(uiText("Latenz, Auslastung, Aussetzer und Protokoll"));
-    librariesToggle.setTooltip(uiText("NAM- und IR-Bibliothek: umbenennen, Tags, fehlende Dateien neu verknüpfen"));
     selectNam.setTooltip(uiText("NAM-Modelle importieren (mehrere Dateien oder ganze Ordner, auch per Drag & Drop)"));
     selectIr.setTooltip(uiText("Cabinet-IRs (.wav) importieren"));
     namEnabled.setTooltip(uiText("NAM-Amp an/aus"));
     irEnabled.setTooltip(uiText("Cabinet-IR an/aus (bei Full-Rig-Modellen automatisch aus)"));
-    selectNam.setButtonText(uiText("NAM importieren"));
-    selectIr.setButtonText(uiText("IR importieren"));
     juce::String stateError;
     namLibrary.loadValueTree(audioEngine.appSettings().loadNamLibrary(), &stateError);
     irLibrary.loadValueTree(audioEngine.appSettings().loadIrLibrary(), &stateError);
@@ -175,11 +186,14 @@ MainComponent::MainComponent()
     pedalPanel.addBundledModels(defaultAssetsDirectory().getSiblingFile("pedal-models"));
     pedalPanel.setSize(640, 340);
     configureRigs();
-    title.setText("TON OF ABLE", juce::dontSendNotification); title.setFont(juce::FontOptions(26.0f, juce::Font::bold)); title.setColour(juce::Label::textColourId, Theme::text()); addAndMakeVisible(title);
-    status.setText(uiText("Bereit"), juce::dontSendNotification); status.setColour(juce::Label::textColourId, Theme::subduedText()); addAndMakeVisible(status);
-    latency.setColour(juce::Label::textColourId, Theme::amber()); latency.setJustificationType(juce::Justification::centredRight); addAndMakeVisible(latency);
-    audioSummaryLabel.setColour(juce::Label::textColourId, Theme::subduedText()); audioSummaryLabel.setJustificationType(juce::Justification::centredRight); addAndMakeVisible(audioSummaryLabel);
-    for (juce::TextButton* b : std::initializer_list<juce::TextButton*> { &configureAudio, &selectNam, &selectIr, &liveMode, &wavMode, &openWav, &chooseWavFolder, &playWav, &pauseWav, &stopWav, &record, &savePreset, &toggleAB }) addAndMakeVisible(*b);
+    status.setText(uiText("Bereit"), juce::dontSendNotification); status.setColour(juce::Label::textColourId, Theme::subduedText()); status.setFont(Theme::font(13.5f)); status.setMinimumHorizontalScale(0.9f); addAndMakeVisible(status);
+    latency.setColour(juce::Label::textColourId, Theme::subduedText()); latency.setFont(Theme::font(13.5f)); latency.setJustificationType(juce::Justification::centredRight); addAndMakeVisible(latency);
+    addAndMakeVisible(audioChip);
+    for (juce::TextButton* b : std::initializer_list<juce::TextButton*> { &settingsButton, &shortcutsButton, &selectNam, &selectIr, &liveMode, &wavMode, &openWav, &chooseWavFolder, &playWav, &pauseWav, &stopWav, &loopWav, &record })
+    {
+        b->setWantsKeyboardFocus(false); // keys belong to the shortcuts (Space, Tab, W ...)
+        addAndMakeVisible(*b);
+    }
     ampSelector.setTextWhenNothingSelected("AMP");
     ampSelector.setTextWhenNoChoicesAvailable("AMP");
     configurationSelector.setTextWhenNothingSelected("KONFIGURATION");
@@ -190,7 +204,7 @@ MainComponent::MainComponent()
     addAndMakeVisible(wavBrowser); wavBrowser.setVisible(false);
     addAndMakeVisible(namBrowser); addAndMakeVisible(irBrowser);
     namBrowser.setVisible(false); irBrowser.setVisible(false);
-    addAndMakeVisible(loopWav); addAndMakeVisible(namEnabled); addAndMakeVisible(irEnabled); configureMainControls();
+    addAndMakeVisible(namEnabled); addAndMakeVisible(irEnabled); configureMainControls();
     wavTimeline.setSliderStyle(juce::Slider::LinearHorizontal);
     wavTimeline.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
     wavTimeline.setRange(0.0, 1.0, 0.001);
@@ -216,13 +230,17 @@ MainComponent::MainComponent()
         audioEngine.applyEffectState(currentSound);
         updateChainStrip();
     };
+    diagnosticsToggle.setClickingTogglesState(true);
+    diagnosticsToggle.setWantsKeyboardFocus(false);
     addAndMakeVisible(diagnosticsToggle);
-    addAndMakeVisible(librariesToggle);
     addAndMakeVisible(diagnosticsPanel);
     diagnosticsPanel.setVisible(false);
     for (auto* c : { &inputGain, &bass, &mid, &treble, &outputGain }) addAndMakeVisible(*c);
-    inputMeter.setLabel("INPUT"); outputMeter.setLabel("OUTPUT"); addAndMakeVisible(inputMeter); addAndMakeVisible(outputMeter);
-    configureAudio.onClick = [this] { showAudioSettings(); };
+    inputMeter.setLabel("IN"); outputMeter.setLabel("OUT"); addAndMakeVisible(inputMeter); addAndMakeVisible(outputMeter);
+    levelHistory.setLabels("Eingang", "Ausgang");
+    addChildComponent(levelHistory);
+    settingsButton.onClick = [this] { showAudioSettings(); };
+    shortcutsButton.onClick = [this] { showShortcuts(); };
     selectNam.onClick = [this] { chooseNamFile(); }; selectIr.onClick = [this] { chooseIrFile(); };
     liveMode.onClick = [this] { audioEngine.setSourceMode(AudioEngine::SourceMode::live); wavBrowser.setVisible(false); status.setText(uiText("Live-Eingang aktiv"), juce::dontSendNotification); resized(); };
     wavMode.onClick = [this] { audioEngine.setSourceMode(AudioEngine::SourceMode::wav); wavBrowser.setVisible(true); status.setText("WAV-Testmodus aktiv", juce::dontSendNotification); if (! wavBrowser.directory().isDirectory()) chooseWavDirectory(); resized(); };
@@ -242,13 +260,6 @@ MainComponent::MainComponent()
         diagnosticsPanel.setVisible(diagnosticsToggle.getToggleState());
         if (diagnosticsPanel.isVisible())
             diagnosticsPanel.toFront(false);
-        resized();
-    };
-    librariesToggle.onClick = [this]
-    {
-        const auto visible = librariesToggle.getToggleState();
-        namBrowser.setVisible(visible); irBrowser.setVisible(visible);
-        if (visible) { namBrowser.toFront(false); irBrowser.toFront(false); }
         resized();
     };
     auto configureLibraryBrowser = [this](nam::ui::LibraryBrowser& browser, LibraryManager& library, bool nam)
@@ -297,21 +308,6 @@ MainComponent::MainComponent()
     };
     configureLibraryBrowser(namBrowser, namLibrary, true);
     configureLibraryBrowser(irBrowser, irLibrary, false);
-    savePreset.onClick = [this]
-    {
-        const auto name = "Preset " + juce::Time::getCurrentTime().formatted("%H:%M:%S");
-        if (const auto id = presetManager.create(name, captureSoundState()); id.has_value())
-        {
-            setLoadedPreset(*id);
-            persistPresetState();
-            presetBrowser.setSelectedPreset(*id);
-            status.setText("Preset gespeichert: " + name, juce::dontSendNotification);
-        }
-    };
-    toggleAB.onClick = [this]
-    {
-        switchAB(! abState.usingA);
-    };
     configurePresetBrowser();
     configureCuratedSelectors();
     const auto savedRack = audioEngine.appSettings().loadUiState().getChildWithName("vst3Rack");
@@ -363,7 +359,7 @@ MainComponent::MainComponent()
     setUpCommands();
     wahMouseTimer.startTimerHz(60);
     startTimerHz(4);
-    audioSummaryLabel.setText(audioSummary(), juce::dontSendNotification);
+    updateAudioChip();
     setSize(1280, 800);
     if (pluginCatalog.plugins.isEmpty())
         scanPlugins({}, {});
@@ -508,7 +504,6 @@ void MainComponent::switchAB(bool useA)
     }
 
     abState.usingA = useA;
-    toggleAB.setButtonText(useA ? "A" : "B");
     presetBrowser.setUsingA(useA);
 }
 
@@ -518,28 +513,37 @@ void MainComponent::timerCallback()
     liveMode.setToggleState(!wav, juce::dontSendNotification);
     wavMode.setToggleState(wav, juce::dontSendNotification);
     wavBrowser.setVisible(wav && view == View::rig);
-    graphicEqButton.setToggleState(! currentSound.graphicEqBypassed, juce::dontSendNotification);
-    pitchButton.setToggleState(! currentSound.pitchBypassed, juce::dontSendNotification);
-    pitchButton.setButtonText(currentSound.pitchBypassed ? juce::String("PITCH") : "PITCH " + juce::String(currentSound.pitchSemitones > 0 ? "+" : "") + juce::String(currentSound.pitchSemitones, 0));
     playWav.setEnabled(wav); pauseWav.setEnabled(wav); stopWav.setEnabled(wav);
     loopWav.setEnabled(wav); wavTimeline.setEnabled(wav);
+    const auto recording = audioEngine.isRecording();
+    if (! recording && record.getButtonText() == "STOP")
+    {
+        // Not stopped by the button: the engine ends a take when the device changes its sample rate.
+        record.setButtonText("REC");
+        record.setIcon(nam::ui::Icon::record);
+        status.setText(uiText("Aufnahme beendet: Das Audiogerät hat die Samplerate gewechselt."), juce::dontSendNotification);
+    }
+    record.setToggleState(recording, juce::dontSendNotification);
     const auto latencyMs = audioEngine.estimatedLatencyMilliseconds();
     const auto performance = audioEngine.performanceSnapshot();
     if (! wavTimeline.isMouseButtonDown())
         wavTimeline.setValue(audioEngine.player().positionNormalized(), juce::dontSendNotification);
+    const auto gap = uiText("   ·   ");
     latency.setText(latencyMs >= 0.0
-        ? uiText("Latenz ") + juce::String(latencyMs, 1) + uiText(" ms · Last ") + juce::String(performance.realtimeLoad * 100.0, 0) + uiText(" % · Aussetzer ") + juce::String(performance.xruns)
+        ? uiText("Latenz ") + juce::String(latencyMs, 1) + " ms" + gap + "Last " + juce::String(juce::roundToInt(performance.realtimeLoad * 100.0)) + " %" + gap + "Aussetzer " + juce::String(performance.xruns)
         : uiText("Kein Audiogerät aktiv"), juce::dontSendNotification);
+    latency.setColour(juce::Label::textColourId, latencyMs < 0.0 || performance.realtimeLoad > 0.85 ? Theme::amber() : Theme::subduedText());
     updateChainStrip();
-    audioSummaryLabel.setText(audioSummary(), juce::dontSendNotification);
-    audioSummaryLabel.setColour(juce::Label::textColourId,
-                                audioEngine.deviceManager().getCurrentAudioDevice() == nullptr ? Theme::amber() : Theme::subduedText());
+    updateAudioChip();
     // The hint names the rig's input, which re-amping replaces during playback.
     const auto* reamp = arrangementController.state().reampTrack();
     liveHint.setText(reamp != nullptr
-        ? uiText("Rig-Eingang: Re-Amp „") + reamp->name + uiText("“ – bei der Wiedergabe spielt diese Spur statt der Gitarre durch das Rig; eine scharfgeschaltete Rig-Spur nimmt das Ergebnis auf. Ausschalten: Rechtsklick auf die Spur oder RE-AMP im Spurkopf.")
-        : uiText("Live: Die Gitarre spielt durch das Rig. Für Testdateien auf WAV umschalten, für Mehrspuraufnahmen ins Arrangement (Tab)."),
+        ? uiText("Re-Amp „") + reamp->name + uiText("“ spielt bei der Wiedergabe statt der Gitarre. Aus: RE-AMP im Spurkopf.")
+        : uiText("Die Gitarre spielt live durch das Rig."),
         juce::dontSendNotification);
+    liveHint.setTooltip(reamp != nullptr
+        ? uiText("Bei der Wiedergabe spielt diese Spur statt der Gitarre durch das Rig; eine scharfgeschaltete Rig-Spur nimmt das Ergebnis auf. Ausschalten: Rechtsklick auf die Spur oder RE-AMP im Spurkopf.")
+        : juce::String());
     liveHint.setColour(juce::Label::textColourId, reamp != nullptr ? Theme::amber() : Theme::subduedText());
     // LIVE shows a hint instead of the WAV player controls.
     const auto showWav = wav && view == View::rig;
@@ -550,12 +554,29 @@ void MainComponent::timerCallback()
 juce::String MainComponent::audioSummary() const
 {
     auto* device = audioEngine.deviceManager().getCurrentAudioDevice();
-    if (device == nullptr)
-        return uiText("Kein Audiogerät – hier klicken zum Einrichten");
+    if (device == nullptr || ! device->isOpen())
+        return uiText("Kein Audiogerät – einrichten");
     const auto rate = device->getCurrentSampleRate();
     const auto buffer = device->getCurrentBufferSizeSamples();
-    return device->getTypeName() + uiText(" · ") + device->getName() + uiText(" · ") + juce::String(rate / 1000.0, 1) + uiText(" kHz · ")
-         + juce::String(buffer) + uiText(" Samples (") + juce::String(rate > 0.0 ? 1000.0 * buffer / rate : 0.0, 1) + " ms)";
+    const auto dot = uiText(" · ");
+    auto name = device->getName();
+    if (! name.containsIgnoreCase(device->getTypeName()))
+        name = device->getTypeName() + dot + name;
+    const auto kilohertz = rate / 1000.0;
+    return name + dot + juce::String(kilohertz, std::abs(kilohertz - std::round(kilohertz)) < 0.01 ? 0 : 1) + " kHz" + dot
+         + juce::String(buffer) + " Samples" + dot + juce::String(rate > 0.0 ? 1000.0 * buffer / rate : 0.0, 1) + " ms";
+}
+
+void MainComponent::updateAudioChip()
+{
+    const auto before = audioChip.idealWidth();
+    audioChip.setText(audioSummary());
+    // A driver that failed to open (e.g. ASIO "can't create buffers") still has a device object.
+    auto* device = audioEngine.deviceManager().getCurrentAudioDevice();
+    audioChip.setState(device != nullptr && device->isOpen() ? nam::ui::StatusChip::State::ok
+                                                              : nam::ui::StatusChip::State::attention);
+    if (audioChip.idealWidth() != before)
+        resized();
 }
 
 void MainComponent::showAudioSettings()
@@ -572,7 +593,7 @@ void MainComponent::showAudioSettings()
     audioSettingsWindow.reset(new AudioSettingsDialog(audioEngine.deviceManager(), audioEngine.diagnosticLog().file(), [this]
     {
         audioSettingsWindow->setVisible(false);
-        audioSummaryLabel.setText(audioSummary(), juce::dontSendNotification);
+        updateAudioChip();
     }));
     audioSettingsWindow->centreWithSize(700, 560);
     audioSettingsWindow->setVisible(true);
@@ -709,22 +730,26 @@ void MainComponent::configureCuratedSelectors()
 
 void MainComponent::configureRigs()
 {
-    addAndMakeVisible(rigSelector); addAndMakeVisible(loadRigButton); addAndMakeVisible(rigInfo); addAndMakeVisible(rigDetailsButton);
-    rigSelector.setTextWhenNothingSelected(uiText("Komplette Rigs / Vorlage auswählen"));
-    rigSelector.setTooltip(uiText("Lädt Pedal, Amp und Cabinet gemeinsam. Alle zusätzlichen Effekte werden ausgeschaltet."));
+    addAndMakeVisible(rigSelector); addAndMakeVisible(loadRigButton); addAndMakeVisible(rigDetailsButton);
+    rigSelector.setTextWhenNothingSelected(uiText("Rig-Vorlage auswählen"));
+    rigSelector.setTextWhenNoChoicesAvailable(uiText("Keine Rig-Vorlagen gefunden"));
+    const auto rigHint = uiText("Komplette Rigs: Pedal, Amp und Cabinet gemeinsam. Beim Laden werden alle zusätzlichen Effekte ausgeschaltet.");
+    rigSelector.setTooltip(rigHint);
+    loadRigButton.setTooltip(uiText("Rig-Vorlage laden (zusätzliche Effekte werden ausgeschaltet)"));
+    rigDetailsButton.setTooltip(uiText("Bestandteile der Rig-Vorlage anzeigen"));
+    loadRigButton.setWantsKeyboardFocus(false);
+    rigDetailsButton.setWantsKeyboardFocus(false);
     juce::String error;
     const auto resources=defaultAssetsDirectory().getParentDirectory();
     if (rigLibrary.load(resources.getChildFile("rig-models/catalog.json"),resources,&error))
         for (const auto& rig : rigLibrary.rigs()) rigSelector.addItem(rig.name,rigSelector.getNumItems()+1);
-    else rigInfo.setText(uiText("Keine Rig-Vorlagen gefunden (resources/rig-models fehlt)."),juce::dontSendNotification);
-    rigSelector.onChange=[this]
+    rigSelector.onChange=[this, rigHint]
     {
         const int index=rigSelector.getSelectedId()-1;
         if (!juce::isPositiveAndBelow(index,rigLibrary.rigs().size())) return;
         const auto& rig=rigLibrary.rigs()[index];
         const auto route=rig.routing=="full-rig" ? "Amp + Cab im Capture" : rig.routing=="amp-cab" ? "Amp > Cabinet" : "Pedal > Amp > Cabinet";
-        rigInfo.setText(juce::String(route)+" | Zusatz-FX beim Laden AUS",juce::dontSendNotification);
-        rigInfo.setTooltip(rig.description+"\n"+rig.provenance+"\nIm Capture enthalten: "+(rig.embeddedEffects.isEmpty()?"Keine weiteren Effekte angegeben":rig.embeddedEffects.joinIntoString(", ")));
+        rigSelector.setTooltip(juce::String(route)+"\n"+rig.description+"\n"+rig.provenance+"\nIm Capture enthalten: "+(rig.embeddedEffects.isEmpty()?"Keine weiteren Effekte angegeben":rig.embeddedEffects.joinIntoString(", "))+"\n\n"+rigHint);
     };
     loadRigButton.onClick=[this]{loadSelectedRig();};
     rigDetailsButton.onClick=[this]
@@ -1114,44 +1139,22 @@ void MainComponent::chooseRecordingTarget()
 
 std::vector<juce::Component*> MainComponent::rigComponents()
 {
-    return { &rigSelector, &loadRigButton, &rigDetailsButton, &rigInfo, &ampSelector, &configurationSelector,
+    return { &rigSelector, &loadRigButton, &rigDetailsButton, &ampSelector, &configurationSelector,
              &inputGain, &bass, &mid, &treble, &outputGain, &inputMeter, &outputMeter, &chainViewport,
              &selectNam, &selectIr, &presetBrowser, &effectParameters, &liveMode, &wavMode,
-             &openWav, &chooseWavFolder, &playWav, &pauseWav, &stopWav, &loopWav, &wavTimeline, &record, &liveHint };
+             &openWav, &chooseWavFolder, &playWav, &pauseWav, &stopWav, &loopWav, &wavTimeline, &record, &liveHint, &levelHistory };
 }
 
 void MainComponent::configureArrangement()
 {
     addChildComponent(arrangementView);
-    addAndMakeVisible(viewToggle);
-    viewToggle.setTooltip(uiText("Zwischen Live-Rig und Mehrspur-Arrangement wechseln (Tab)"));
-    viewToggle.onClick = [this] { setArrangementVisible(! arrangementVisible); };
-    addAndMakeVisible(graphicEqButton);
-    graphicEqButton.setTooltip(uiText("10-Band Graphic EQ des Live-Rigs"));
-    graphicEqButton.onClick = [this] { showGraphicEq(graphicEqButton.getScreenBounds()); };
-    addAndMakeVisible(pitchButton);
-    pitchButton.setTooltip(uiText("Live-Transponieren mit Rubber Band, z. B. eine Oktave tiefer"));
-    pitchButton.onClick = [this] { showPitchShifter(pitchButton.getScreenBounds()); };
-
-    // Main navigation and the signal chain replace the scattered buttons
-    // (view toggle, libraries checkbox, GRAPHIC EQ, PITCH, NAM/IR, Pedale/VST3).
-    for (auto* tab : { &tabRig, &tabArrangement, &tabLibrary })
-    {
-        tab->setRadioGroupId(4711);
-        tab->setClickingTogglesState(true);
-        tab->setConnectedEdges(tab == &tabRig ? juce::Button::ConnectedOnRight
-                               : tab == &tabLibrary ? juce::Button::ConnectedOnLeft
-                                                    : juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
-        addAndMakeVisible(*tab);
-    }
-    tabRig.setToggleState(true, juce::dontSendNotification);
-    tabRig.setTooltip(uiText("Live-Rig: Signalkette, Amp, Effekte, Presets (Tab wechselt zum Arrangement)"));
-    tabArrangement.setTooltip(uiText("Mehrspur-Arrangement: aufnehmen, schneiden, mischen (Tab)"));
-    tabLibrary.setTooltip(uiText("NAM- und IR-Bibliothek: importieren, umbenennen, Tags, fehlende Dateien"));
-    tabRig.onClick = [this] { if (tabRig.getToggleState()) setView(View::rig); };
-    tabArrangement.onClick = [this] { if (tabArrangement.getToggleState()) setView(View::arrangement); };
-    tabLibrary.onClick = [this] { if (tabLibrary.getToggleState()) setView(View::library); };
-    for (auto* hidden : std::initializer_list<juce::Component*> { &viewToggle, &librariesToggle, &graphicEqButton, &pitchButton, &namEnabled, &irEnabled })
+    // Main navigation; the signal chain is the rig's central control surface.
+    tabs.setTabs({ { "RIG", uiText("Live-Rig: Signalkette, Amp, Effekte, Presets (Tab wechselt zum Arrangement)") },
+                   { "ARRANGEMENT", uiText("Mehrspur-Arrangement: aufnehmen, schneiden, mischen (Tab)") },
+                   { "BIBLIOTHEK", uiText("NAM- und IR-Bibliothek: importieren, umbenennen, Tags, fehlende Dateien") } });
+    tabs.onChange = [this](int index) { setView(index == 0 ? View::rig : index == 1 ? View::arrangement : View::library); };
+    addAndMakeVisible(tabs);
+    for (auto* hidden : std::initializer_list<juce::Component*> { &namEnabled, &irEnabled })
         hidden->setVisible(false);
     chainStrip.onToggle = [this](const juce::String& id) { toggleChainBlock(id); };
     chainStrip.onOpen = [this](const juce::String& id) { openChainBlock(id); };
@@ -1162,7 +1165,8 @@ void MainComponent::configureArrangement()
     chainStrip.managePlugins = [this] { showPluginManager(); };
     chainViewport.setViewedComponent(&chainStrip, false);
     chainViewport.setScrollBarsShown(false, true);
-    chainViewport.setScrollBarThickness(8);
+    chainViewport.setScrollBarThickness(9);
+    chainHint = uiText("LED: an/aus   ·   Klick: bearbeiten   ·   Ziehen: sortieren   ·   Rechtsklick: verbinden   ·   +: Plugin");
     addAndMakeVisible(chainViewport);
     chainStrip.setLayout(currentSound.layout);
 
@@ -1252,7 +1256,12 @@ void MainComponent::configureArrangement()
 //==============================================================================
 void MainComponent::updateChainStrip()
 {
+    // Links or a side row add a band below the blocks: make room when a
+    // loaded sound brings them (or takes them away).
+    const auto height = chainStrip.preferredHeight();
     chainStrip.setLayout(currentSound.layout);
+    if (chainStrip.preferredHeight() != height)
+        resized();
 }
 
 nam::ui::SignalChainStrip::Block MainComponent::describeBlock(const chain::Node& node)
@@ -1363,9 +1372,7 @@ void MainComponent::setView(View next)
     arrangementView.setVisible(next == View::arrangement);
     namBrowser.setVisible(next == View::library);
     irBrowser.setVisible(next == View::library);
-    tabRig.setToggleState(rig, juce::dontSendNotification);
-    tabArrangement.setToggleState(next == View::arrangement, juce::dontSendNotification);
-    tabLibrary.setToggleState(next == View::library, juce::dontSendNotification);
+    tabs.setSelected(rig ? 0 : next == View::arrangement ? 1 : 2);
     resized();
     repaint();
 }
@@ -1391,7 +1398,6 @@ void MainComponent::setUpCommands()
             commandManager.getKeyMappings()->restoreFromXml(*xml);
     commandManager.getKeyMappings()->addChangeListener(this);
     addKeyListener(commandManager.getKeyMappings());
-    arrangementView.onShowShortcuts = [this] { showShortcuts(); };
 }
 
 void MainComponent::saveKeyMappings(juce::ValueTree& uiState)
@@ -1498,7 +1504,6 @@ void MainComponent::applyGraphicEq(bool bypassed, const std::array<float, 10>& b
     audioEngine.setGraphicEqBypassed(bypassed);
     for (int band = 0; band < static_cast<int>(bands.size()); ++band)
         audioEngine.setGraphicEqBandDb(band, bands[static_cast<size_t>(band)]);
-    graphicEqButton.setToggleState(! bypassed, juce::dontSendNotification);
 }
 
 void MainComponent::showPedal()
@@ -1726,6 +1731,7 @@ public:
         setResizeLimits(640, 380, 1600, 1200);
         centreWithSize(getWidth(), getHeight());
     }
+    void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
     void closeButtonPressed() override { setVisible(false); }
     bool keyPressed(const juce::KeyPress& key) override
     {
@@ -1845,19 +1851,40 @@ void MainComponent::applyTrackSound(RigChain& chain, const SoundState& sound)
     chain.setLayout(sound.layout); // plugins reload only when their state changed
 }
 
-void MainComponent::exportDesignPreviews(const juce::File& folder)
+void MainComponent::exportDesignPreviews(const juce::File& folder, std::function<void()> done)
 {
     folder.createDirectory();
     const auto original = getBounds();
-    for (auto size : { juce::Point<int>(1020,820), juce::Point<int>(1280,860), juce::Point<int>(1800,1040) })
+    const auto originalView = view;
+    const auto write = [folder](const juce::Image& image, const juce::String& name)
+    {
+        const auto file = folder.getChildFile(name + ".png");
+        file.deleteFile();
+        juce::FileOutputStream stream(file);
+        juce::PNGImageFormat().writeImageToStream(image, stream);
+    };
+    const auto snapshot = [this, &write](const juce::String& name) { write(createComponentSnapshot(getLocalBounds(), true, 1.0f), name); };
+    // Components that normally sit in their own window or call-out: on a window-coloured ground.
+    const auto snapshotOf = [&write](juce::Component& component, const juce::String& name)
+    {
+        juce::Image image(juce::Image::ARGB, component.getWidth(), component.getHeight(), true);
+        {
+            juce::Graphics g(image);
+            g.fillAll(Theme::surface());
+            g.drawImageAt(component.createComponentSnapshot(component.getLocalBounds(), true, 1.0f), 0, 0);
+        }
+        write(image, name);
+    };
+
+    for (auto size : { juce::Point<int>(1020, 821), juce::Point<int>(1280, 860), juce::Point<int>(1800, 1040), juce::Point<int>(2560, 1380) })
     {
         setSize(size.x, size.y);
+        const auto prefix = juce::String(size.x) + "-";
+        setView(View::rig);
         for (int card : { -1, 0, 1, 2, 3, 4 })
         {
             effectParameters.previewExpanded(card);
-            auto snapshot = createComponentSnapshot(getLocalBounds(), true, 1.0f);
-            juce::FileOutputStream stream(folder.getChildFile(juce::String(size.x) + "-card" + juce::String(card) + ".png"));
-            juce::PNGImageFormat().writeImageToStream(snapshot, stream);
+            snapshot(prefix + "card" + juce::String(card));
         }
         const auto savedEffects = effectParameters.state();
         for (int voice : { 1, 2 })
@@ -1866,14 +1893,65 @@ void MainComponent::exportDesignPreviews(const juce::File& folder)
             preview.driveType = voice;
             effectParameters.setState(preview);
             effectParameters.previewExpanded(0);
-            auto snapshot = createComponentSnapshot(getLocalBounds(), true, 1.0f);
-            juce::FileOutputStream stream(folder.getChildFile(juce::String(size.x) + "-drive" + juce::String(voice) + ".png"));
-            juce::PNGImageFormat().writeImageToStream(snapshot, stream);
+            snapshot(prefix + "drive" + juce::String(voice));
         }
         effectParameters.setState(savedEffects);
+        effectParameters.previewExpanded(-1);
+
+        // The WAV player instead of the live hint, and the diagnostics overlay.
+        const auto sourceMode = audioEngine.getSourceMode();
+        audioEngine.setSourceMode(AudioEngine::SourceMode::wav);
+        diagnosticsToggle.setToggleState(true, juce::sendNotificationSync);
+        timerCallback();
+        resized();
+        snapshot(prefix + "rig-wav");
+        diagnosticsToggle.setToggleState(false, juce::sendNotificationSync);
+        audioEngine.setSourceMode(sourceMode);
+        timerCallback();
+
+        setView(View::arrangement);
+        snapshot(prefix + "arrangement");
+        setView(View::library);
+        snapshot(prefix + "library");
     }
-    effectParameters.previewExpanded(0);
     setBounds(original);
+    setView(View::rig);
+
+    // Separate windows and call-outs.
+    {
+        nam::ui::GraphicEqComponent eq;
+        eq.setValues(currentSound.graphicEqBypassed, currentSound.graphicEqDb);
+        eq.setSize(560, 330);
+        snapshotOf(eq, "window-graphic-eq");
+        nam::ui::PitchShiftComponent pitch;
+        pitch.setSettings({ currentSound.pitchBypassed, currentSound.pitchSemitones, currentSound.pitchMix,
+                            currentSound.pitchFormantPreserved, currentSound.pitchHighQuality, currentSound.pitchAnalogOctave });
+        snapshotOf(pitch, "window-pitch");
+        snapshotOf(pedalPanel, "window-pedal");
+        const std::unique_ptr<juce::Component> shortcuts(new nam::ui::ShortcutEditor(*commandManager.getKeyMappings()));
+        shortcuts->setSize(720, 760);
+        snapshotOf(*shortcuts, "window-shortcuts");
+        showPluginManager();
+        snapshotOf(*pluginManager, "window-plugins");
+        pluginManagerWindow->setVisible(false);
+        showAudioSettings();
+        if (auto* content = audioSettingsWindow->getContentComponent())
+            snapshotOf(*content, "window-audio-settings");
+        audioSettingsWindow->setVisible(false);
+        if (! arrangementController.state().tracks.empty())
+        {
+            nam::ui::TrackFxComponent trackFx(arrangementController, arrangementController.state().tracks.front().id, trackFxSources());
+            trackFx.setSize(980, 780);
+            snapshotOf(trackFx, "window-track-fx");
+        }
+        juce::AlertWindow alert(uiText("Preset löschen"), uiText("Das ausgewählte Preset löschen?"), juce::MessageBoxIconType::WarningIcon);
+        alert.addButton(uiText("Löschen"), 1);
+        alert.addButton("Abbrechen", 0);
+        alert.setLookAndFeel(&lookAndFeel);
+        write(alert.createComponentSnapshot(alert.getLocalBounds(), true, 1.0f), "window-alert");
+        alert.setLookAndFeel(nullptr);
+    }
+
     if (!rigLibrary.rigs().isEmpty())
     {
         const auto savedSound=captureSoundState();
@@ -1881,8 +1959,7 @@ void MainComponent::exportDesignPreviews(const juce::File& folder)
         const auto savedLast=audioEngine.appSettings().loadLastPreset();
         loadSelectedRig();
         effectParameters.previewExpanded(-1);
-        juce::FileOutputStream stream(folder.getChildFile("complete-rig.png"));
-        juce::PNGImageFormat().writeImageToStream(createComponentSnapshot(getLocalBounds()),stream);
+        write(createComponentSnapshot(getLocalBounds()), "complete-rig");
         const auto checkSound=captureSoundState();
         juce::XmlElement result("RigUiCheck");
         result.setAttribute("rig",checkSound.rigId);
@@ -1893,145 +1970,286 @@ void MainComponent::exportDesignPreviews(const juce::File& folder)
         if(savedLast) audioEngine.appSettings().saveLastPreset(*savedLast);
         else audioEngine.appSettings().clearLastPreset();
     }
+
+    // Real desktop windows: a menu, then a call-out, each captured once it is up.
+    const juce::Component::SafePointer<MainComponent> self(this);
+    const auto captureOthers = [self, write](const juce::String& name)
+    {
+        auto& desktop = juce::Desktop::getInstance();
+        int count = 0;
+        for (int index = 0; index < desktop.getNumComponents(); ++index)
+            if (auto* window = desktop.getComponent(index); window != nullptr && window->isVisible() && window != self->getTopLevelComponent()
+                                                            && dynamic_cast<juce::TooltipWindow*>(window) == nullptr)
+                write(window->createComponentSnapshot(window->getLocalBounds(), true, 1.0f), name + juce::String(count++));
+    };
+    rigSelector.showPopup();
+    juce::Timer::callAfterDelay(450, [self, captureOthers, originalView, done]
+    {
+        if (self == nullptr)
+            return;
+        captureOthers("window-menu");
+        juce::PopupMenu::dismissAllActiveMenus();
+        self->showGraphicEq(self->chainStrip.screenBoundsOf("geq"));
+        juce::Timer::callAfterDelay(450, [self, captureOthers, originalView, done]
+        {
+            if (self == nullptr)
+                return;
+            captureOthers("window-callout");
+            auto& desktop = juce::Desktop::getInstance();
+            for (int index = desktop.getNumComponents(); --index >= 0;)
+                if (auto* box = dynamic_cast<juce::CallOutBox*>(desktop.getComponent(index)))
+                    box->dismiss();
+            // Editors of the arrangement that need no particular track.
+            self->arrangementView.openProgressionEditor(0);
+            self->arrangementView.openAccompaniment({});
+            juce::Timer::callAfterDelay(450, [self, captureOthers, originalView, done]
+            {
+                if (self == nullptr)
+                    return;
+                captureOthers("window-editor");
+                auto& windows = juce::Desktop::getInstance();
+                for (int index = windows.getNumComponents(); --index >= 0;)
+                    if (auto* window = dynamic_cast<juce::DocumentWindow*>(windows.getComponent(index)); window != nullptr && window != self->getTopLevelComponent())
+                        window->closeButtonPressed();
+                self->setView(originalView);
+                if (done)
+                    done();
+            });
+        });
+    });
 }
 
 void MainComponent::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colour(0xff171a19));
-    auto wood = [&](juce::Rectangle<int> box, juce::Colour light, juce::Colour dark)
+    Theme::fillBackdrop(g, getLocalBounds());
+    const auto width = static_cast<float>(getWidth());
+
+    // Top bar: brand, navigation, audio status.
+    g.setColour(Theme::panel());
+    g.fillRect(topBar);
+    g.setColour(juce::Colours::black.withAlpha(0.55f));
+    g.drawHorizontalLine(topBar.getBottom() - 1, 0.0f, width);
     {
-        auto r = box.toFloat();
-        g.setColour(juce::Colours::black.withAlpha(.5f)); g.fillRoundedRectangle(r.translated(0, 5), 14);
-        g.setGradientFill(juce::ColourGradient(light, r.getX(), r.getY(), dark, r.getRight(), r.getBottom(), false));
-        g.fillRoundedRectangle(r, 14);
-        g.saveState(); g.reduceClipRegion(box.reduced(3));
-        for (int i = 0; i < box.getHeight(); i += 3)
-        {
-            juce::Path grain;
-            for (int j = 0; j <= box.getWidth(); j += 8)
-            {
-                float py = float(box.getY()+i) + std::sin(j*.017f+i*.31f)*1.5f + std::sin(j*.004f+i)*2;
-                if (j == 0) grain.startNewSubPath(float(box.getX()), py);
-                else grain.lineTo(float(box.getX()+j), py);
-            }
-            g.setColour(juce::Colour(i%9 == 0 ? 0xffe5bd85 : 0xff170f09).withAlpha(.065f));
-            g.strokePath(grain, juce::PathStrokeType(.7f));
-        }
-        g.restoreState();
-        g.setColour(juce::Colours::white.withAlpha(.15f)); g.drawRoundedRectangle(r.reduced(.5f), 14, 1);
-    };
+        auto brand = brandArea;
+        const auto mark = brand.removeFromLeft(28).toFloat().withSizeKeepingCentre(27.0f, 27.0f);
+        g.setGradientFill({ Theme::amberBright(), mark.getX(), mark.getY(), Theme::amber().darker(0.25f), mark.getRight(), mark.getBottom(), false });
+        g.fillRoundedRectangle(mark, 7.5f);
+        g.setColour(juce::Colours::white.withAlpha(0.3f));
+        g.drawRoundedRectangle(mark.reduced(0.5f), 7.5f, 1.0f);
+        // A plucked wave: the mark of the app.
+        const auto y = mark.getCentreY();
+        juce::Path wave;
+        wave.startNewSubPath(mark.getX() + 5.0f, y);
+        wave.lineTo(mark.getX() + 9.0f, y);
+        wave.lineTo(mark.getX() + 11.8f, y - 6.5f);
+        wave.lineTo(mark.getX() + 15.2f, y + 6.5f);
+        wave.lineTo(mark.getX() + 18.0f, y);
+        wave.lineTo(mark.getX() + 22.0f, y);
+        g.setColour(Theme::onText());
+        g.strokePath(wave, juce::PathStrokeType(2.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        brand.removeFromLeft(11);
+        g.setColour(Theme::text());
+        g.setFont(Theme::font(16.5f, true).withExtraKerningFactor(0.13f));
+        g.drawText("TON OF ABLE", brand, juce::Justification::centredLeft, false);
+    }
+
+    // Status bar.
+    g.setColour(Theme::panel());
+    g.fillRect(statusBar);
+    g.setColour(juce::Colours::black.withAlpha(0.55f));
+    g.drawHorizontalLine(statusBar.getY(), 0.0f, width);
+
     if (view != View::rig)
         return;
-    wood(soundPanel, juce::Colour(0xff705139), juce::Colour(0xff38281f));
-    wood(transportPanel, juce::Colour(0xff4b3c30), juce::Colour(0xff292722));
-    g.setColour(Theme::subduedText()); g.setFont(juce::FontOptions(11, juce::Font::bold));
-    g.drawText("AMP / MODELL", soundPanel.getX()+22, soundPanel.getY()+14, 210, 20, juce::Justification::left);
-    g.drawText("KONFIGURATION", soundPanel.getCentreX()+8, soundPanel.getY()+14, 230, 20, juce::Justification::left);
-    g.drawText(uiText("QUELLE & AUFNAHME"), transportPanel.reduced(18).removeFromTop(20), juce::Justification::left);
+
+    // The rig's surfaces, in its own coordinates (enlarged with its controls on big windows).
+    juce::Graphics::ScopedSaveState rigState(g);
+    g.addTransform(juce::AffineTransform::scale(rigScale));
+
+    // Sound bar: presets on the left, complete rigs on the right.
+    Theme::drawCard(g, soundBar.toFloat());
+    g.setColour(juce::Colours::white.withAlpha(0.07f));
+    g.drawVerticalLine(soundDivider, static_cast<float>(soundBar.getY() + 11), static_cast<float>(soundBar.getBottom() - 11));
+    Theme::drawCaption(g, "RIG", rigCaption);
+
+    // Signal chain.
+    Theme::drawCard(g, chainCard.toFloat());
+    {
+        auto header = chainCard.reduced(18, 0).removeFromTop(38);
+        Theme::drawCaption(g, "SIGNALKETTE", header.removeFromLeft(140));
+        g.setColour(Theme::faintText());
+        g.setFont(Theme::font(13.0f));
+        g.drawText(chainHint, header, juce::Justification::centredRight, true);
+    }
+
+    // Amp: model and configuration, the five main controls between the meters.
+    Theme::drawCard(g, ampCard.toFloat());
+    Theme::drawCaption(g, "AMP", ampCard.reduced(18, 0).removeFromTop(44));
+    nam::ui::drawIcon(g, nam::ui::Icon::chevronRight, selectorArrow.toFloat().withSizeKeepingCentre(16.0f, 16.0f), Theme::faintText());
+    g.setColour(juce::Colours::white.withAlpha(0.06f));
+    for (const auto x : knobDividers)
+        g.drawVerticalLine(x, static_cast<float>(knobZone.getY() + 18), static_cast<float>(knobZone.getBottom() - 18));
+
+    // Effects: the panel paints its cards on this surface.
+    Theme::drawCard(g, effectParameters.getBounds().toFloat());
+
+    // Source: live input or the WAV player, and the quick recorder.
+    Theme::drawCard(g, sourceCard.toFloat());
+    Theme::drawCaption(g, "QUELLE", sourceCard.reduced(18, 0).removeFromTop(48));
 }
 
 void MainComponent::resized()
 {
-    // The rig keeps a centred, fixed-size layout; arrangement and library use the whole window.
-    auto area = view == View::rig ? getLocalBounds().withSizeKeepingCentre(juce::jmin(1440, getWidth()), juce::jmin(900, getHeight())).reduced(24)
-                                  : getLocalBounds().reduced(16, 10);
-    auto header = area.removeFromTop(42);
-    title.setBounds(header.removeFromLeft(220));
-    // Main navigation: RIG | ARRANGEMENT | BIBLIOTHEK.
-    auto tabs = header.removeFromLeft(400).reduced(0, 4);
-    tabRig.setBounds(tabs.removeFromLeft(110));
-    tabArrangement.setBounds(tabs.removeFromLeft(150));
-    tabLibrary.setBounds(tabs.removeFromLeft(130));
-    configureAudio.setBounds(header.removeFromRight(114).reduced(0,4));
-    header.removeFromRight(12); audioSummaryLabel.setBounds(header);
-    audioSummaryLabel.setJustificationType(juce::Justification::centredRight);
-    const auto layoutFooter = [this](juce::Rectangle<int> footer)
+    auto area = getLocalBounds();
+    topBar = area.removeFromTop(54);
+    statusBar = area.removeFromBottom(30);
     {
-        diagnosticsToggle.setBounds(footer.removeFromRight(104));
-        latency.setBounds(footer.removeFromRight(330));
-        status.setBounds(footer);
-    };
-    const auto placeOverlays = [this]
+        auto bar = topBar.reduced(16, 0);
+        brandArea = bar.removeFromLeft(176);
+        bar.removeFromLeft(8);
+        const auto tabsWidth = tabs.idealWidth();
+        tabs.setBounds(bar.removeFromLeft(tabsWidth).withSizeKeepingCentre(tabsWidth, 34));
+        settingsButton.setBounds(bar.removeFromRight(36).withSizeKeepingCentre(36, 32));
+        bar.removeFromRight(6);
+        shortcutsButton.setBounds(bar.removeFromRight(36).withSizeKeepingCentre(36, 32));
+        bar.removeFromRight(12);
+        bar.removeFromLeft(16);
+        const auto chipWidth = juce::jmin(audioChip.idealWidth(), bar.getWidth());
+        audioChip.setBounds(bar.removeFromRight(chipWidth).withSizeKeepingCentre(chipWidth, 30));
+    }
     {
-        if (diagnosticsPanel.isVisible())
-            diagnosticsPanel.setBounds(getLocalBounds().reduced(70).removeFromBottom(240));
-    };
-    if (view != View::rig)
+        auto bar = statusBar.reduced(16, 0);
+        diagnosticsToggle.setBounds(bar.removeFromRight(84).withSizeKeepingCentre(84, 22));
+        bar.removeFromRight(14);
+        latency.setBounds(bar.removeFromRight(juce::jmin(380, bar.getWidth() / 2)));
+        status.setBounds(bar.withTrimmedLeft(-4));
+    }
+    if (diagnosticsPanel.isVisible())
+        diagnosticsPanel.setBounds(area.reduced(16, 10).removeFromBottom(juce::jmin(260, area.getHeight() - 20)).removeFromRight(juce::jmin(640, area.getWidth() - 32)));
+
+    soundBar = chainCard = ampCard = sourceCard = knobZone = selectorArrow = rigCaption = {};
+    knobDividers.clear();
+    if (view == View::arrangement)
     {
-        // Arrangement and library use the full window below the header; the live rig keeps running.
-        auto full = getLocalBounds().reduced(16).withTrimmedTop(area.getY() - 16);
-        layoutFooter(full.removeFromBottom(28));
-        full.removeFromBottom(6);
-        arrangementView.setBounds(full);
-        namBrowser.setBounds(full.removeFromLeft(full.getWidth() / 2).withTrimmedRight(6));
-        irBrowser.setBounds(full.withTrimmedLeft(6));
-        soundPanel = transportPanel = {};
-        placeOverlays();
+        // The arrangement and the library use the whole window; the live rig keeps running.
+        arrangementView.setBounds(area);
         return;
     }
-    auto rigRow=area.removeFromTop(44).reduced(0,5);
-    rigSelector.setBounds(rigRow.removeFromLeft(juce::jmin(400,rigRow.getWidth()/2)));
-    rigRow.removeFromLeft(8); loadRigButton.setBounds(rigRow.removeFromLeft(90));
-    rigRow.removeFromLeft(8); rigDetailsButton.setBounds(rigRow.removeFromLeft(65));
-    rigRow.removeFromLeft(12); rigInfo.setBounds(rigRow);
-    layoutFooter(area.removeFromBottom(32));
-    // The signal chain across the full width: the rig's central control surface.
-    area.removeFromTop(8);
+    if (view == View::library)
+    {
+        auto content = area.reduced(16, 14);
+        namBrowser.setBounds(content.removeFromLeft((content.getWidth() - 12) / 2));
+        content.removeFromLeft(12);
+        irBrowser.setBounds(content);
+        return;
+    }
+    // Big windows enlarge the rig (up to 140 %) rather than spreading it thin.
+    rigScale = juce::jlimit(1.0f, 1.4f, juce::jmin(static_cast<float>(area.getWidth()) / 1500.0f, static_cast<float>(area.getHeight()) / 840.0f));
+    const auto transform = juce::AffineTransform::scale(rigScale);
+    for (auto* component : rigComponents())
+        component->setTransform(transform);
+    wavBrowser.setTransform(transform);
+    layoutRig((area.toFloat() / rigScale).toNearestInt());
+}
+
+void MainComponent::layoutRig(juce::Rectangle<int> area)
+{
+    constexpr int gap = 12;
+    // On very wide windows the rig stays centred at a comfortable width.
+    auto content = area.withSizeKeepingCentre(juce::jmin(1720, area.getWidth()), area.getHeight()).reduced(16, 14);
+
+    soundBar = content.removeFromTop(52);
+    {
+        auto row = soundBar.reduced(16, 11);
+        auto rig = row.removeFromRight(juce::jlimit(300, 480, row.getWidth() * 2 / 5));
+        row.removeFromRight(15);
+        soundDivider = row.getRight();
+        row.removeFromRight(1);
+        rig.removeFromLeft(14);
+        rigDetailsButton.setBounds(rig.removeFromRight(32));
+        rig.removeFromRight(6);
+        loadRigButton.setBounds(rig.removeFromRight(68));
+        rig.removeFromRight(8);
+        rigCaption = rig.removeFromLeft(34);
+        rigSelector.setBounds(rig);
+        presetBrowser.setBounds(row.withTrimmedRight(14));
+    }
+    content.removeFromTop(gap);
+
     {
         // Many blocks scroll sideways; a second row appears for blocks beside the chain.
-        const auto width = area.getWidth();
-        const auto stripWidth = chainStrip.preferredWidth(width);
-        const auto height = chainStrip.preferredHeight() + (stripWidth > width ? 10 : 0);
-        chainViewport.setBounds(area.removeFromTop(height));
-        chainStrip.setSize(stripWidth, chainStrip.preferredHeight());
+        const auto inner = content.getWidth() - 32;
+        const auto stripWidth = chainStrip.preferredWidth(inner);
+        const auto stripHeight = chainStrip.preferredHeight();
+        const auto viewHeight = stripHeight + (stripWidth > inner ? 12 : 0);
+        chainCard = content.removeFromTop(38 + viewHeight + 12);
+        chainViewport.setBounds(chainCard.reduced(16, 0).withTrimmedTop(38).withHeight(viewHeight));
+        chainStrip.setSize(stripWidth, stripHeight);
     }
-    area.removeFromTop(14); area.removeFromBottom(12);
-    auto right = area.removeFromRight(juce::jlimit(300, 420, area.getWidth()/3));
-    area.removeFromRight(18);
-    effectParameters.setBounds(right);
-    soundPanel = area.removeFromTop(318);
-    auto sound = soundPanel.reduced(22);
-    sound.removeFromTop(18);
-    auto selectors = sound.removeFromTop(38);
-    auto half = selectors.getWidth()/2;
-    ampSelector.setBounds(selectors.removeFromLeft(half).withTrimmedRight(8));
-    configurationSelector.setBounds(selectors.withTrimmedLeft(8));
-    sound.removeFromTop(14);
-    auto knobs = sound.removeFromTop(140);
-    auto cell = knobs.getWidth()/5;
-    for (auto* knob : { &inputGain, &bass, &mid, &treble, &outputGain })
-        knob->setBounds(knobs.removeFromLeft(cell).reduced(2));
-    auto meters = sound.removeFromTop(50);
-    inputMeter.setBounds(meters.removeFromLeft(meters.getWidth()/2).withTrimmedRight(10));
-    outputMeter.setBounds(meters.withTrimmedLeft(10));
-    sound.removeFromTop(8);
-    selectIr.setBounds(sound.removeFromRight(110).withHeight(28)); sound.removeFromRight(6);
-    selectNam.setBounds(sound.removeFromRight(126).withHeight(28));
-    area.removeFromTop(14);
-    presetBrowser.setBounds(area.removeFromTop(110));
-    area.removeFromTop(14);
-    transportPanel = area;
-    auto transport = area.reduced(18); transport.removeFromTop(26);
-    auto row = transport.removeFromTop(30);
-    liveMode.setBounds(row.removeFromLeft(62));
-    wavMode.setBounds(row.removeFromLeft(62)); row.removeFromLeft(12);
-    record.setBounds(row.removeFromRight(90));
-    chooseWavFolder.setBounds(row.removeFromLeft(120)); row.removeFromLeft(6);
-    openWav.setBounds(row.removeFromLeft(104));
-    const auto wav = audioEngine.getSourceMode() == AudioEngine::SourceMode::wav;
-    for (auto* c : std::initializer_list<juce::Component*> { &chooseWavFolder, &openWav, &playWav, &pauseWav, &stopWav, &loopWav, &wavTimeline })
-        c->setVisible(wav);
-    liveHint.setVisible(! wav);
-    transport.removeFromTop(10);
-    liveHint.setBounds(transport.withHeight(std::min(60, transport.getHeight())));
-    row = transport.removeFromTop(28);
-    playWav.setBounds(row.removeFromLeft(86)); row.removeFromLeft(6);
-    pauseWav.setBounds(row.removeFromLeft(62)); row.removeFromLeft(6);
-    stopWav.setBounds(row.removeFromLeft(62)); row.removeFromLeft(8);
-    loopWav.setBounds(row.removeFromLeft(90));
-    transport.removeFromTop(6); wavTimeline.setBounds(transport.removeFromTop(24));
-    transport.removeFromTop(8); wavBrowser.setBounds(transport);
-    savePreset.setVisible(false); toggleAB.setVisible(false);
-    for (auto* t : { &wahEnabled, &chorusEnabled, &delayEnabled, &reverbEnabled }) t->setVisible(false);
-    placeOverlays();
+    content.removeFromTop(gap);
+
+    effectParameters.setBounds(content.removeFromRight(juce::jlimit(320, 440, content.getWidth() * 34 / 100)));
+    content.removeFromRight(gap);
+
+    // The amp takes the larger share; the source keeps room for the WAV list or the level history.
+    ampCard = content.removeFromTop(juce::jlimit(240, 460, juce::jmin(content.getHeight() - gap - 176, content.getHeight() * 62 / 100)));
+    {
+        auto card = ampCard.reduced(18, 0);
+        auto header = card.removeFromTop(44);
+        selectIr.setBounds(header.removeFromRight(62).withSizeKeepingCentre(62, 26));
+        header.removeFromRight(6);
+        selectNam.setBounds(header.removeFromRight(74).withSizeKeepingCentre(74, 26));
+        auto selectors = card.removeFromTop(34);
+        const auto half = (selectors.getWidth() - 28) / 2;
+        ampSelector.setBounds(selectors.removeFromLeft(half));
+        selectorArrow = selectors.removeFromLeft(28);
+        configurationSelector.setBounds(selectors);
+        card.removeFromTop(10);
+        card.removeFromBottom(12);
+        knobZone = card;
+        inputMeter.setBounds(card.removeFromLeft(40));
+        outputMeter.setBounds(card.removeFromRight(40));
+        card.reduce(10, 0);
+        const auto cell = card.getWidth() / 5;
+        knobDividers = { card.getX() + cell, card.getX() + 4 * cell };
+        for (auto* knob : { &inputGain, &bass, &mid, &treble, &outputGain })
+            knob->setBounds(card.removeFromLeft(cell).reduced(6, 0));
+    }
+    content.removeFromTop(gap);
+
+    sourceCard = content;
+    {
+        auto card = sourceCard.reduced(18, 0);
+        auto header = card.removeFromTop(48).withSizeKeepingCentre(card.getWidth(), 28);
+        header.removeFromLeft(70); // the caption
+        liveMode.setBounds(header.removeFromLeft(60));
+        wavMode.setBounds(header.removeFromLeft(60));
+        record.setBounds(header.removeFromRight(88));
+        const auto wav = audioEngine.getSourceMode() == AudioEngine::SourceMode::wav;
+        for (auto* c : std::initializer_list<juce::Component*> { &chooseWavFolder, &openWav, &playWav, &pauseWav, &stopWav, &loopWav, &wavTimeline })
+            c->setVisible(wav);
+        liveHint.setVisible(! wav);
+        levelHistory.setVisible(! wav);
+        header.removeFromLeft(16);
+        header.removeFromRight(16);
+        // Live: what the rig is listening to, beside the switch.
+        liveHint.setBounds(header.withTrimmedLeft(-4).expanded(0, 6));
+        playWav.setBounds(header.removeFromLeft(38));
+        pauseWav.setBounds(header.removeFromLeft(38));
+        stopWav.setBounds(header.removeFromLeft(38));
+        header.removeFromLeft(8);
+        loopWav.setBounds(header.removeFromLeft(38));
+        // File and folder keep their labels while there is room.
+        const auto roomy = header.getWidth() >= 300;
+        openWav.setButtonText(roomy ? "Datei" : "");
+        chooseWavFolder.setButtonText(roomy ? "Ordner" : "");
+        openWav.setBounds(header.removeFromRight(roomy ? 80 : 36));
+        header.removeFromRight(6);
+        chooseWavFolder.setBounds(header.removeFromRight(roomy ? 88 : 36));
+        card.removeFromBottom(14);
+        levelHistory.setBounds(card);
+        wavTimeline.setBounds(card.removeFromTop(22));
+        card.removeFromTop(8);
+        wavBrowser.setBounds(card);
+    }
 }
