@@ -1,4 +1,4 @@
-<p align="center"><img src="packaging/icon/app-icon.png" width="128" alt="JamFoundry"></p>
+<p align="center"><img src="packaging/icon/logo-wide.png" width="640" alt="JamFoundry – Amp · Jam · Record"></p>
 
 # JamFoundry
 

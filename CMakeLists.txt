@@ -70,7 +70,10 @@ juce_add_gui_app(NamTestProgram
     PRODUCT_NAME "JamFoundry"
     COMPANY_NAME "JamFoundry"
     BUNDLE_ID "com.jamfoundry.standalone"
+    # The exe icon: 256 px comes from the big image (with the tagline), 16-48 px from the small
+    # one without it. The small image must stay narrower than 256 px, or JUCE uses it for every size.
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon.png"
+    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon-small.png"
 )
 set_target_properties(NamTestProgram PROPERTIES OUTPUT_NAME "JamFoundry")
 
