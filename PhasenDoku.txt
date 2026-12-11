@@ -1,8 +1,7 @@
 JamFoundry – Entwicklungslog (deutsch, ein Eintrag je Phase, neue Einträge unten anhängen)
 
-Phasen 1–53 (September bis Dezember 2026, bis v0.3.0 unter dem Namen „Ton of Able“) stehen im
-alten Repository „Ton-of-Able“. Was das Programm seitdem kann, steht in README.md und
-docs/Arrangement.md. Offene Punkte aus dieser Zeit:
+Phasen 1–53 (September bis Dezember 2026) stehen in der Git-Historie dieser Datei. Was das
+Programm seitdem kann, steht in README.md und docs/Arrangement.md. Offene Punkte aus dieser Zeit:
 - Bedienung mit der Maus im laufenden Programm ist seit Phase 50 nicht geprüft (Jam-Track-Dialog,
   Songteile ziehen, Tempo-Feld, Export-Auswahl, Sofort-Laden mit A/B, Import aus dem Spurfenster).
 - Klang der erzeugten Begleitung ist nur gemessen (Pegel, Spektrum), nicht gehört.
@@ -12,7 +11,9 @@ docs/Arrangement.md. Offene Punkte aus dieser Zeit:
 - Der Drum-Editor behält eigene Abschnitte je Spur.
 
 Phase 54 abgeschlossen – Umzug in ein sauberes Projekt „JamFoundry“
-- Neues Repository ohne die alte Historie; Auftragstexte, Prüfprotokolle, Vorschaubilder und alte Release-Notizen sind zurückgeblieben.
+- Neuer Projektordner; Auftragstexte, Prüfprotokolle, Vorschaubilder und alte Release-Notizen sind entfernt (in der Git-Historie noch vorhanden).
 - CMake-Ziele heißen jetzt JamFoundry und JamFoundryTests (vorher NamTestProgram…), der Build liegt in build/.
 - Bauskripte sind versioniert: tools\win\build.cmd und tools\win\test.cmd.
-- Unverändert: Programmverhalten, Projektformat, Übernahme alter Ordner und Projekte von „Ton of Able“.
+- Die Übernahme des früheren Programmnamens entfällt: Einstellungen und Dokumente liegen nur noch unter „JamFoundry“, Projektdateien mit dem alten Typ öffnen nicht mehr.
+- Unverändert: Programmverhalten und Projektformat.
+- Geprüft: Build und Tests, Start mit Laden der Plugins. Nicht geprüft: Linux-Build, Installer.

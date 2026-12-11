@@ -76,10 +76,6 @@ Reverb ship as Linux plugins; Valhalla Supermassive and other Windows VST3 plugi
 the bundled [yabridge](https://github.com/robbert-vdh/yabridge) once Wine (Staging) is installed.
 See [packaging/LIESMICH-Linux.txt](packaging/LIESMICH-Linux.txt).
 
-**Updating from "Ton of Able":** up to v0.3.0 the app had that name. The installer updates such
-an installation in place, old projects open unchanged, and folders that already exist under the
-old name (settings, `Documents\Ton of Able`) stay in use.
-
 ## Quick start
 
 | | |

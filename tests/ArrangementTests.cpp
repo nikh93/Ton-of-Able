@@ -162,29 +162,16 @@ public:
             expectEquals(loaded.tracks[0].inputChannel, 1);
         }
 
-        beginTest("Projects and folders from before the rename stay usable");
+        beginTest("Only trees of the project type are projects");
         {
             auto state = stateWithClip(makeRamp(1000), 123);
-            state.bpm = 97.5;
             const auto tree = toValueTree(state, {});
             expect(tree.hasType("JamFoundryProject"));
-            // A project saved as "Ton of Able" has the old root type and the same content.
-            juce::ValueTree old("TonOfAbleProject");
-            old.copyPropertiesAndChildrenFrom(tree, nullptr);
-            expect(apppaths::isProject(old));
-            const auto loaded = fromValueTree(old, {});
-            expectEquals(static_cast<int>(loaded.tracks.size()), 1);
-            expectWithinAbsoluteError(loaded.bpm, 97.5, 1.0e-9);
-            expect(! apppaths::isProject(juce::ValueTree("SomethingElse")));
-
-            const auto parent = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("AppPathsTests-" + juce::Uuid().toString());
-            parent.createDirectory();
-            expectEquals(apppaths::folderNameIn(parent), juce::String("JamFoundry"));
-            parent.getChildFile("Ton of Able").createDirectory();
-            expectEquals(apppaths::folderNameIn(parent), juce::String("Ton of Able"));
-            parent.getChildFile("JamFoundry").createDirectory();
-            expectEquals(apppaths::folderNameIn(parent), juce::String("JamFoundry"));
-            parent.deleteRecursively();
+            expect(apppaths::isProject(tree));
+            juce::ValueTree other("SomethingElse");
+            other.copyPropertiesAndChildrenFrom(tree, nullptr);
+            expect(! apppaths::isProject(other));
+            expectEquals(static_cast<int>(fromValueTree(other, {}).tracks.size()), 0);
         }
 
         beginTest("Tempo grid snapping and formatting");

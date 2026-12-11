@@ -2,8 +2,7 @@
 
 Gitarren-App für Windows und Linux: NAM-Amps, IRs, Effekte, VST3, Mehrspur-Arrangement mit
 Drums, MIDI und Jam-Tracks. C++20, JUCE, CMake. Oberfläche und `PhasenDoku.txt` deutsch; Code,
-Commits und README englisch. Hieß bis v0.3.0 „Ton of Able“: Was im Code noch so heißt
-(`legacyAppName`, `TonOfAbleProject`, Installer), übernimmt alte Ordner und Projekte und bleibt.
+Commits und README englisch.
 
 ## Bauen und prüfen (Windows)
 
@@ -17,10 +16,8 @@ Commits und README englisch. Hieß bis v0.3.0 „Ton of Able“: Was im Code noc
 - Sichtprüfung: `JamFoundry.exe --design-preview="<absoluter Ordner>"` schreibt PNGs aller
   Ansichten und beendet sich. Treiberwechsel: `--device-test` (`[DeviceTest]` im Log, Exit 1 bei
   Fehler).
-- Beide Schalter schreiben die **echten Einstellungen** neu: `%APPDATA%\JamFoundry`, oder
-  `%APPDATA%\Ton of Able`, solange nur dieser existiert. Ordner vorher sichern, danach
-  zurückspielen und prüfen, dass kein neuer `JamFoundry`-Ordner daneben entstanden ist (sonst
-  liest das Programm die alten Einstellungen nicht mehr).
+- Beide Schalter schreiben die **echten Einstellungen** in `%APPDATA%\JamFoundry` neu: Ordner
+  vorher sichern, danach zurückspielen.
 
 ## Wo was liegt
 
