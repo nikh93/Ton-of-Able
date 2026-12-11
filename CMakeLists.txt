@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(NamTestProgram VERSION 0.2.2 LANGUAGES C CXX)
+project(JamFoundry VERSION 0.2.2 LANGUAGES C CXX)
 
 # Keep the standalone application portable: embed the MSVC runtime instead of
 # requiring the Visual C++ Redistributable on the target machine. Third-party
@@ -99,7 +99,7 @@ set(DAW_SOURCES
     src/daw/TimeStretcher.h
 )
 
-juce_add_gui_app(NamTestProgram
+juce_add_gui_app(JamFoundry
     PRODUCT_NAME "JamFoundry"
     COMPANY_NAME "JamFoundry"
     BUNDLE_ID "com.jamfoundry.standalone"
@@ -108,9 +108,8 @@ juce_add_gui_app(NamTestProgram
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon-small.png"
 )
-set_target_properties(NamTestProgram PROPERTIES OUTPUT_NAME "JamFoundry")
 
-target_sources(NamTestProgram PRIVATE
+target_sources(JamFoundry PRIVATE
     src/Main.cpp
     src/audio/AudioEngine.cpp
     src/audio/AudioEngine.h
@@ -220,7 +219,7 @@ target_sources(NamTestProgram PRIVATE
     ${NAM_CORE_SOURCES}
 )
 
-target_include_directories(NamTestProgram PRIVATE
+target_include_directories(JamFoundry PRIVATE
     src
     third_party/rubberband
     third_party/NeuralAmpModelerCore
@@ -228,7 +227,7 @@ target_include_directories(NamTestProgram PRIVATE
     third_party/NeuralAmpModelerCore/Dependencies/nlohmann
 )
 
-target_compile_definitions(NamTestProgram PRIVATE
+target_compile_definitions(JamFoundry PRIVATE
     JUCE_PLUGINHOST_VST3=1
     $<$<PLATFORM_ID:Windows>:JUCE_ASIO=1>
     # ASIO driver diagnostics go to the log file (see AudioEngine).
@@ -247,7 +246,7 @@ target_compile_definitions(NamTestProgram PRIVATE
     WIN32_LEAN_AND_MEAN
 )
 
-target_link_libraries(NamTestProgram PRIVATE
+target_link_libraries(JamFoundry PRIVATE
     setbfree_core
     juce::juce_audio_basics
     juce::juce_audio_devices
@@ -258,7 +257,7 @@ target_link_libraries(NamTestProgram PRIVATE
 )
 
 if (MSVC)
-    target_compile_options(NamTestProgram PRIVATE /W4 /permissive- /utf-8)
+    target_compile_options(JamFoundry PRIVATE /W4 /permissive- /utf-8)
 endif()
 
 # "Ton Tuner": the tuner as a VST3 plugin, shipped next to the app (and usable in other hosts).
@@ -280,13 +279,13 @@ target_compile_definitions(TonTuner PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JU
 target_link_libraries(TonTuner PRIVATE juce::juce_audio_utils juce::juce_audio_processors
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
-option(NAM_TEST_PROGRAM_BUILD_TESTS "Build NAM Test Program unit tests" ON)
-if (NAM_TEST_PROGRAM_BUILD_TESTS)
+option(JAMFOUNDRY_BUILD_TESTS "Build the unit tests" ON)
+if (JAMFOUNDRY_BUILD_TESTS)
     enable_testing()
-    juce_add_console_app(NamTestProgramTests)
-    target_sources(NamTestProgramTests PRIVATE
+    juce_add_console_app(JamFoundryTests)
+    target_sources(JamFoundryTests PRIVATE
         tests/TestMain.cpp
-        tests/NamTestProgramTests.cpp
+        tests/CoreTests.cpp
         tests/DriveVoicingTests.cpp
         src/library/LibraryManager.cpp
         src/library/ModelFolder.cpp
@@ -312,11 +311,11 @@ if (NAM_TEST_PROGRAM_BUILD_TESTS)
         ${RUBBERBAND_SOURCES}
         ${NAM_CORE_SOURCES}
     )
-    target_include_directories(NamTestProgramTests PRIVATE src third_party/rubberband third_party/NeuralAmpModelerCore
+    target_include_directories(JamFoundryTests PRIVATE src third_party/rubberband third_party/NeuralAmpModelerCore
         third_party/NeuralAmpModelerCore/Dependencies/eigen third_party/NeuralAmpModelerCore/Dependencies/nlohmann)
-    target_compile_definitions(NamTestProgramTests PRIVATE JUCE_USE_CURL=0 NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST NOMINMAX WIN32_LEAN_AND_MEAN
+    target_compile_definitions(JamFoundryTests PRIVATE JUCE_USE_CURL=0 NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST NOMINMAX WIN32_LEAN_AND_MEAN
         JAMFOUNDRY_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources")
-    target_link_libraries(NamTestProgramTests PRIVATE
+    target_link_libraries(JamFoundryTests PRIVATE
         setbfree_core
         juce::juce_audio_devices
         juce::juce_audio_processors
@@ -328,9 +327,9 @@ if (NAM_TEST_PROGRAM_BUILD_TESTS)
         juce::juce_gui_extra
     )
     if (MSVC)
-        target_compile_options(NamTestProgramTests PRIVATE /utf-8 /bigobj)
+        target_compile_options(JamFoundryTests PRIVATE /utf-8 /bigobj)
     endif()
-    add_test(NAME NamTestProgramTests COMMAND NamTestProgramTests)
+    add_test(NAME JamFoundryTests COMMAND JamFoundryTests)
 endif()
 
 include(GNUInstallDirs)
@@ -356,9 +355,9 @@ target_link_libraries(RockAudition PRIVATE setbfree_core juce::juce_audio_device
 if (MSVC)
     target_compile_options(RockAudition PRIVATE /utf-8 /bigobj)
 endif()
-install(TARGETS NamTestProgram
+install(TARGETS JamFoundry
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 install(DIRECTORY resources/
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/NamTestProgram/resources
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/JamFoundry/resources
 )

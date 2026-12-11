@@ -14,7 +14,7 @@ namespace
 class BundledModelTests final : public juce::UnitTest
 {
 public:
-    BundledModelTests() : UnitTest("Bundled default models", "NAM Test Program") {}
+    BundledModelTests() : UnitTest("Bundled default models", "JamFoundry") {}
 
     void runTest() override
     {

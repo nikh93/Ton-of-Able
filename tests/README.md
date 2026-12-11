@@ -1,26 +1,12 @@
-# NAM Test Program Tests
+# Tests
 
-`TestMain.cpp` and `NamTestProgramTests.cpp` form a deterministic C++20 JUCE
-unit-test executable. They deliberately do not alter the application target or
-its CMake configuration.
+One JUCE console program, `JamFoundryTests` (CMake target of the same name, also registered
+with CTest). `TestMain.cpp` runs every `juce::UnitTest`; the `*Tests.cpp` files are grouped by
+topic, the `*Checks.h` files are included by them.
 
-To integrate them, add a separate JUCE console-app target in the consumer's
-CMake configuration (or a local, uncommitted test overlay) and include both
-test source files plus these application implementation files:
+The tests use no audio device and make no timing assertions. Fixtures are written to the
+system's temporary directory and removed afterwards; bundled models and samples are read from
+`resources/` (`JAMFOUNDRY_RESOURCES_DIR`).
 
-```
-src/library/LibraryManager.cpp
-src/presets/PresetManager.cpp
-src/playback/FilePlayer.cpp
-src/diagnostics/PerformanceMonitor.cpp
-```
-
-Give that target `src` as an include directory, define `JUCE_UNIT_TESTS=1`,
-and link `juce::juce_audio_formats`, `juce::juce_dsp`,
-`juce::juce_data_structures`, and their normal JUCE dependencies. The effect
-tests are header-only and require no effect implementation source.
-
-The suite creates its WAV and library-link fixtures under the operating
-system's temporary directory, removes them automatically, uses no real audio
-devices, and makes no timing-duration assertions. This keeps tests independent
-of the checked-out workspace and stable under CI load.
+`DriveAudition.cpp` and `RockAudition.cpp` are not tests: they build the targets of the same
+name, which render WAV files for listening.

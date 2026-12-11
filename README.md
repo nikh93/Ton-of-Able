@@ -96,7 +96,7 @@ old name (settings, `Documents\Ton of Able`) stay in use.
 
 - [Arrangement, recording, mixing, freeze, sends, compressor, wah, shortcuts](docs/Arrangement.md)
 - [NAM pedals](docs/NAM-Pedals.md) · [Signal chain, VST3 and routing](docs/VST3-Rack.md) · [Complete rigs](docs/CompleteRigs.md) · [Drive voicing](docs/Drive-Voicing.md)
-- [Architecture](docs/architecture.md) · [Tests](tests/README.md)
+- [Real-time rules of the rig path](docs/architecture.md) · [UI design](docs/UI-Design.md) · [Tests](tests/README.md)
 - Bundled models and IRs: [resources/defaults/README.md](resources/defaults/README.md),
   [resources/DEFAULT_ASSETS.md](resources/DEFAULT_ASSETS.md)
 - Development log (German): [PhasenDoku.txt](PhasenDoku.txt)
@@ -113,8 +113,11 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The app is written to `build/NamTestProgram_artefacts/Release/JamFoundry.exe`. It uses the static
+The app is written to `build/JamFoundry_artefacts/Release/JamFoundry.exe`. It uses the static
 MSVC runtime, so no Visual C++ Redistributable is needed.
+
+With Ninja and the MSVC build tools, `tools\win\build.cmd` and `tools\win\test.cmd` configure,
+build and test in one step (RelWithDebInfo, logs in `build/`).
 
 On Linux (Ubuntu 22.04 or newer):
 
