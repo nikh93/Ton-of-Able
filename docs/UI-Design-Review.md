@@ -13,12 +13,13 @@ call-outs, alerts, tooltips, progress bars).
   device as a status chip (click: audio settings), keyboard shortcuts, settings.
 - **Status bar**: messages on the left; latency, load, dropouts and the diagnostics switch on the right.
 - **Rig**, top to bottom:
-  1. sound bar: preset selector, Laden, Speichern, a menu (Speichern unter, Umbenennen, Löschen),
-     A/B, and the complete rigs on the right;
-  2. the signal chain;
-  3. amp (model › configuration, the five main knobs between the input and output meters)
-     above the source (LIVE with a level history of input and output, WAV with the player and
-     the file list, REC), and the effects as collapsible cards on the right.
+  1. sound bar: one selector for own sounds and factory sounds (the complete rigs; choosing
+     loads at once, the sound before goes to the other A/B slot), Speichern, a menu
+     (Speichern unter, Umbenennen, Löschen), A/B;
+  2. the signal chain: it is the navigation, a block's LED its only switch;
+  3. amp (model › configuration › cabinet, the five main knobs between the input and output
+     meters) above the level history, and on the right the editor of the one block selected
+     in the chain. (Phase 52; before: effect cards, a WAV player and a quick recorder here.)
 - **Arrangement** and **Bibliothek** use the whole window below the top bar. The library has a
   search field per list.
 - On large windows the rig is drawn enlarged (up to 140 %) instead of leaving empty margins.

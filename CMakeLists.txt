@@ -210,8 +210,6 @@ target_sources(NamTestProgram PRIVATE
     src/ui/arrangement/ChordProgressionEditor.h
     src/ui/arrangement/DrumArrangementEditor.cpp
     src/ui/arrangement/DrumArrangementEditor.h
-    src/ui/arrangement/AccompanimentPanel.cpp
-    src/ui/arrangement/AccompanimentPanel.h
     src/ui/arrangement/JamTrackPanel.cpp
     src/ui/arrangement/JamTrackPanel.h
     src/ui/arrangement/OrganEditor.cpp

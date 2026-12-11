@@ -422,6 +422,26 @@ void apply(ArrangementState& state, const ChordSection& section)
     }
 }
 
+void setSections(ArrangementState& state, std::vector<ChordSection> next)
+{
+    const auto same = [](const ChordSection& a, const ChordSection& b)
+    {
+        return a.firstBar == b.firstBar && a.bars == b.bars && a.text.trim() == b.text.trim();
+    };
+    const auto within = [&same](const std::vector<ChordSection>& list, const ChordSection& section)
+    {
+        return std::any_of(list.begin(), list.end(), [&](const ChordSection& other) { return same(other, section); });
+    };
+    const auto before = state.chordSections;
+    for (const auto& old : before)
+        if (old.text.trim().isNotEmpty() && old.bars > 0 && ! within(next, old))
+            edit::setChord(state, old.firstBar, old.bars, {});
+    for (const auto& section : next)
+        if (section.text.trim().isNotEmpty() && ! within(before, section))
+            apply(state, section);
+    state.chordSections = std::move(next);
+}
+
 namespace
 {
 using Bars = std::vector<juce::StringArray>;

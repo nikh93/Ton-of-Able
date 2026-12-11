@@ -91,7 +91,8 @@ constexpr int organFullFromVelocity = 64, organFastFromVelocity = 96, organSoftV
 /** Rebuilds the clips of an accompaniment track from the chords (keeping clip ids) and links it. */
 void regenerate(ArrangementState&, Track&);
 /** After an edit: linked tracks whose clips were changed by hand are unlinked,
-    the others follow the chords and the time signature. */
+    the others follow the chords and the time signature; linked drum tracks follow
+    the song's parts in the same way. */
 void update(ArrangementState&);
 
 /** The amp model and cabinet (files of the bundled defaults) the rock mode
@@ -114,7 +115,9 @@ constexpr float rockGuitarVolumeDb = -2.0f, rockBassVolumeDb = -2.0f, rockDrumVo
     humanised. Returns its id (null without chords). */
 juce::Uuid addRockDrums(ArrangementState&);
 /** The same in any style of the groove library (grooves::genres); the rock style gets the grooves of the song parts. */
-juce::Uuid addDrums(ArrangementState&, const juce::String& genre);
+juce::Uuid addDrums(ArrangementState&, const juce::String& genre, const juce::Uuid& replace = {}, int variant = 0);
+/** Fingerprint of a drum track's sections and clips, to notice edits by hand. */
+[[nodiscard]] juce::String drumSignature(const Track&, double sampleRate);
 
 [[nodiscard]] juce::String layerName(AccompanimentStyle::Layer);
 
@@ -138,6 +141,8 @@ struct BandRequest
     int rhythm = 1;                           // guitars: 0 palm mutes, 1 by song part, 2 open
     int riff = 3;                             // guitars: riffNames
     juce::String drumGenre = "Rock";          // drums: a style of grooves::genres
+    juce::Uuid drumTrack;                     // drums: this drum track is made anew instead of a new one added
+    int drumVariant = 0;                      // drums: another roll of the style's grooves and fills
     juce::String organPreset;                 // organ: a registration of Organ::presets (empty: rock)
     juce::ValueTree guitarLeft, guitarRight;  // effect chain of each guitar (amp and cabinet); invalid: none
 };

@@ -58,6 +58,10 @@ struct Progression
 [[nodiscard]] std::vector<juce::StringArray> parseBars(const juce::String& text);
 /** Writes a section onto the lead sheet: its bars are cleared, then the progression is repeated over them. */
 void apply(ArrangementState&, const ChordSection&);
+/** Replaces the song's parts and keeps the lead sheet in step: a part with a progression that
+    moved, changed or went away leaves its old bars empty, and what is new or changed is written.
+    Parts that stay as they are keep the chords typed over them by hand. */
+void setSections(ArrangementState&, std::vector<ChordSection>);
 
 /** The course of a song's dynamics (ChordSection::level): all generated tracks follow it.
     arc - a quiet intro, the verse, a pre-chorus that rises, the chorus on top, a bridge that

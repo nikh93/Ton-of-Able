@@ -931,6 +931,91 @@ public:
                 const auto* track = drifting.findTrack(accompaniment::addDrums(drifting, "Rock"));
                 expect(track != nullptr && track->drumSections.size() == 3 && track->drumSections[0].bars == 8 && track->drumSections[0].fill == text("Steigerung (Snare)"));
             }
+            // The song's parts moved in the strip: the lead sheet follows, chords typed over a part that stays are kept,
+            // and the drums are made anew on their track instead of a second one.
+            {
+                ArrangementState song;
+                harmony::setSections(song, { { "Strophe", 0, 4, "E | A", {}, 0.4f, 0.4f }, { "Refrain", 4, 4, "C | G", {}, 0.9f, 0.9f } });
+                expect(edit::chordAt(song, 0.0) != nullptr && edit::chordAt(song, 5.0) != nullptr && edit::chordAt(song, 5.0)->name == "G");
+                edit::setChord(song, 1.0, 1.0, "D"); // by hand, in the verse
+                auto moved = song.chordSections;
+                moved[1].firstBar = 6;
+                harmony::setSections(song, moved);
+                expect(edit::chordAt(song, 1.0)->name == "D");
+                expect(edit::chordAt(song, 4.0) == nullptr && edit::chordAt(song, 5.0) == nullptr);
+                expect(edit::chordAt(song, 6.0) != nullptr && edit::chordAt(song, 6.0)->name == "C" && edit::chordAt(song, 9.0)->name == "G");
+                moved.pop_back();
+                harmony::setSections(song, moved);
+                expect(edit::chordAt(song, 6.0) == nullptr && song.chordSections.size() == 1);
+
+                harmony::setSections(song, { { "Strophe", 0, 4, "E | A", {}, 0.4f, 0.4f }, { "Refrain", 4, 4, "C | G", {}, 0.9f, 0.9f } });
+                const auto id = accompaniment::addDrums(song, "Rock");
+                const auto tracks = song.tracks.size();
+                const auto clips = song.findTrack(id)->clips.size();
+                expect(accompaniment::addDrums(song, "Rock", id) == id && song.tracks.size() == tracks && song.findTrack(id)->clips.size() == clips);
+                // The drum track follows the song's parts like the other generated tracks: a part that moves takes its drums along,
+                // another variant is another roll that stays, and an edit by hand ends the link.
+                {
+                    auto following = song;
+                    const auto* drums = following.findTrack(id);
+                    expect(drums->drumFollow && drums->drumFollow->linked && drums->drumFollow->genre == "Rock");
+                    const auto endOf = [&](const ArrangementState& state)
+                    {
+                        juce::int64 end = 0;
+                        for (const auto& clip : state.findTrack(id)->clips)
+                            end = std::max(end, clip.start + clip.length);
+                        return end;
+                    };
+                    const auto sameClips = [](const std::vector<Clip>& a, const std::vector<Clip>& b)
+                    {
+                        return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const Clip& x, const Clip& y)
+                               { return x.start == y.start && x.length == y.length && x.pattern == y.pattern; });
+                    };
+                    const auto before = endOf(following);
+                    accompaniment::update(following); // nothing changed: nothing is made anew
+                    expect(sameClips(following.findTrack(id)->clips, song.findTrack(id)->clips));
+                    auto parts = following.chordSections;
+                    parts[1].firstBar += 4;
+                    harmony::setSections(following, parts);
+                    accompaniment::update(following);
+                    expect(following.findTrack(id)->drumFollow->linked);
+                    expectGreaterThan(endOf(following), before);
+                    const auto movedEnd = endOf(following);
+                    following.bpm *= 2.0; // the tempo too
+                    accompaniment::update(following);
+                    expect(following.findTrack(id)->drumFollow->linked);
+                    expectLessThan(endOf(following), movedEnd);
+                    expect(accompaniment::addDrums(following, "Rock", id, 3) == id && following.findTrack(id)->drumFollow->variant == 3);
+                    parts[1].firstBar -= 2;
+                    harmony::setSections(following, parts);
+                    accompaniment::update(following);
+                    expect(following.findTrack(id)->drumFollow->linked && following.findTrack(id)->drumFollow->variant == 3);
+                    // By hand: a section removed in the drum editor.
+                    auto edited = following.findTrack(id)->drumSections;
+                    edited.pop_back();
+                    grooves::setSections(following, following.trackIndex(id), edited);
+                    accompaniment::update(following);
+                    expect(! following.findTrack(id)->drumFollow->linked);
+                    const auto kept = following.findTrack(id)->clips;
+                    parts[1].firstBar += 8;
+                    harmony::setSections(following, parts);
+                    accompaniment::update(following);
+                    expect(sameClips(following.findTrack(id)->clips, kept));
+                    // Saved and loaded with the project.
+                    const auto loaded = fromValueTree(toValueTree(song, {}), {});
+                    expect(loaded.findTrack(id) != nullptr && loaded.findTrack(id)->drumFollow == song.findTrack(id)->drumFollow);
+                }
+                // A drum section that goes away leaves its bars empty; the others stay.
+                const auto index = song.trackIndex(id);
+                auto sections = song.findTrack(id)->drumSections;
+                const auto gone = sections.back();
+                sections.pop_back();
+                grooves::setSections(song, index, sections);
+                const auto perBar = TimeGrid::of(song).samplesPerBar();
+                for (const auto& clip : song.findTrack(id)->clips)
+                    expect(clip.start + clip.length <= std::llround(gone.firstBar * perBar) + 1);
+                expect(! song.findTrack(id)->clips.empty() && song.findTrack(id)->drumSections.size() == sections.size());
+            }
             expectEquals(static_cast<int>(soft.velocity[1][4]), 0);     // no snare ...
             expectGreaterThan(static_cast<int>(soft.velocity[2][4]), 0); // ... a rim click
             expectLessThan(static_cast<int>(soft.velocity[4][0]), static_cast<int>(rock.velocity[4][0]));

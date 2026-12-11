@@ -26,7 +26,7 @@ const std::vector<CommandDefinition>& commandDefinitions()
         { toStart, "Zum Anfang", "Setzt die Abspielposition an den Anfang", "Transport", { key(juce::KeyPress::homeKey) } },
         { loop, "Loop an/aus", "Schaltet den Loop-Bereich an oder aus", "Transport", { key('L', ctrl) } },
         { metronome, "Metronom an/aus", "Schaltet den Klick an oder aus", "Transport", {} },
-        { countIn, "Count-In an/aus", "Schaltet den Vorzähler vor der Aufnahme an oder aus", "Transport", {} },
+        { countIn, "Vorzähler an/aus", "Schaltet den Vorzähler vor der Aufnahme an oder aus", "Transport", {} },
         // Bearbeiten
         { undo, "Rückgängig", "Macht den letzten Schritt rückgängig", "Bearbeiten", { key('Z', ctrl) } },
         { redo, "Wiederholen", "Stellt den rückgängig gemachten Schritt wieder her", "Bearbeiten", { key('Y', ctrl), key('Z', ctrl | shift) } },
@@ -54,7 +54,7 @@ const std::vector<CommandDefinition>& commandDefinitions()
         // Live-Rig
         { wahMouse, "Wah-Pedal per Maus an/aus", "Die vertikale Mausposition steuert das Wah-Pedal (oben Toe, unten Heel)", "Live-Rig", { key('W') }, false },
         // Spuren
-        { newTrack, "Neue Audiospur", "Neue Spur mit dem NAM-Rig als Quelle", "Spuren", { key('T', ctrl) } },
+        { newTrack, "Neue Audiospur", "Neue Spur mit dem Live-Rig als Quelle", "Spuren", { key('T', ctrl) } },
         { newDrumTrack, "Neue Drum-Spur", "Neue Spur mit Drumcomputer", "Spuren", { key('T', ctrl | shift) } },
         { newReturnTrack, "Neue Return-Spur", "Neue Return-Spur für Send-Effekte (A–D)", "Spuren", { key('R', ctrl | shift) } },
         { freezeTrack, "Spur einfrieren", "Rechnet Effekte und Instrument der ausgewählten Spur vor und spart Rechenleistung", "Spuren", { key('F', ctrl | shift) } },

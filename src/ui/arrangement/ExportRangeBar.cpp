@@ -17,7 +17,7 @@ constexpr float grab = 7.0f;
 ExportRangeBar::ExportRangeBar(daw::ArrangementController& c, const TimelineComponent& t, int width)
     : controller(c), timeline(t), labelWidth(width)
 {
-    setTooltip(text("Export-Bereich: Anfang und Ende ziehen, Mitte verschiebt, Doppelklick = ganzer Song. "
+    setTooltip(text("Eigener Export-Bereich: Anfang und Ende ziehen, Mitte verschiebt, Doppelklick = wieder ganzer Song (der Balken verschwindet). "
                     "Gilt für Mix, Stems und einzelne Spuren."));
 }
 

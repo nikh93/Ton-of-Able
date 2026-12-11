@@ -175,6 +175,19 @@ struct Accompaniment
     bool operator==(const Accompaniment&) const = default;
 };
 
+/** A drum track that follows the song's parts (as an accompaniment follows the chords):
+    made in a style, and made anew whenever the parts, their dynamics or the tempo change -
+    until its sections or clips are edited by hand. */
+struct DrumFollow
+{
+    juce::String genre;      // a style of grooves::genres
+    int variant = 0;         // which of the style's grooves and fills were rolled
+    bool linked = true;
+    juce::String signature;  // of the sections and clips as generated
+    juce::String source;     // of the song they were generated from
+    bool operator==(const DrumFollow&) const = default;
+};
+
 /** One region of a source file placed on the timeline.
 
     Timeline values (start, length, fades) are in project samples. offset is
@@ -243,6 +256,7 @@ struct Track
     std::shared_ptr<const FrozenRender> frozen;
     std::optional<Accompaniment> accompaniment; // MIDI track generated from the chords
     std::vector<DrumSection> drumSections;      // drum tracks: the parts of the drum arrangement editor
+    std::optional<DrumFollow> drumFollow;       // drum tracks: generated from the song's parts
 
     [[nodiscard]] bool isReturn() const noexcept { return returnSlot >= 0; }
     /** Drum and MIDI tracks: an instrument makes the sound. */

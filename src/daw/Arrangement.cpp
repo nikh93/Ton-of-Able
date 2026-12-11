@@ -802,6 +802,11 @@ juce::ValueTree toValueTree(const ArrangementState& state, const juce::File& pro
                                              .setProperty("crash", section.crash, nullptr), nullptr);
                 node.addChild(sections, -1, nullptr);
             }
+            if (track.drumFollow)
+                node.addChild(juce::ValueTree("DrumFollow").setProperty("genre", track.drumFollow->genre, nullptr)
+                                  .setProperty("variant", track.drumFollow->variant, nullptr).setProperty("linked", track.drumFollow->linked, nullptr)
+                                  .setProperty("signature", track.drumFollow->signature, nullptr).setProperty("source", track.drumFollow->source, nullptr),
+                              -1, nullptr);
         }
         if (track.midi)
         {
@@ -960,6 +965,10 @@ ArrangementState fromValueTree(const juce::ValueTree& root, const juce::File& pr
                                                static_cast<bool>(section.getProperty("crash", true)) });
             if (const auto instrument = node.getChildWithName("Instrument"); instrument.isValid())
                 track.instrument->settings = instrument.createCopy();
+            if (const auto follow = node.getChildWithName("DrumFollow"); follow.isValid())
+                track.drumFollow = DrumFollow { follow.getProperty("genre").toString(), static_cast<int>(follow.getProperty("variant", 0)),
+                                                static_cast<bool>(follow.getProperty("linked", true)), follow.getProperty("signature").toString(),
+                                                follow.getProperty("source").toString() };
         }
         if (const auto fx = node.getChildWithName("Fx"); fx.isValid() && fx.getNumChildren() > 0)
         {

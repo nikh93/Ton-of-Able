@@ -266,7 +266,13 @@ JamTrackPanel::JamTrackPanel(daw::ArrangementController& c, std::function<juce::
     for (const auto& track : state.tracks)
     {
         emptyProject = emptyProject && track.clips.empty();
-        hadDrums = hadDrums || (track.drums && ! track.clips.empty());
+        if (track.drums && ! track.clips.empty() && ! hadDrums)
+        {
+            hadDrums = true;
+            drumTrack = track.id;
+            if (track.drumFollow)
+                drumVariant = track.drumFollow->variant;
+        }
         if (track.accompaniment)
             switch (track.accompaniment->style.layer)
             {
@@ -401,6 +407,12 @@ JamTrackPanel::JamTrackPanel(daw::ArrangementController& c, std::function<juce::
 
     choice(genre, daw::grooves::genres(), 0, text("Groove"), text("Der Stil der Schlagzeug-Grooves. Rock passt zu den Gitarren: geschlossene HiHat zur Strophe, Ride zum Refrain."));
     rows[drums]->addOption(text("Groove"), genre);
+    drumRoll.setButtonText(text("Andere Variante würfeln"));
+    drumRoll.setName(text("Andere Variante würfeln"));
+    drumRoll.setTooltip(text("Andere Grooves und Fills desselben Stils. Die gewählte Variante bleibt, wenn das Schlagzeug später den Songteilen folgt. "
+                             "Im Stil Rock bestimmen die Songteile den Groove; dort ändern sich vor allem die Fills."));
+    drumRoll.onClick = [this] { ++drumVariant; refresh(); };
+    rows[drums]->addOption({}, drumRoll);
 
     choice(guitarRhythm, { text("Durchgehend gedämpft (Palm Mutes)"), text("Nach Songteil: Strophe gedämpft, Refrain offen"), text("Durchgehend offen") }, 1,
            text("Spielweise"), text("Ob die Gitarren die Saiten abdämpfen oder offen anschlagen."));
@@ -463,6 +475,8 @@ int JamTrackPanel::chordBars() const
 
 bool JamTrackPanel::visible(Block block) const
 {
+    if (! edited.isNull())
+        return block == editedBlock;
     if (block == chords || block == drums)
         return true;
     return rock() ? block == rockBass || block == guitars || block == organ : block == pad || block == subBass || block == shimmer || block == space;
@@ -513,6 +527,63 @@ void JamTrackPanel::show(int styleIndex, int scope, int openBlock)
     applyScope(scope);
 }
 
+void JamTrackPanel::showOnly(Block block)
+{
+    for (int index = 0; index < numBlocks; ++index)
+        rows[static_cast<size_t>(index)]->toggle.setToggleState(index == block, juce::dontSendNotification);
+    opened = block;
+    refresh();
+}
+
+void JamTrackPanel::editTrack(const juce::Uuid& trackId)
+{
+    const auto* track = controller.state().findTrack(trackId);
+    if (track == nullptr || ! (track->drums || track->accompaniment))
+        return;
+    auto rockStyle = true;
+    if (track->drums)
+    {
+        editedBlock = drums;
+        drumTrack = trackId;
+        exists[drums] = true;
+        if (track->drumFollow)
+        {
+            genre.setSelectedItemIndex(std::max(0, daw::grooves::genres().indexOf(track->drumFollow->genre)), juce::dontSendNotification);
+            drumVariant = track->drumFollow->variant;
+        }
+    }
+    else
+    {
+        const auto& look = track->accompaniment->style;
+        switch (look.layer)
+        {
+            case Layer::rockBass: editedBlock = rockBass; break;
+            case Layer::guitar: editedBlock = guitars; break;
+            case Layer::organ: editedBlock = organ; break;
+            case Layer::pad: editedBlock = pad; rockStyle = false; break;
+            case Layer::bass: editedBlock = subBass; rockStyle = false; break;
+            case Layer::shimmer: editedBlock = shimmer; rockStyle = false; break;
+        }
+        guitarRhythm.setSelectedItemIndex(juce::jlimit(0, 2, look.rhythm), juce::dontSendNotification);
+        riff.setSelectedItemIndex(juce::jlimit(0, riff.getNumItems() - 1, look.riff), juce::dontSendNotification);
+        padRange.setSelectedItemIndex(juce::jlimit(0, 2, look.range), juce::dontSendNotification);
+        padColour.setSelectedItemIndex(juce::jlimit(0, 2, look.colour), juce::dontSendNotification);
+        shimmerRhythm.setSelectedItemIndex(juce::jlimit(0, 2, look.rhythm), juce::dontSendNotification);
+    }
+    edited = trackId;
+    style.setSelectedItemIndex(rockStyle ? 0 : 1, juce::dontSendNotification);
+    heading.setText(text("Stil ändern: ") + track->name, juce::dontSendNotification);
+    intro.setText(track->drums ? text("Das Schlagzeug folgt den Songteilen und ihrer Dynamik. „Übernehmen“ spielt die Spur neu ein.")
+                               : text("Die Spur folgt den Akkorden. „Übernehmen“ erzeugt sie mit diesen Einstellungen neu."), juce::dontSendNotification);
+    for (auto* component : std::initializer_list<juce::Component*> { &styleLabel, &style, &tempoLabel, &tempo, &scopeLabel, &scopes[0], &scopes[1], &scopes[2] })
+        component->setVisible(false);
+    // What the track is cannot be switched off here; the pad's swell is a choice of its instrument.
+    rows[static_cast<size_t>(editedBlock)]->toggle.setInterceptsMouseClicks(false, false);
+    ok.setButtonText(text("Übernehmen"));
+    setTitle(text("Stil ändern"));
+    showOnly(editedBlock);
+}
+
 void JamTrackPanel::styleChanged()
 {
     // The same amount in the other style.
@@ -554,6 +625,9 @@ daw::ArrangementController::JamRequest JamTrackPanel::request() const
     auto& band = wanted.rock;
     band.drums = on(drums);
     band.drumGenre = genre.getText();
+    if (band.drums && exists[drums])
+        band.drumTrack = drumTrack; // not a second drum track
+    band.drumVariant = drumVariant;
     band.bass = on(rockBass);
     band.guitars = on(guitars);
     band.organ = on(organ);
@@ -600,7 +674,9 @@ void JamTrackPanel::refresh()
                                                     : text("Keine Akkorde – Spuren füllen sich erst, wenn welche dastehen"),
                              on(chords));
     progression->setSong(rolled.sections);
-    rows[drums]->setSummary(again(drums, genre.getText() + text("-Grooves, folgen Songteilen und Dynamik")), on(drums));
+    const auto variantWords = drumVariant > 0 ? dot() + text("Variante ") + juce::String(drumVariant + 1) : juce::String();
+    rows[drums]->setSummary(exists[drums] && on(drums) ? text("spielt die vorhandene Drum-Spur neu ein") + dot() + genre.getText() + text("-Grooves nach Songteilen und Dynamik") + variantWords
+                                                       : again(drums, genre.getText() + text("-Grooves, folgen Songteilen und Dynamik") + variantWords), on(drums));
     rows[rockBass]->setSummary(again(rockBass, on(drums) || hadDrums ? text("spielt mit der Bassdrum") : text("spielt ein Rock-Muster, bis es eine Drum-Spur gibt")), on(rockBass));
     rows[guitars]->setSummary(again(guitars, text("gedoppelt links/rechts") + dot() + text("Riff: ") + shortName(riff.getText())), on(guitars));
     rows[organ]->setSummary(again(organ, text("liegende Akkorde") + dot() + shortName(registration.getText())), on(organ));
@@ -624,14 +700,29 @@ void JamTrackPanel::refresh()
         parts.add(juce::String(bars) + text(" Takte Akkorde"));
     auto tracks = static_cast<int>(wanted.layers.layers.size());
     if (wanted.band)
-        tracks += (wanted.rock.drums ? 1 : 0) + (wanted.rock.bass ? 1 : 0) + (wanted.rock.guitars ? 2 : 0) + (wanted.rock.organ ? 1 : 0);
+        tracks += (wanted.rock.drums && wanted.rock.drumTrack.isNull() ? 1 : 0) + (wanted.rock.bass ? 1 : 0) + (wanted.rock.guitars ? 2 : 0) + (wanted.rock.organ ? 1 : 0);
+    const auto redoDrums = wanted.band && wanted.rock.drums && ! wanted.rock.drumTrack.isNull();
+    if (redoDrums)
+        parts.add(text("Drum-Spur neu"));
     if (tracks > 0)
         parts.add(juce::String(tracks) + (tracks == 1 ? text(" neue Spur") : text(" neue Spuren")));
     if (wanted.layers.space && ! wanted.layers.layers.empty())
         parts.add(text("Hall-Return"));
     if (wanted.bpm > 0.0)
         parts.add(text("Tempo ") + juce::String(static_cast<int>(wanted.bpm)) + " BPM");
-    const auto nothing = wanted.chordSections.empty() && tracks == 0;
+    const auto nothing = wanted.chordSections.empty() && tracks == 0 && ! redoDrums;
+    if (! edited.isNull())
+    {
+        const auto hasOptions = editedBlock == drums || editedBlock == guitars || editedBlock == pad || editedBlock == shimmer;
+        ok.setEnabled(true);
+        swell.setEnabled(false); // a choice of the pad's instrument, made when the track was created
+        result.setText(hasOptions ? text("Erzeugt die Spur neu. Strg+Z nimmt es zurück.")
+                                  : editedBlock == organ ? text("Die Registrierung wählst du am Instrument-Knopf der Spur.")
+                                                         : text("Diese Spur hat keine eigenen Stil-Einstellungen."),
+                       juce::dontSendNotification);
+        layout();
+        return;
+    }
     ok.setEnabled(! nothing);
     result.setText(nothing ? text("Nichts ausgewählt – schalte mindestens einen Baustein ein.")
                            : text("Erzeugt: ") + parts.joinIntoString(", ") + text(". Strg+Z nimmt alles zurück."),
@@ -641,7 +732,7 @@ void JamTrackPanel::refresh()
 
 void JamTrackPanel::layout()
 {
-    auto height = margin + 28 + 24 + 12 + 30 + 10 + 30 + 14;
+    auto height = margin + 28 + 24 + 12 + (edited.isNull() ? 30 + 10 + 30 + 14 : 0);
     for (int block = 0; block < numBlocks; ++block)
     {
         auto& row = *rows[static_cast<size_t>(block)];
@@ -659,6 +750,39 @@ void JamTrackPanel::layout()
 
 void JamTrackPanel::create()
 {
+    if (const auto* track = controller.state().findTrack(edited); track != nullptr)
+    {
+        if (track->drums)
+        {
+            daw::ArrangementController::JamRequest wanted;
+            wanted.band = true;
+            wanted.rock.guitars = wanted.rock.bass = wanted.rock.organ = false;
+            wanted.rock.drums = true;
+            wanted.rock.drumGenre = genre.getText();
+            wanted.rock.drumTrack = edited;
+            wanted.rock.drumVariant = drumVariant;
+            controller.createJamTrack(wanted, text("Schlagzeug neu einspielen"));
+        }
+        else if (track->accompaniment)
+        {
+            auto look = track->accompaniment->style; // keeps the layer and the take
+            if (look.isRock())
+            {
+                look.rhythm = std::max(0, guitarRhythm.getSelectedItemIndex());
+                look.riff = std::max(0, riff.getSelectedItemIndex());
+            }
+            else
+            {
+                look.range = std::max(0, padRange.getSelectedItemIndex());
+                look.colour = std::max(0, padColour.getSelectedItemIndex());
+                look.rhythm = std::max(0, shimmerRhythm.getSelectedItemIndex());
+            }
+            controller.setAccompanimentStyle(edited, look);
+        }
+        if (onDone)
+            onDone();
+        return;
+    }
     auto wanted = request();
     if (wanted.band && wanted.rock.guitars && guitarSound)
     {
@@ -683,18 +807,21 @@ void JamTrackPanel::resized()
     heading.setBounds(area.removeFromTop(28));
     intro.setBounds(area.removeFromTop(24));
     area.removeFromTop(12);
-    auto top = area.removeFromTop(30);
-    styleLabel.setBounds(top.removeFromLeft(70));
-    tempo.setBounds(top.removeFromRight(132));
-    tempoLabel.setBounds(top.removeFromRight(62).withTrimmedLeft(10));
-    style.setBounds(top);
-    area.removeFromTop(10);
-    auto steps = area.removeFromTop(30);
-    scopeLabel.setBounds(steps.removeFromLeft(70));
-    const auto width = steps.getWidth() / 3;
-    for (int index = 0; index < 3; ++index)
-        scopes[index].setBounds(index < 2 ? steps.removeFromLeft(width) : steps);
-    area.removeFromTop(14);
+    if (edited.isNull())
+    {
+        auto top = area.removeFromTop(30);
+        styleLabel.setBounds(top.removeFromLeft(70));
+        tempo.setBounds(top.removeFromRight(132));
+        tempoLabel.setBounds(top.removeFromRight(62).withTrimmedLeft(10));
+        style.setBounds(top);
+        area.removeFromTop(10);
+        auto steps = area.removeFromTop(30);
+        scopeLabel.setBounds(steps.removeFromLeft(70));
+        const auto width = steps.getWidth() / 3;
+        for (int index = 0; index < 3; ++index)
+            scopes[index].setBounds(index < 2 ? steps.removeFromLeft(width) : steps);
+        area.removeFromTop(14);
+    }
     for (auto& row : rows)
         if (row->isVisible())
         {

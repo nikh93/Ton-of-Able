@@ -60,11 +60,11 @@ public:
     void copySelection();
     void cutSelection();
     void paste();
-    void stretchSelection(double ratio);
-    void transposeSelection(double semitones, bool relative);
     void stateChanged();
 
     std::function<void()> onViewChanged;
+    /** Fills a menu with the "new track" entries of the "+ Spur" button. */
+    std::function<void(juce::PopupMenu&)> addNewTrackItems;
     std::function<void()> onSelectionChanged;
     std::function<void(const juce::Uuid& trackId, int pattern)> onOpenDrums;
     /** Drum tracks: the drum arrangement editor (sections, groove library, auto mode) at this bar. */

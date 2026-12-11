@@ -13,11 +13,16 @@ namespace nam::ui
 using Theme = AmberTheme;
 using daw::text;
 
+namespace
+{
+constexpr int firstOwnModelId = 5000, importEntryId = 9001;
+}
+
 TrackFxComponent::TrackFxComponent(daw::ArrangementController& c, const juce::Uuid& id, Sources s)
     : controller(c), trackId(id), sources(std::move(s))
 {
     insertMode.setButtonText(text("Insert (nachträglich)"));
-    printMode.setButtonText("Print (bei Aufnahme)");
+    printMode.setButtonText("Mit aufnehmen");
     fromLiveRig.setButtonText(text("Live-Rig übernehmen"));
     insertMode.setTooltip(text("Die Spur wird trocken aufgenommen; die Kette läuft bei der Wiedergabe und bleibt jederzeit änderbar."));
     printMode.setTooltip(text("Die Kette wird beim Aufnehmen in die Datei eingerechnet (wie ein Amp vor dem Mikro). Abhören läuft ebenfalls über die Kette."));
@@ -35,8 +40,12 @@ TrackFxComponent::TrackFxComponent(daw::ArrangementController& c, const juce::Uu
         label->setFont(juce::FontOptions(13.0f));
     }
 
-    fill(amp, sources.amps, "Kein NAM-Amp");
+    fillAmps();
     fill(ir, sources.irs, "Kein IR");
+    ir.addSeparator();
+    ir.addItem(text("IR-Dateien importieren …"), importEntryId);
+    configuration.setTextWhenNothingSelected(text("Konfiguration"));
+    configuration.setTextWhenNoChoicesAvailable(text("–"));
     fill(pedal, sources.pedals, "Kein NAM-Pedal");
 
     active.onClick = [this] { enabled = active.getToggleState(); publish(); };
@@ -75,37 +84,15 @@ TrackFxComponent::TrackFxComponent(daw::ArrangementController& c, const juce::Uu
                 chainblocks::togglePluginBlock(sound, *rig, id);
         }
         else
+            if (id == "pedal")
+            sound.namPedalBypassed = sound.namPedalPath.isEmpty() || ! sound.namPedalBypassed;
+        else
             chainblocks::toggleBuiltin(sound, id);
         enabled = true;
         showState();
         publish();
     };
-    chainStrip.onOpen = [this](const juce::String& id)
-    {
-        const std::pair<const char*, int> cards[] { { "drive", 0 }, { "autoWah", 1 }, { "chorus", 2 }, { "delay", 3 },
-                                                    { "reverb", 4 }, { "compressor", 5 }, { "wah", 6 } };
-        for (const auto& [card, index] : cards)
-            if (id == card)
-                return effects.showCard(index);
-        if (id == "amp") return amp.showPopup();
-        if (id == "ir") return ir.showPopup();
-        if (id == "pedal") return pedal.showPopup();
-        const auto* node = sound.layout.find(id);
-        auto* rig = trackChain();
-        if (node == nullptr || node->kind != "vst3" || rig == nullptr)
-            return;
-        if (const auto existing = pluginWindows.find(id); existing != pluginWindows.end())
-        {
-            existing->second->setVisible(true);
-            existing->second->toFront(true);
-            return;
-        }
-        juce::String error;
-        if (auto window = chainblocks::openPluginWindow(*rig, id, error))
-            pluginWindows[id] = std::move(window);
-        else
-            modeInfo.setText(error, juce::dontSendNotification);
-    };
+    chainStrip.onOpen = [this](const juce::String& id) { openBlock(id, true); };
     chainStrip.onLayoutChanged = [this](const chain::Layout& layout)
     {
         sound.layout = layout;
@@ -123,19 +110,47 @@ TrackFxComponent::TrackFxComponent(daw::ArrangementController& c, const juce::Uu
     chainViewport.setScrollBarThickness(8);
     amp.onChange = [this]
     {
-        const auto index = amp.getSelectedItemIndex() - 1;
-        sound.namId = index >= 0 ? sources.amps[static_cast<size_t>(index)].id : juce::String();
-        sound.namBypassed = sound.namId.isEmpty();
-        namOn.setToggleState(! sound.namBypassed, juce::dontSendNotification);
+        const auto chosen = amp.getSelectedId();
+        if (chosen == importEntryId)
+        {
+            showAmp(); // the entry is an action, not a choice
+            return importFiles(true);
+        }
+        juce::String id;
+        if (juce::isPositiveAndBelow(chosen - firstOwnModelId, static_cast<int>(ownModels.size())))
+            id = sources.amps[static_cast<size_t>(ownModels[static_cast<size_t>(chosen - firstOwnModelId)])].id;
+        else if (juce::isPositiveAndBelow(chosen - 2, ampGroups.size()))
+        {
+            // An amp of the collection: its first configuration, the others in the box beside it.
+            fillConfigurations(ampGroups[chosen - 2]);
+            if (! configurationChoices.empty())
+                id = sources.amps[static_cast<size_t>(configurationChoices.front())].id;
+        }
+        sound.namId = id;
+        sound.namBypassed = id.isEmpty();
+        enabled = true;
+        publish();
+    };
+    configuration.onChange = [this]
+    {
+        const auto index = configuration.getSelectedId() - 1;
+        if (! juce::isPositiveAndBelow(index, static_cast<int>(configurationChoices.size())))
+            return;
+        sound.namId = sources.amps[static_cast<size_t>(configurationChoices[static_cast<size_t>(index)])].id;
+        sound.namBypassed = false;
         enabled = true;
         publish();
     };
     ir.onChange = [this]
     {
-        const auto index = ir.getSelectedItemIndex() - 1;
-        sound.irId = index >= 0 ? sources.irs[static_cast<size_t>(index)].id : juce::String();
+        if (ir.getSelectedId() == importEntryId)
+        {
+            select(ir, sources.irs, sound.irId);
+            return importFiles(false);
+        }
+        const auto index = ir.getSelectedId() - 2;
+        sound.irId = juce::isPositiveAndBelow(index, static_cast<int>(sources.irs.size())) ? sources.irs[static_cast<size_t>(index)].id : juce::String();
         sound.irBypassed = sound.irId.isEmpty();
-        irOn.setToggleState(! sound.irBypassed, juce::dontSendNotification);
         enabled = true;
         publish();
     };
@@ -146,8 +161,8 @@ TrackFxComponent::TrackFxComponent(daw::ArrangementController& c, const juce::Uu
         sound.namPedalBypassed = sound.namPedalPath.isEmpty();
         publish();
     };
-    namOn.onClick = [this] { sound.namBypassed = ! namOn.getToggleState(); publish(); };
-    irOn.onClick = [this] { sound.irBypassed = ! irOn.getToggleState(); publish(); };
+    for (auto* box : { &pedal, &amp, &configuration, &ir })
+        box->setTooltip(text("Ein- und ausgeschaltet wird am Block in der Signalkette (LED)."));
 
     const auto setupKnob = [this](RotaryParameterControl& knob, float SoundState::* field)
     {
@@ -163,19 +178,15 @@ TrackFxComponent::TrackFxComponent(daw::ArrangementController& c, const juce::Uu
 
     pitch.onChange = [this](const PitchShiftComponent::Settings& settings)
     {
-        sound.pitchBypassed = settings.bypassed;
         sound.pitchSemitones = settings.semitones;
         sound.pitchMix = settings.mix;
         sound.pitchFormantPreserved = settings.formantPreserved;
         sound.pitchHighQuality = settings.highQuality;
         sound.pitchAnalogOctave = settings.analogOctave;
-        if (! settings.bypassed)
-            enabled = true;
         publish();
     };
-    graphicEq.onChange = [this](bool bypassed, const GraphicEqComponent::Bands& bands)
+    graphicEq.onChange = [this](bool, const GraphicEqComponent::Bands& bands)
     {
-        sound.graphicEqBypassed = bypassed;
         sound.graphicEqDb = bands;
         publish();
     };
@@ -193,18 +204,62 @@ TrackFxComponent::TrackFxComponent(daw::ArrangementController& c, const juce::Uu
         publish();
     };
 
-    for (auto* component : std::initializer_list<juce::Component*> { &title, &active, &insertMode, &printMode, &fromLiveRig, &amp, &ir, &pedal,
-                                                                      &namOn, &irOn, &modeInfo, &chainViewport, &inputGain, &bass, &mid, &treble, &outputGain,
-                                                                      &pitch, &graphicEq, &effects })
+    for (auto* component : std::initializer_list<juce::Component*> { &title, &active, &insertMode, &printMode, &fromLiveRig, &amp, &configuration, &ir, &pedal,
+                                                                      &modeInfo, &chainViewport, &inputGain, &bass, &mid, &treble, &outputGain, &effects })
         addAndMakeVisible(*component);
+    // As in the rig: the chain selects, its LEDs switch, the panel on the right edits one block.
+    effects.setSingleMode(true);
+    pitch.setPowerVisible(false);
+    pitch.getProperties().set("editorHeight", 236);
+    graphicEq.setPowerVisible(false);
+    graphicEq.getProperties().set("editorHeight", 340);
 
     loadFromTrack();
-    setSize(1080, 900);
+    openBlock("drive", false);
+    setSize(1080, 640);
 }
 
 TrackFxComponent::~TrackFxComponent()
 {
     pluginWindows.clear(); // before the chain could go away
+}
+
+void TrackFxComponent::openBlock(const juce::String& id, bool openWindows)
+{
+    chainStrip.setSelected(id);
+    editedBlock = id;
+    const std::pair<const char*, int> cards[] { { "drive", 0 }, { "autoWah", 1 }, { "chorus", 2 }, { "delay", 3 },
+                                                { "reverb", 4 }, { "compressor", 5 }, { "wah", 6 } };
+    for (const auto& [card, index] : cards)
+        if (id == card)
+            return effects.showCard(index);
+    const auto* node = sound.layout.find(id);
+    const auto inCard = text("Auswahl und Klangregler stehen links in der Amp-Karte.");
+    if (id == "pitch") effects.showCustom(&pitch, "PITCH", ! sound.pitchBypassed);
+    else if (id == "geq") effects.showCustom(&graphicEq, "GRAPHIC EQ", ! sound.graphicEqBypassed);
+    else if (id == "pedal") effects.showCustom(nullptr, "NAM-PEDAL", sound.namPedalPath.isNotEmpty() && ! sound.namPedalBypassed, inCard);
+    else if (id == "amp" || id == "ampEq") effects.showCustom(nullptr, "AMP", ! sound.namBypassed, inCard);
+    else if (id == "ir") effects.showCustom(nullptr, "BOX / IR", ! sound.irBypassed, inCard);
+    else if (node != nullptr && node->kind == "vst3")
+    {
+        effects.showCustom(nullptr, "VST3-PLUGIN", ! node->bypassed, text("Das Plugin zeigt seine Einstellungen in einem eigenen Fenster. Ein Klick auf den Block öffnet es wieder."));
+        auto* rig = trackChain();
+        if (! openWindows || rig == nullptr)
+            return;
+        if (const auto existing = pluginWindows.find(id); existing != pluginWindows.end())
+        {
+            existing->second->setVisible(true);
+            existing->second->toFront(true);
+            return;
+        }
+        juce::String error;
+        if (auto window = chainblocks::openPluginWindow(*rig, id, error))
+            pluginWindows[id] = std::move(window);
+        else
+            modeInfo.setText(error, juce::dontSendNotification);
+    }
+    else
+        effects.showCustom(nullptr, id.toUpperCase(), node == nullptr || ! node->bypassed, text("Rechtsklick auf den Block zeigt seine Einstellungen."));
 }
 
 RigChain* TrackFxComponent::trackChain() const
@@ -220,6 +275,95 @@ juce::String TrackFxComponent::nameOf(const std::vector<Choice>& choices, const 
         if (choice.id == id && id.isNotEmpty())
             return choice.name;
     return {};
+}
+
+void TrackFxComponent::fillAmps()
+{
+    amp.clear(juce::dontSendNotification);
+    ampGroups.clear();
+    ownModels.clear();
+    amp.addItem("Kein NAM-Amp", 1);
+    for (size_t index = 0; index < sources.amps.size(); ++index)
+    {
+        const auto& choice = sources.amps[index];
+        if (choice.group.isEmpty())
+            ownModels.push_back(static_cast<int>(index));
+        else if (! ampGroups.contains(choice.group))
+        {
+            ampGroups.add(choice.group);
+            amp.addItem(choice.group, ampGroups.size() + 1);
+        }
+    }
+    if (! ownModels.empty())
+    {
+        amp.addSeparator();
+        amp.addSectionHeading("Eigene Modelle");
+        for (size_t index = 0; index < ownModels.size(); ++index)
+            amp.addItem(sources.amps[static_cast<size_t>(ownModels[index])].name, firstOwnModelId + static_cast<int>(index));
+    }
+    amp.addSeparator();
+    amp.addItem(text("NAM-Dateien importieren …"), importEntryId);
+}
+
+void TrackFxComponent::fillConfigurations(const juce::String& group)
+{
+    configuration.clear(juce::dontSendNotification);
+    configurationChoices.clear();
+    if (group.isNotEmpty())
+        for (size_t index = 0; index < sources.amps.size(); ++index)
+            if (sources.amps[index].group == group)
+            {
+                configurationChoices.push_back(static_cast<int>(index));
+                configuration.addItem(sources.amps[index].name, static_cast<int>(configurationChoices.size()));
+            }
+    configuration.setEnabled(! configurationChoices.empty());
+}
+
+void TrackFxComponent::showAmp()
+{
+    amp.setSelectedId(1, juce::dontSendNotification);
+    fillConfigurations({});
+    for (size_t index = 0; index < sources.amps.size(); ++index)
+    {
+        const auto& choice = sources.amps[index];
+        if (choice.id != sound.namId || sound.namId.isEmpty())
+            continue;
+        if (choice.group.isEmpty())
+        {
+            for (size_t own = 0; own < ownModels.size(); ++own)
+                if (ownModels[own] == static_cast<int>(index))
+                    amp.setSelectedId(firstOwnModelId + static_cast<int>(own), juce::dontSendNotification);
+        }
+        else
+        {
+            amp.setSelectedId(ampGroups.indexOf(choice.group) + 2, juce::dontSendNotification);
+            fillConfigurations(choice.group);
+            for (size_t entry = 0; entry < configurationChoices.size(); ++entry)
+                if (configurationChoices[entry] == static_cast<int>(index))
+                    configuration.setSelectedId(static_cast<int>(entry) + 1, juce::dontSendNotification);
+        }
+        break;
+    }
+}
+
+void TrackFxComponent::importFiles(bool nam)
+{
+    if (! sources.importFiles)
+        return;
+    sources.importFiles(nam, [safe = juce::Component::SafePointer<TrackFxComponent>(this)]
+    {
+        if (safe == nullptr || ! safe->sources.reload)
+            return;
+        // The lists with what was imported; the callbacks stay.
+        auto fresh = safe->sources.reload();
+        safe->sources.amps = std::move(fresh.amps);
+        safe->sources.irs = std::move(fresh.irs);
+        safe->fillAmps();
+        fill(safe->ir, safe->sources.irs, "Kein IR");
+        safe->ir.addSeparator();
+        safe->ir.addItem(text("IR-Dateien importieren …"), importEntryId);
+        safe->showState();
+    });
 }
 
 void TrackFxComponent::fill(juce::ComboBox& box, const std::vector<Choice>& choices, const juce::String& none)
@@ -265,11 +409,9 @@ void TrackFxComponent::showState()
     active.setToggleState(enabled, juce::dontSendNotification);
     insertMode.setToggleState(! print, juce::dontSendNotification);
     printMode.setToggleState(print, juce::dontSendNotification);
-    select(amp, sources.amps, sound.namId);
+    showAmp();
     select(ir, sources.irs, sound.irId);
     select(pedal, sources.pedals, sound.namPedalBypassed ? juce::String() : sound.namPedalPath);
-    namOn.setToggleState(! sound.namBypassed, juce::dontSendNotification);
-    irOn.setToggleState(! sound.irBypassed, juce::dontSendNotification);
     inputGain.setValue(sound.inputGainDb, juce::dontSendNotification);
     bass.setValue(sound.bassDb, juce::dontSendNotification);
     mid.setValue(sound.midDb, juce::dontSendNotification);
@@ -278,6 +420,15 @@ void TrackFxComponent::showState()
     graphicEq.setValues(sound.graphicEqBypassed, sound.graphicEqDb);
     pitch.setSettings({ sound.pitchBypassed, sound.pitchSemitones, sound.pitchMix, sound.pitchFormantPreserved, sound.pitchHighQuality, sound.pitchAnalogOctave });
     effects.setState(sound);
+    {
+        const auto* node = sound.layout.find(editedBlock);
+        if (editedBlock == "pitch") effects.setCustomOn(! sound.pitchBypassed);
+        else if (editedBlock == "geq") effects.setCustomOn(! sound.graphicEqBypassed);
+        else if (editedBlock == "pedal") effects.setCustomOn(sound.namPedalPath.isNotEmpty() && ! sound.namPedalBypassed);
+        else if (editedBlock == "amp" || editedBlock == "ampEq") effects.setCustomOn(! sound.namBypassed);
+        else if (editedBlock == "ir") effects.setCustomOn(! sound.irBypassed);
+        else if (node != nullptr && ! node->isBuiltin()) effects.setCustomOn(! node->bypassed);
+    }
     const auto stripHeight = chainStrip.preferredHeight();
     chainStrip.setLayout(sound.layout);
     if (chainStrip.preferredHeight() != stripHeight)
@@ -287,7 +438,7 @@ void TrackFxComponent::showState()
                          ? text("Return-Spur: die Kette bearbeitet, was die Spuren per SEND schicken – Hall/Delay hier auf 100 % Mix lassen.")
                          : track != nullptr && track->inputChannel < 0
                          ? text("Rig-Spur: aufgenommen wird das Live-Rig; diese Kette wirkt zusätzlich als Insert bei der Wiedergabe.")
-                         : print ? text("Print: Effekte werden in die Aufnahme eingerechnet.")
+                         : print ? text("Mit aufnehmen: Effekte werden in die Aufnahme eingerechnet.")
                                  : text("Insert: trocken aufnehmen, Effekte bei der Wiedergabe – nachträglich änderbar."),
                      juce::dontSendNotification);
 }
@@ -305,7 +456,11 @@ void TrackFxComponent::publish()
 void TrackFxComponent::paint(juce::Graphics& g)
 {
     g.fillAll(Theme::surface());
-    Theme::drawInsetCard(g, effects.getBounds().toFloat(), Theme::cardRadius);
+    Theme::drawCard(g, chainCard.toFloat());
+    Theme::drawCaption(g, "SIGNALKETTE", chainCard.reduced(16, 0).removeFromTop(34));
+    Theme::drawCard(g, ampCard.toFloat());
+    Theme::drawCaption(g, text("PEDAL  ·  AMP  ·  KONFIGURATION  ·  BOX"), ampCard.reduced(16, 0).removeFromTop(34));
+    Theme::drawCard(g, effects.getBounds().toFloat());
 }
 
 void TrackFxComponent::resized()
@@ -323,30 +478,36 @@ void TrackFxComponent::resized()
     modeInfo.setBounds(area.removeFromTop(20));
     area.removeFromTop(8);
 
-    auto selectors = area.removeFromTop(28);
-    const auto third = (selectors.getWidth() - 120) / 3;
-    pedal.setBounds(selectors.removeFromLeft(third).withTrimmedRight(6));
-    namOn.setBounds(selectors.removeFromLeft(60));
-    amp.setBounds(selectors.removeFromLeft(third).withTrimmedRight(6));
-    irOn.setBounds(selectors.removeFromLeft(60));
-    ir.setBounds(selectors);
-    area.removeFromTop(8);
     {
-        const auto stripWidth = chainStrip.preferredWidth(area.getWidth());
-        chainViewport.setBounds(area.removeFromTop(chainStrip.preferredHeight() + (stripWidth > area.getWidth() ? 10 : 0)));
+        const auto inner = area.getWidth() - 32;
+        const auto stripWidth = chainStrip.preferredWidth(inner);
+        const auto stripHeight = chainStrip.preferredHeight() + (stripWidth > inner ? 10 : 0);
+        chainCard = area.removeFromTop(34 + stripHeight + 14);
+        chainViewport.setBounds(chainCard.reduced(16, 0).withTrimmedTop(34).withHeight(stripHeight));
         chainStrip.setSize(stripWidth, chainStrip.preferredHeight());
     }
-    area.removeFromTop(8);
+    area.removeFromTop(10);
 
-    auto knobs = area.removeFromTop(124);
+    // Left the amp card, right the editor of the block selected in the chain.
+    effects.setBounds(area.removeFromRight(juce::jlimit(380, 440, area.getWidth() * 2 / 5)));
+    area.removeFromRight(10);
+    ampCard = area;
+    auto card = ampCard.reduced(16, 0);
+    card.removeFromTop(34);
+    auto selectors = card.removeFromTop(30);
+    const auto quarter = (selectors.getWidth() - 24) / 4;
+    pedal.setBounds(selectors.removeFromLeft(quarter));
+    selectors.removeFromLeft(8);
+    amp.setBounds(selectors.removeFromLeft(quarter));
+    selectors.removeFromLeft(8);
+    configuration.setBounds(selectors.removeFromLeft(quarter));
+    selectors.removeFromLeft(8);
+    ir.setBounds(selectors);
+    card.removeFromTop(14);
+    card.removeFromBottom(14);
+    auto knobs = card.withSizeKeepingCentre(card.getWidth(), juce::jmin(card.getHeight(), 190));
     const auto cell = knobs.getWidth() / 5;
     for (auto* knob : { &inputGain, &bass, &mid, &treble, &outputGain })
         knob->setBounds(knobs.removeFromLeft(cell).reduced(4));
-    area.removeFromTop(8);
-    auto left = area.removeFromLeft(area.getWidth() / 2).withTrimmedRight(8);
-    pitch.setBounds(left.removeFromTop(200));
-    left.removeFromTop(8);
-    graphicEq.setBounds(left);
-    effects.setBounds(area.withTrimmedLeft(4));
 }
 } // namespace nam::ui

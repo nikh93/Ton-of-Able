@@ -7,7 +7,9 @@
 
 namespace nam::ui
 {
-/** The lead sheet above the tracks: one chord per bar or per half bar.
+/** The lead sheet above the tracks. On top the song's parts as a strip: drag a part to move
+    it, its right edge to change its length, click it for its dynamics. Below one chord per
+    bar or per half bar.
     Click a bar and type ("Am7", "G/H"; two chords such as "Am G" split the
     bar), Enter keeps it, Tab goes on to the next bar, Esc cancels;
     right-click switches between whole and half bars or clears. */
@@ -26,6 +28,12 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseMove(const juce::MouseEvent&) override;
+
+    /** Height of the strip with the song's parts, and of the whole bar. */
+    static constexpr int stripHeight = 20, preferredHeight = 48;
 
 private:
     class Editor;
@@ -41,12 +49,20 @@ private:
     void commit(bool moveOn);
     void cancel();
     void showMenu(double bar);
+    /** The part whose box in the strip holds x, or -1. */
+    [[nodiscard]] int sectionAt(float x) const;
+    void showSectionMenu(int part, int bar);
+    [[nodiscard]] static juce::String dynamicsName(const daw::ChordSection&);
 
     daw::ArrangementController& controller;
     const TimelineComponent& timeline;
     int labelWidth;
     std::unique_ptr<Editor> editor;
     double editBar = 0.0, editLength = 1.0;
+    // A part being moved or resized in the strip.
+    int dragPart = -1, dragFirstBar = 0, dragBars = 0, dragLow = 0, dragHigh = 0;
+    bool dragResizes = false, dragMoved = false;
+    double dragStartBar = 0.0;
     std::tuple<double, double, size_t, double> painted {};
 };
 } // namespace nam::ui

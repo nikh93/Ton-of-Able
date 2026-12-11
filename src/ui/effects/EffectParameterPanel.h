@@ -15,10 +15,13 @@ class GlassEffectSurface final : public juce::Component
 {
 public:
     void setActive(bool shouldBeActive) { if (active != shouldBeActive) { active = shouldBeActive; repaint(); } }
+    /** Plain surfaces draw nothing: the editor of one block sits directly on its panel. */
+    void setPlain(bool shouldBePlain) { plain = shouldBePlain; repaint(); }
     void paint(juce::Graphics&) override;
 
 private:
     bool active = false;
+    bool plain = false;
 };
 /** Card headers (left-aligned title with an expand chevron) and on/off switches. */
 class GlassHeaderLook final : public juce::LookAndFeel_V4
@@ -37,6 +40,16 @@ public:
     /** Opens one effect card and scrolls it into view (0 Drive, 1 Auto-Wah, 2 Chorus,
         3 Delay, 4 Reverb, 5 Kompressor, 6 Wah-Pedal). */
     void showCard(int index);
+    /** Block editor mode: the panel shows the settings of exactly one block
+        of the signal chain instead of a list of cards. The chain's LED is the
+        on/off switch, so the cards' own switches and headers are gone. */
+    void setSingleMode(bool shouldBeSingle);
+    /** Single mode: shows another block's editor (pitch, graphic EQ ...) in
+        the panel, or with a null component only a hint. Not owned. */
+    void showCustom(juce::Component* editor, const juce::String& title, bool on, const juce::String& hint = {});
+    /** Single mode: the on/off state shown beside the custom editor's title. */
+    void setCustomOn(bool on);
+    [[nodiscard]] bool showsCustom(const juce::Component* editor) const noexcept { return single && customTitle.isNotEmpty() && custom == editor; }
     ~EffectParameterPanel() override;
 
     void setState(const SoundState& state,
@@ -70,6 +83,10 @@ private:
     SoundState currentState;
     SoundState lastPublishedState;
     void updateCardLabels();
+    bool single = false;
+    juce::Component::SafePointer<juce::Component> custom;
+    juce::String customTitle, customHint;
+    bool customOn = false;
     int expandedCard = -1; // all cards start collapsed: the list shows every effect and whether it is on
     juce::TextButton driveCard { "DRIVE" }, wahCard { "AUTO-WAH" }, chorusCard { "CHORUS" }, delayCard { "DELAY" }, reverbCard { "REVERB" }, compressorCard { "KOMPRESSOR" }, wahPedalCard { "WAH-PEDAL" };
     juce::Component cardContent;

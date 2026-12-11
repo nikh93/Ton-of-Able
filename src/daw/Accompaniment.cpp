@@ -1368,13 +1368,16 @@ juce::Uuid addRockDrums(ArrangementState& state)
     return addDrums(state, "Rock");
 }
 
-juce::Uuid addDrums(ArrangementState& state, const juce::String& genre)
+namespace
+{
+/** The drums of the song as it stands: sections and the patterns they need (none: no song). */
+grooves::AutoResult drumsFor(const ArrangementState& state, const juce::String& genre, int variant)
 {
     const auto form = songForm(state);
     if (form.bars.empty())
         return {};
     const auto steps = grooves::stepsPerBar(state);
-    juce::Random random(20240417); // the same song gives the same drums
+    juce::Random random(20240417 + variant * 7919); // the same song and variant give the same drums
     const auto hasParts = std::any_of(state.chordSections.begin(), state.chordSections.end(), [](const ChordSection& part) { return part.bars > 0; });
     auto result = hasParts ? grooves::autoFill(state.chordSections, steps, random, genre)
                            : grooves::autoFill(form.firstBar, static_cast<int>(form.bars.size()), steps, random, genre);
@@ -1489,18 +1492,69 @@ juce::Uuid addDrums(ArrangementState& state, const juce::String& genre)
         result.sections = shaped;
     }
 
-    auto track = edit::makeDrumTrack(state, text("Drums (") + result.genre + ")");
-    track.humanise = true;
-    track.mixer->volumeDb = rockDrumVolumeDb;
-    const auto id = track.id;
-    const auto index = edit::addTrack(state, std::move(track));
-    auto& added = state.tracks[static_cast<size_t>(index)];
+    return result;
+}
+
+/** What the drums are made from: when this changes, a linked drum track is made anew. */
+juce::String drumSource(const ArrangementState& state, const juce::String& genre, int variant)
+{
+    juce::String text;
+    text << genre << '|' << variant << '|' << grooves::stepsPerBar(state) << '|' << juce::String(TimeGrid::of(state).samplesPerBar(), 3) << '|';
+    for (const auto& part : state.chordSections)
+        text << part.name << ':' << part.firstBar << ':' << part.bars << ':' << juce::String(part.level, 3) << ':' << juce::String(part.levelEnd, 3) << ';';
+    const auto form = songForm(state);
+    text << '|' << form.firstBar << ':' << static_cast<int>(form.bars.size()) << '|';
+    for (const auto energy : form.bars)
+        text << static_cast<int>(energy);
+    return juce::String::toHexString(text.hashCode64());
+}
+
+void writeDrums(ArrangementState& state, int index, const grooves::AutoResult& result, int variant)
+{
+    auto& track = state.tracks[static_cast<size_t>(index)];
+    track.clips.clear();
     for (const auto& pattern : result.patterns)
-        grooves::ensurePattern(added, pattern);
-    added.drumSections = result.sections;
+        grooves::ensurePattern(track, pattern);
+    track.drumSections = result.sections;
     for (const auto& section : result.sections)
         grooves::apply(state, index, section);
-    return id;
+    auto& written = state.tracks[static_cast<size_t>(index)];
+    written.drumFollow = DrumFollow { result.genre, variant, true, drumSignature(written, state.sampleRate), drumSource(state, result.genre, variant) };
+}
+} // namespace
+
+juce::String drumSignature(const Track& track, double sampleRate)
+{
+    // Seconds instead of samples: survives a new sample rate.
+    juce::String text;
+    const auto seconds = [&](juce::int64 samples) { return juce::String(static_cast<double>(samples) / std::max(1.0, sampleRate), 3); };
+    for (const auto& section : track.drumSections)
+        text << section.name << ':' << section.firstBar << ':' << section.bars << ':' << section.groove << ':' << section.fill << ':'
+             << section.fillEvery << ':' << (section.crash ? 1 : 0) << ';';
+    text << '|';
+    for (const auto& clip : track.clips)
+        text << seconds(clip.start) << ':' << seconds(clip.length) << ':' << clip.pattern << ';';
+    return juce::String::toHexString(text.hashCode64()) + "/" + juce::String(track.clips.size());
+}
+
+juce::Uuid addDrums(ArrangementState& state, const juce::String& genre, const juce::Uuid& replace, int variant)
+{
+    const auto result = drumsFor(state, genre, variant);
+    if (result.sections.empty())
+        return {};
+    // An existing drum track is played anew (its mix and kit stay), else a track is added.
+    auto index = replace.isNull() ? -1 : state.trackIndex(replace);
+    if (index >= 0 && ! state.tracks[static_cast<size_t>(index)].drums)
+        index = -1;
+    if (index < 0)
+    {
+        auto track = edit::makeDrumTrack(state, text("Drums (") + result.genre + ")");
+        track.humanise = true;
+        track.mixer->volumeDb = rockDrumVolumeDb;
+        index = edit::addTrack(state, std::move(track));
+    }
+    writeDrums(state, index, result, variant);
+    return state.tracks[static_cast<size_t>(index)].id;
 }
 
 juce::StringArray riffNames()
@@ -1591,6 +1645,24 @@ void regenerate(ArrangementState& state, Track& track)
 
 void update(ArrangementState& state)
 {
+    // The drums first: the rock bass plays with their kick drum.
+    for (size_t index = 0; index < state.tracks.size(); ++index)
+    {
+        auto& track = state.tracks[index];
+        if (! track.drums || ! track.drumFollow || ! track.drumFollow->linked)
+            continue;
+        if (drumSignature(track, state.sampleRate) != track.drumFollow->signature)
+        {
+            track.drumFollow->linked = false; // edited by hand: the drums are the user's now
+            continue;
+        }
+        const auto genre = track.drumFollow->genre;
+        const auto variant = track.drumFollow->variant;
+        if (drumSource(state, genre, variant) == track.drumFollow->source)
+            continue;
+        if (const auto result = drumsFor(state, genre, variant); ! result.sections.empty())
+            writeDrums(state, static_cast<int>(index), result, variant);
+    }
     for (auto& track : state.tracks)
     {
         if (! track.accompaniment || ! track.accompaniment->linked)
@@ -1683,7 +1755,8 @@ BandAdded addBand(ArrangementState& state, const BandRequest& request, std::vect
     };
     // The drums first: the bass plays with their kick drum.
     if (request.drums)
-        if (const auto id = addDrums(state, request.drumGenre.isNotEmpty() ? request.drumGenre : juce::String("Rock")); id != juce::Uuid())
+        if (const auto id = addDrums(state, request.drumGenre.isNotEmpty() ? request.drumGenre : juce::String("Rock"), request.drumTrack, request.drumVariant);
+            id != juce::Uuid() && id != request.drumTrack)
             ids.push_back(id);
     if (request.bass)
         add(AccompanimentStyle::Layer::rockBass, 0, layerName(AccompanimentStyle::Layer::rockBass) + text(" (Akkorde)"),

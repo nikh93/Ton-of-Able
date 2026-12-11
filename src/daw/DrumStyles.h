@@ -32,6 +32,9 @@ int ensurePattern(Track&, const DrumPattern&);
 void clearRange(ArrangementState&, int trackIndex, juce::int64 from, juce::int64 to);
 /** Writes a section onto a drum track; its patterns must exist on the track (the crash variant is added). */
 void apply(ArrangementState&, int trackIndex, const DrumSection&);
+/** Replaces a drum track's sections and its clips with them: what moved, changed or went away
+    leaves its old bars empty, what is new or changed is written; the rest stays as it is. */
+void setSections(ArrangementState&, int trackIndex, std::vector<DrumSection>);
 
 /** Auto mode: a style (random unless given), a verse and a chorus groove with
     fills, sections of eight bars (four for short songs) - verse, verse,

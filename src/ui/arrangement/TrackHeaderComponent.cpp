@@ -76,7 +76,7 @@ TrackHeaderComponent::TrackHeaderComponent(daw::ArrangementController& c, const 
                 track->monitorInput = ! track->monitorInput;
         });
     };
-    fx.setTooltip(text("Eigene Effektkette dieser Spur: NAM, IR, EQ, Graphic EQ, Effekte – Insert oder Print"));
+    fx.setTooltip(text("Eigene Effektkette dieser Spur: NAM, IR, EQ, Graphic EQ, Effekte – als Insert oder mit aufgenommen"));
     fx.onClick = [this] { if (onOpenFx) onOpenFx(id); };
     drums.setTooltip(text("Step-Sequencer und Klangquelle dieser Drum-Spur öffnen"));
     drums.onClick = [this] { if (onOpenDrums) onOpenDrums(id); };
@@ -100,8 +100,9 @@ TrackHeaderComponent::TrackHeaderComponent(daw::ArrangementController& c, const 
     reampBadge.onClick = [this] { controller.setReampSource({}); };
     addChildComponent(reampBadge);
     chordBadge.setButtonText(text("AKKORDE"));
-    chordBadge.setTooltip(text("Begleitung aus der Akkordleiste: Die Noten folgen jeder Akkordänderung. Klick: Stil ändern. "
-                               "Noten von Hand bearbeiten löst die Verknüpfung."));
+    accompanimentTip = text("Begleitung aus der Akkordleiste: Die Noten folgen jeder Akkordänderung. Klick: Stil ändern. "
+                               "Noten von Hand bearbeiten löst die Verknüpfung.");
+    chordBadge.setTooltip(accompanimentTip);
     chordBadge.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff6fc0a4));
     chordBadge.setColour(juce::TextButton::textColourOffId, Theme::onText());
     chordBadge.onClick = [this] { if (onEditAccompaniment) onEditAccompaniment(id); };
@@ -111,7 +112,7 @@ TrackHeaderComponent::TrackHeaderComponent(daw::ArrangementController& c, const 
     role.setInterceptsMouseClicks(false, false);
     addChildComponent(role);
 
-    input.setTooltip(text("Aufnahmequelle: NAM-Rig (bearbeitet) oder ein trockener Eingang des Interfaces"));
+    input.setTooltip(text("Aufnahmequelle: Live-Rig (bearbeitet) oder ein trockener Eingang des Interfaces"));
     input.onChange = [this]
     {
         const auto index = input.getSelectedItemIndex();
@@ -156,10 +157,15 @@ void TrackHeaderComponent::refresh(const daw::Track& track, const std::vector<da
     const auto nowReamping = source != nullptr && source->id == track.id && ! nowFrozen;
     if (isDrumTrack != track.drums || isMidiTrack != track.midi || isReturnTrack != track.isReturn() || frozen != nowFrozen
         || freezing != nowFreezing || reamping != nowReamping
-        || linkedToChords != (track.accompaniment && track.accompaniment->linked) || generated != track.accompaniment.has_value())
+        || linkedToChords != ((track.accompaniment && track.accompaniment->linked) || (track.drumFollow && track.drumFollow->linked))
+        || generated != (track.accompaniment.has_value() || track.drumFollow.has_value()))
     {
-        linkedToChords = track.accompaniment && track.accompaniment->linked;
-        generated = track.accompaniment.has_value();
+        linkedToChords = (track.accompaniment && track.accompaniment->linked) || (track.drumFollow && track.drumFollow->linked);
+        generated = track.accompaniment.has_value() || track.drumFollow.has_value();
+        chordBadge.setButtonText(text(track.drums ? "SONGTEILE" : "AKKORDE"));
+        chordBadge.setTooltip(track.drums ? text("Schlagzeug aus den Songteilen: Es folgt jeder Änderung an Songteilen, Dynamik und Tempo. Klick: Stil ändern oder neu würfeln. "
+                                                 "Wer Abschnitte oder Clips von Hand ändert, löst die Verknüpfung.")
+                                          : accompanimentTip);
         isMidiTrack = track.midi;
         arm.setTooltip(track.midi ? text("Scharf: die MIDI-Keyboards spielen diese Spur, die Aufnahme nimmt Noten auf")
                                   : text("Aufnahme scharf schalten"));
@@ -283,7 +289,7 @@ void TrackHeaderComponent::resized()
         square(reampBadge, 56);
     chordBadge.setVisible(linkedToChords);
     if (linkedToChords)
-        square(chordBadge, 62);
+        square(chordBadge, isDrumTrack ? 78 : 62);
     top.removeFromRight(3);
     name.setBounds(top.withTrimmedLeft(-4));
 
@@ -364,18 +370,19 @@ void TrackHeaderComponent::showMenu()
         if (generated)
         {
             menu.addSeparator();
-            menu.addItem(11, text("Begleitung: Stil ändern …"));
+            menu.addItem(11, isDrumTrack ? text("Schlagzeug: Stil ändern oder neu würfeln …") : text("Begleitung: Stil ändern …"));
             if (linkedToChords)
-                menu.addItem(13, text("Von den Akkorden lösen (Noten behalten)"));
+                menu.addItem(13, isDrumTrack ? text("Von den Songteilen lösen (Clips behalten)") : text("Von den Akkorden lösen (Noten behalten)"));
             else
-                menu.addItem(12, text("Wieder aus den Akkorden erzeugen (eigene Änderungen gehen verloren)"));
+                menu.addItem(12, isDrumTrack ? text("Wieder den Songteilen folgen (eigene Änderungen gehen verloren)")
+                                             : text("Wieder aus den Akkorden erzeugen (eigene Änderungen gehen verloren)"));
         }
         menu.addSeparator();
         const auto* track = controller.state().findTrack(id);
         const auto hasRender = track != nullptr && track->frozen != nullptr;
-        menu.addItem(6, text("Spur einfrieren"), ! frozen && ! freezing);
-        menu.addItem(9, text("Spur auftauen"), hasRender && ! freezing);
-        menu.addItem(7, text("Einfrieren und in Audio umwandeln"), ! freezing);
+        // One entry that toggles: ticked while the track plays its frozen render.
+        menu.addItem(frozen ? 9 : 6, text("Spur eingefroren"), ! freezing && (frozen ? hasRender : true), frozen);
+        menu.addItem(7, text("In Audio umwandeln"), ! freezing);
     }
     menu.addSeparator();
     menu.addItem(4, text("Spur löschen"));

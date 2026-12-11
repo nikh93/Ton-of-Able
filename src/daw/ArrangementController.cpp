@@ -865,6 +865,8 @@ void ArrangementController::relinkAccompaniment(const juce::Uuid& trackId)
     {
         if (auto* track = state.findTrack(trackId); track != nullptr && track->accompaniment)
             accompaniment::regenerate(state, *track);
+        else if (track != nullptr && track->drumFollow)
+            accompaniment::addDrums(state, track->drumFollow->genre, trackId, track->drumFollow->variant);
     });
 }
 
@@ -874,6 +876,8 @@ void ArrangementController::unlinkAccompaniment(const juce::Uuid& trackId)
     {
         if (auto* track = state.findTrack(trackId); track != nullptr && track->accompaniment)
             track->accompaniment->linked = false;
+        else if (track != nullptr && track->drumFollow)
+            track->drumFollow->linked = false;
     });
 }
 
@@ -909,7 +913,7 @@ void ArrangementController::setPatternAudition(const juce::Uuid& trackId, int pa
 
 std::vector<ArrangementController::InputChoice> ArrangementController::availableInputs() const
 {
-    std::vector<InputChoice> inputs { { -1, "NAM-Rig (bearbeitet, Stereo)" } };
+    std::vector<InputChoice> inputs { { -1, "Live-Rig (bearbeitet, Stereo)" } };
     if (auto* device = devices.getCurrentAudioDevice())
     {
         const auto names = device->getInputChannelNames();

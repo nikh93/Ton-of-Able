@@ -7,7 +7,6 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "TimelineComponent.h"
-#include "AccompanimentPanel.h"
 #include "JamTrackPanel.h"
 #include "ChordProgressionEditor.h"
 #include "ChordTrackBar.h"
@@ -49,9 +48,9 @@ public:
     /** Effect settings of the rock accompaniment's guitars: an amp model and a cabinet for the left (0) and right (1) one. */
     std::function<juce::ValueTree(int side)> createGuitarSound;
     /** "Jam-Track erstellen": chord progression, drums and the tracks that play the chords, as much as wanted. */
-    void openJamTrack();
-    /** "Begleitung aus Akkorden": creates tracks (null id) or edits one accompaniment track. */
-    void openAccompaniment(const juce::Uuid& trackId);
+    /** onlyBlock: a JamTrackPanel::Block that alone is switched on and opened, or -1. */
+    void openJamTrack(int onlyBlock = -1, const juce::Uuid& editTrack = {});
+    /** editTrack: a generated track whose style is changed ("Stil ändern") instead of making new ones. */
     /** The chord progression editor (sections, library, auto mode), starting at bar. */
     void openProgressionEditor(int bar);
     /** The drum arrangement editor of a drum track, starting at bar. */
@@ -83,14 +82,16 @@ private:
     void exportTo(bool stems, const juce::Uuid& singleTrack = juce::Uuid::null());
     void showProjectMenu();
     void showAddTrackMenu(juce::Component& target);
+    void addNewTrackItems(juce::PopupMenu& menu);
     void openProject();
     void saveProject(bool forceChooser);
-    void chooseFfmpeg();
-    void editLatencyOffset();
 
     daw::ArrangementController& controller;
     TimelineComponent timeline { controller };
     ExportRangeBar exportRange { controller, timeline, headerWidth };
+    /** What an export renders; the bar shows only for a range of its own. */
+    enum class ExportScope { song, loop, custom };
+    ExportScope exportScope = ExportScope::song;
     ChordTrackBar chordBar { controller, timeline, headerWidth };
     std::unique_ptr<HeaderColumn> headerColumn;
     std::vector<std::unique_ptr<TrackHeaderComponent>> headers;
@@ -98,7 +99,41 @@ private:
 
     IconButton toStart { Icon::toStart }, play { Icon::play }, stopButton { Icon::stop }, record { Icon::record };
     IconButton loop { Icon::loop }, metronome { Icon::metronome }, countIn { Icon::countIn };
-    juce::Label position, clock, bpmLabel { {}, "BPM" }, bpm, masterLabel { {}, "MASTER" };
+    /** Tempo as a field: a click types, dragging up/down and the wheel change it. */
+    struct TempoField final : juce::Label
+    {
+        std::function<void()> onDragStart, onDragEnd;
+        std::function<void(int steps)> onDragSteps;
+        std::function<void(int direction)> onWheel;
+        void mouseDown(const juce::MouseEvent& event) override { dragging = false; juce::Label::mouseDown(event); }
+        void mouseDrag(const juce::MouseEvent& event) override
+        {
+            if (isBeingEdited() || std::abs(event.getDistanceFromDragStartY()) < 4 && ! dragging)
+                return;
+            if (! dragging && onDragStart)
+                onDragStart();
+            dragging = true;
+            if (onDragSteps)
+                onDragSteps(-event.getDistanceFromDragStartY() / 4);
+        }
+        void mouseUp(const juce::MouseEvent& event) override
+        {
+            if (dragging && onDragEnd)
+                onDragEnd();
+            else if (! dragging)
+                juce::Label::mouseUp(event);
+            dragging = false;
+        }
+        void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) override
+        {
+            if (onWheel && wheel.deltaY != 0.0f && ! isBeingEdited())
+                onWheel(wheel.deltaY > 0.0f ? 1 : -1);
+        }
+        bool dragging = false;
+    };
+    juce::Label position, clock, bpmLabel { {}, "BPM" }, masterLabel { {}, "MASTER" };
+    TempoField bpm;
+    double tempoDragOrigin = 120.0;
     juce::ComboBox signature, snap;
     juce::Slider master { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     IconButton pointerTool { Icon::pointer }, splitTool { Icon::scissors }, stretchTool { Icon::stretch };

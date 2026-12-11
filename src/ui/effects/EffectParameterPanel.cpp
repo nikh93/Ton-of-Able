@@ -127,16 +127,60 @@ EffectParameterPanel::~EffectParameterPanel()
 void EffectParameterPanel::previewExpanded(int index)
 {
     stopTimer();
+    if (single && index < 0)
+        index = 0;
     expandedCard = index;
     for (int i=0; i<numCards; ++i) openness[i] = i == index ? 1.f : 0.f;
     resized();
-    cardViewport.setViewPosition(0, juce::jmax(0, index) * (headerHeight + cardGap));
+    cardViewport.setViewPosition(0, single ? 0 : juce::jmax(0, index) * (headerHeight + cardGap));
 }
 
 void EffectParameterPanel::showCard(int index)
 {
+    if (single)
+    {
+        if (custom != nullptr)
+            custom->setVisible(false);
+        custom = nullptr;
+        customTitle.clear();
+        customHint.clear();
+    }
     previewExpanded(juce::jlimit(0, numCards - 1, index));
     updateCardLabels();
+    repaint();
+}
+
+void EffectParameterPanel::setSingleMode(bool shouldBeSingle)
+{
+    single = shouldBeSingle;
+    for (auto& surface : surfaces)
+        surface.setPlain(single);
+    if (single && expandedCard < 0)
+        expandedCard = 0;
+    previewExpanded(expandedCard);
+}
+
+void EffectParameterPanel::showCustom(juce::Component* editor, const juce::String& title, bool on, const juce::String& hint)
+{
+    if (custom != nullptr && custom != editor)
+        custom->setVisible(false);
+    custom = editor;
+    customTitle = title;
+    customHint = hint;
+    customOn = on;
+    if (editor != nullptr)
+        addAndMakeVisible(*editor);
+    resized();
+    repaint();
+}
+
+void EffectParameterPanel::setCustomOn(bool on)
+{
+    if (customOn != on)
+    {
+        customOn = on;
+        repaint();
+    }
 }
 
 void EffectParameterPanel::animateTo(int index)
@@ -160,6 +204,8 @@ void EffectParameterPanel::timerCallback()
 
 void GlassEffectSurface::paint(juce::Graphics& g)
 {
+    if (plain)
+        return;
     const auto r = getLocalBounds().toFloat();
     AmberTheme::drawInsetCard(g, r, 9.0f, active);
     if (active)
@@ -509,16 +555,60 @@ int EffectParameterPanel::expandedHeight(int card) const
 void EffectParameterPanel::paint(juce::Graphics& g)
 {
     // The owner draws the surface behind the panel; here only the title.
-    AmberTheme::drawCaption(g, "EFFEKTE", getLocalBounds().reduced(18, 0).removeFromTop(40));
+    if (! single)
+    {
+        AmberTheme::drawCaption(g, "EFFEKTE", getLocalBounds().reduced(18, 0).removeFromTop(40));
+        return;
+    }
+    // One block of the chain: its name, and whether its LED is on.
+    const bool bypass[] = { currentState.driveBypassed, currentState.autoWahBypassed, currentState.chorusBypassed, currentState.delayBypassed, currentState.reverbBypassed, currentState.compressorBypassed, currentState.pedalWahBypassed };
+    const char* names[] = { "DRIVE", "AUTO-WAH", "CHORUS", "DELAY", "REVERB", "KOMPRESSOR", "WAH-PEDAL" };
+    const auto showingCustom = customTitle.isNotEmpty();
+    const auto card = juce::jlimit(0, numCards - 1, expandedCard);
+    const auto title = showingCustom ? customTitle : juce::String(names[card]);
+    const auto on = showingCustom ? customOn : ! bypass[card];
+    auto header = getLocalBounds().reduced(18, 0).removeFromTop(40);
+    AmberTheme::drawLed(g, header.removeFromLeft(14).toFloat().withSizeKeepingCentre(9.0f, 9.0f), on, AmberTheme::amber());
+    header.removeFromLeft(8);
+    const auto titleWidth = juce::roundToInt(juce::GlyphArrangement::getStringWidth(AmberTheme::captionFont(), title)) + 16;
+    AmberTheme::drawCaption(g, title, header.removeFromLeft(juce::jmin(titleWidth, header.getWidth())));
+    g.setColour(AmberTheme::faintText());
+    g.setFont(AmberTheme::font(12.5f));
+    g.drawText(on ? juce::String() : juce::String(juce::CharPointer_UTF8("aus \xe2\x80\x93 die LED des Blocks in der Kette schaltet ein")),
+               header, juce::Justification::centredLeft, true);
+    if (showingCustom && custom == nullptr && customHint.isNotEmpty())
+    {
+        g.setColour(AmberTheme::subduedText());
+        g.setFont(AmberTheme::font(13.5f));
+        g.drawFittedText(customHint, getLocalBounds().reduced(28, 0).withTrimmedTop(52).removeFromTop(120), juce::Justification::topLeft, 6);
+    }
 }
 
 void EffectParameterPanel::resized()
 {
     updateCardLabels();
     cardViewport.setBounds(getLocalBounds().reduced(12, 0).withTrimmedTop(40).withTrimmedBottom(12));
+    const auto showingCustom = single && customTitle.isNotEmpty();
+    cardViewport.setVisible(! showingCustom);
+    if (showingCustom)
+    {
+        if (custom != nullptr)
+        {
+            auto area = cardViewport.getBounds().reduced(4, 0);
+            const auto wanted = custom->getProperties().getWithDefault("editorHeight", 0);
+            custom->setBounds(static_cast<int>(wanted) > 0 ? area.removeFromTop(juce::jmin(area.getHeight(), static_cast<int>(wanted))) : area);
+            custom->setVisible(true);
+        }
+        return;
+    }
+    const auto head = single ? 0 : headerHeight;
+    if (single)
+        for (int i = 0; i < numCards; ++i)
+            openness[i] = i == expandedCard ? 1.0f : 0.0f;
     int total = 0;
     for (int i = 0; i < numCards; ++i)
-        total += headerHeight + cardGap + juce::roundToInt(static_cast<float>(expandedHeight(i)) * openness[i]);
+        if (! single || i == expandedCard)
+            total += head + cardGap + juce::roundToInt(static_cast<float>(expandedHeight(i)) * openness[i]);
     const auto scrolls = total - cardGap > cardViewport.getHeight();
     cardContent.setSize(juce::jmax(240, cardViewport.getWidth() - (scrolls ? 13 : 0)), total);
     auto area = cardContent.getLocalBounds();
@@ -545,15 +635,20 @@ void EffectParameterPanel::resized()
     parameters[5].addAndMakeVisible(compressorPreAmp);
     for (int i=0; i<numCards; ++i)
     {
+        surfaces[i].setVisible(! single || i == expandedCard);
+        if (! surfaces[i].isVisible())
+            continue;
         const auto fullHeight = expandedHeight(i);
         const int height = juce::roundToInt(static_cast<float>(fullHeight) * openness[i]);
-        surfaces[i].setBounds(area.removeFromTop(headerHeight + height));
-        auto header = surfaces[i].getLocalBounds().removeFromTop(headerHeight).reduced(4, 0);
+        surfaces[i].setBounds(area.removeFromTop(head + height));
+        auto header = surfaces[i].getLocalBounds().removeFromTop(head).reduced(4, 0);
         surfaces[i].addAndMakeVisible(*cards[i]);
+        cards[i]->setVisible(! single);
+        power[i].setVisible(! single);
         power[i].setBounds(header.removeFromRight(52));
         cards[i]->setBounds(header);
         cards[i]->setColour(juce::TextButton::textColourOffId, power[i].getToggleState() ? AmberTheme::amberBright() : AmberTheme::text());
-        reveals[i].setBounds(10, headerHeight, surfaces[i].getWidth() - 20, height);
+        reveals[i].setBounds(single ? 0 : 10, head, surfaces[i].getWidth() - (single ? 0 : 20), height);
         reveals[i].setVisible(height>0);
         parameters[i].setBounds(0, 0, reveals[i].getWidth(), fullHeight);
         parameters[i].setAlpha(.25f+.75f*openness[i]);

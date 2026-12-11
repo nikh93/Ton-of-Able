@@ -36,6 +36,10 @@ public:
     enum Block { chords, drums, rockBass, guitars, organ, pad, subBass, shimmer, space, numBlocks };
     /** For previews and tests: the style (0 rock band, 1 atmospheric), how much (0 ... 2), an opened block (or -1). */
     void show(int style, int scope, int openBlock);
+    /** Only this block switched on and its options opened: "Neu würfeln …" of the editors. */
+    void showOnly(Block);
+    /** "Stil ändern" of a generated track: only its block and its options; "Übernehmen" makes the track anew. */
+    void editTrack(const juce::Uuid& trackId);
     /** What "Erzeugen" would ask for. */
     [[nodiscard]] daw::ArrangementController::JamRequest request() const;
 
@@ -64,6 +68,7 @@ private:
     std::function<juce::ValueTree(int)> guitarSound;
     bool hadChords = false, hadDrums = false, tempoTouched = false, emptyProject = true;
     std::array<bool, numBlocks> exists {};
+    juce::Uuid drumTrack { juce::Uuid::null() }; // the drum track that is there: switched on, the drums are made anew on it
     daw::harmony::AutoResult rolled;
     juce::Random random;
 
@@ -73,7 +78,10 @@ private:
     juce::TextButton scopes[3];
     // The options of the blocks (before the rows, which refer to them).
     juce::ComboBox tonic, mode, length, dynamics, genre, guitarRhythm, riff, registration, padRange, padColour, shimmerRhythm;
-    juce::TextButton roll;
+    juce::TextButton roll, drumRoll;
+    int drumVariant = 0;       // another roll of the drum style's grooves and fills
+    juce::Uuid edited { juce::Uuid::null() }; // "Stil ändern": the track, else null
+    Block editedBlock = chords;
     std::unique_ptr<Preview> progression; // the song in parts: its dynamics as a curve, its chords
     juce::ToggleButton swell;
     std::array<std::unique_ptr<Row>, numBlocks> rows;

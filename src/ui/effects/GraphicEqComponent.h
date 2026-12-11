@@ -16,6 +16,8 @@ public:
 
     GraphicEqComponent();
     void setValues(bool bypassed, const Bands& db);
+    /** Hides the own on/off switch where the block's LED in the signal chain switches. */
+    void setPowerVisible(bool shouldShow) { power.setVisible(shouldShow); resized(); }
     [[nodiscard]] bool isBypassed() const noexcept { return ! power.getToggleState(); }
     [[nodiscard]] Bands values() const noexcept { return gains; }
 

@@ -321,31 +321,6 @@ void TimelineComponent::duplicateSelection()
     repaint();
 }
 
-void TimelineComponent::stretchSelection(double ratio)
-{
-    if (selection.isEmpty())
-        return;
-    const auto ids = selection;
-    controller.perform("Time-Stretch " + percent(ratio), [&](daw::ArrangementState& state)
-    {
-        for (const auto& id : ids)
-            daw::edit::setStretchRatio(state, id, ratio);
-    });
-}
-
-void TimelineComponent::transposeSelection(double semitones, bool relative)
-{
-    if (selection.isEmpty())
-        return;
-    const auto ids = selection;
-    controller.perform("Transponieren", [&](daw::ArrangementState& state)
-    {
-        for (const auto& id : ids)
-            if (const auto* clip = state.findClip(id))
-                daw::edit::setPitch(state, id, relative ? clip->pitchSemitones + semitones : semitones);
-    });
-}
-
 //==============================================================================
 void TimelineComponent::paint(juce::Graphics& g)
 {
@@ -1177,26 +1152,6 @@ void TimelineComponent::showTakeMenu(const juce::Uuid& clipId)
 void TimelineComponent::showClipMenu(const daw::Clip& clip, juce::int64 at)
 {
     const auto id = clip.id;
-    juce::PopupMenu stretch;
-    for (const auto ratio : { 0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0 })
-        stretch.addItem(percent(ratio), [this, ratio] { stretchSelection(ratio); });
-    stretch.addSeparator();
-    stretch.addItem(text("An ganze Takte anpassen"), [this, id]
-    {
-        const auto* c = controller.state().findClip(id);
-        if (c == nullptr)
-            return;
-        const auto bar = controller.grid().samplesPerBar();
-        const auto bars = std::max(1.0, std::round(static_cast<double>(c->length) / bar));
-        stretchSelection(c->stretchRatio * bars * bar / static_cast<double>(c->length));
-    });
-
-    juce::PopupMenu pitch;
-    for (const auto semitones : { -12.0, -5.0, -2.0, -1.0, 1.0, 2.0, 5.0, 12.0 })
-        pitch.addItem((semitones > 0 ? "+" : "") + juce::String(semitones, 0) + text(" Halbtöne"), [this, semitones] { transposeSelection(semitones, true); });
-    pitch.addSeparator();
-    pitch.addItem(text("Zurücksetzen"), [this] { transposeSelection(0.0, false); });
-
     juce::PopupMenu menu;
     if (clip.isPattern())
     {
@@ -1232,16 +1187,11 @@ void TimelineComponent::showClipMenu(const daw::Clip& clip, juce::int64 at)
         menu.addSeparator();
     }
     menu.addItem(text("Hier teilen"), [this, id, at] { controller.perform("Teilen", [&](daw::ArrangementState& s) { daw::edit::split(s, id, at); }); });
-    menu.addItem("Duplizieren\tCtrl+D", [this] { duplicateSelection(); });
-    menu.addItem("Kopieren\tCtrl+C", [this] { copySelection(); });
-    menu.addItem("Ausschneiden\tCtrl+X", [this] { cutSelection(); });
+    menu.addItem("Duplizieren\tStrg+D", [this] { duplicateSelection(); });
+    menu.addItem("Kopieren\tStrg+C", [this] { copySelection(); });
+    menu.addItem("Ausschneiden\tStrg+X", [this] { cutSelection(); });
     menu.addItem(text("Löschen\tEntf"), [this] { deleteSelection(); });
     menu.addSeparator();
-    if (! clip.isGenerated())
-    {
-        menu.addSubMenu("Time-Stretch (Rubber Band)", stretch);
-        menu.addSubMenu("Transponieren (Rubber Band)", pitch);
-    }
     menu.addItem("Fades entfernen", [this]
     {
         const auto ids = selection;
@@ -1249,14 +1199,14 @@ void TimelineComponent::showClipMenu(const daw::Clip& clip, juce::int64 at)
     });
     menu.addSeparator();
     if (! clip.isGenerated())
-        menu.addItem(text("Eigenschaften …"), [this, id] { showClipProperties(id); });
+        menu.addItem(text("Eigenschaften … (Gain, Time-Stretch, Transponieren)"), [this, id] { showClipProperties(id); });
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition());
 }
 
 void TimelineComponent::showLaneMenu(int track, juce::int64 at)
 {
     juce::PopupMenu menu;
-    menu.addItem(text("Einfügen\tCtrl+V"), ! clipboard().empty(), false, [this, at]
+    menu.addItem(text("Einfügen\tStrg+V"), ! clipboard().empty(), false, [this, at]
     {
         controller.locate(at);
         paste();
@@ -1290,10 +1240,13 @@ void TimelineComponent::showLaneMenu(int track, juce::int64 at)
         });
         menu.addSeparator();
     }
-    menu.addItem("Neue Spur (Rig)", [this] { controller.addTrack({}, -1); });
-    menu.addItem("Neue Drum-Spur", [this] { controller.addDrumTrack(); });
-    menu.addItem("Neue MIDI-Spur", [this] { controller.addMidiTrack(); });
-    menu.addItem("Neue Spur (Eingang 1, dry)", [this] { controller.addTrack({}, 0); });
+    if (addNewTrackItems)
+    {
+        // The same list as "+ Spur", so there is one wording and one set of track kinds.
+        juce::PopupMenu tracks;
+        addNewTrackItems(tracks);
+        menu.addSubMenu(text("Neue Spur"), tracks);
+    }
     menu.addItem(text("Abspielposition hierher"), [this, at] { controller.locate(at); });
     if (track >= 0 && track < static_cast<int>(controller.state().tracks.size()))
         menu.addItem("Loop auf diesen Takt", [this, at]
@@ -1314,7 +1267,39 @@ void TimelineComponent::showClipProperties(const juce::Uuid& id)
     window->addTextEditor("name", clip->name, "Name");
     window->addTextEditor("gain", juce::String(clip->gainDb, 1), "Gain (dB)");
     window->addTextEditor("stretch", juce::String(clip->stretchRatio * 100.0, 2), text("Time-Stretch (%) – Rubber Band"));
+    // The presets that used to be context submenus: picking one fills the field above.
+    juce::StringArray stretchPresets { text("Vorgabe wählen …") };
+    static constexpr double ratios[] { 0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0 };
+    for (const auto ratio : ratios)
+        stretchPresets.add(percent(ratio));
+    stretchPresets.add(text("An ganze Takte anpassen"));
+    window->addComboBox("stretchPreset", stretchPresets);
     window->addTextEditor("pitch", juce::String(clip->pitchSemitones, 2), text("Transponieren (Halbtöne)"));
+    juce::StringArray pitchPresets { text("Vorgabe wählen …") };
+    static constexpr int steps[] { -12, -7, -5, -2, -1, 0, 1, 2, 5, 7, 12 };
+    for (const auto step : steps)
+        pitchPresets.add((step > 0 ? "+" : "") + juce::String(step) + text(" Halbtöne"));
+    window->addComboBox("pitchPreset", pitchPresets);
+    if (auto* box = window->getComboBoxComponent("stretchPreset"))
+        box->onChange = [window, box, barLength = controller.grid().samplesPerBar(), length = clip->length, current = clip->stretchRatio]
+        {
+            const auto index = box->getSelectedItemIndex() - 1;
+            if (index < 0)
+                return;
+            auto ratio = index < static_cast<int>(std::size(ratios)) ? ratios[index] : 0.0;
+            if (ratio <= 0.0) // whole bars
+                ratio = current * std::max(1.0, std::round(static_cast<double>(length) / barLength)) * barLength / static_cast<double>(length);
+            if (auto* editor = window->getTextEditor("stretch"))
+                editor->setText(juce::String(ratio * 100.0, 2));
+        };
+    if (auto* box = window->getComboBoxComponent("pitchPreset"))
+        box->onChange = [window, box]
+        {
+            const auto index = box->getSelectedItemIndex() - 1;
+            if (index >= 0 && index < static_cast<int>(std::size(steps)))
+                if (auto* editor = window->getTextEditor("pitch"))
+                    editor->setText(juce::String(steps[index]));
+        };
     window->addButton("OK", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Abbrechen", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     window->enterModalState(true, juce::ModalCallbackFunction::create([this, safe = juce::Component::SafePointer<TimelineComponent>(this), window, id](int result)
@@ -1325,17 +1310,29 @@ void TimelineComponent::showClipProperties(const juce::Uuid& id)
         const auto gain = juce::jlimit(-48.0f, 24.0f, window->getTextEditorContents("gain").getFloatValue());
         const auto ratio = window->getTextEditorContents("stretch").getDoubleValue() / 100.0;
         const auto pitch = window->getTextEditorContents("pitch").getDoubleValue();
+        // Stretch and pitch reach every selected clip, as the context submenus did.
+        auto targets = selection.contains(id) ? selection : juce::Array<juce::Uuid> { id };
         controller.perform("Clip-Eigenschaften", [&](daw::ArrangementState& s)
         {
+            const auto* edited = s.findClip(id);
+            const auto stretchChanged = edited != nullptr && ratio > 0.0 && std::abs(edited->stretchRatio - ratio) > 1.0e-6;
+            const auto pitchChanged = edited != nullptr && std::abs(edited->pitchSemitones - pitch) > 1.0e-6;
             if (auto* c = s.findClip(id))
             {
                 if (name.isNotEmpty())
                     c->name = name;
                 c->gainDb = gain;
             }
-            if (ratio > 0.0)
-                daw::edit::setStretchRatio(s, id, ratio);
-            daw::edit::setPitch(s, id, pitch);
+            for (const auto& target : targets)
+            {
+                const auto* c = s.findClip(target);
+                if (c == nullptr || c->isGenerated())
+                    continue;
+                if (stretchChanged)
+                    daw::edit::setStretchRatio(s, target, ratio);
+                if (pitchChanged)
+                    daw::edit::setPitch(s, target, pitch);
+            }
         });
     }), true);
 }

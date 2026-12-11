@@ -214,6 +214,22 @@ void clearRange(ArrangementState& state, int trackIndex, juce::int64 from, juce:
             edit::remove(state, id);
 }
 
+void setSections(ArrangementState& state, int trackIndex, std::vector<DrumSection> next)
+{
+    if (! juce::isPositiveAndBelow(trackIndex, static_cast<int>(state.tracks.size())))
+        return;
+    const auto before = state.tracks[static_cast<size_t>(trackIndex)].drumSections;
+    const auto samplesPerBar = TimeGrid::of(state).samplesPerBar();
+    const auto barStart = [&](int bar) { return static_cast<juce::int64>(std::llround(bar * samplesPerBar)); };
+    for (const auto& old : before)
+        if (old.bars > 0 && std::find(next.begin(), next.end(), old) == next.end())
+            clearRange(state, trackIndex, barStart(old.firstBar), barStart(old.firstBar + old.bars));
+    for (const auto& section : next)
+        if (std::find(before.begin(), before.end(), section) == before.end())
+            apply(state, trackIndex, section);
+    state.tracks[static_cast<size_t>(trackIndex)].drumSections = std::move(next);
+}
+
 void apply(ArrangementState& state, int trackIndex, const DrumSection& section)
 {
     if (! juce::isPositiveAndBelow(trackIndex, static_cast<int>(state.tracks.size())) || section.bars <= 0)
