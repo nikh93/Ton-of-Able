@@ -2050,7 +2050,7 @@ void MainComponent::paint(juce::Graphics& g)
         brand.removeFromLeft(11);
         g.setColour(Theme::text());
         g.setFont(Theme::font(16.5f, true).withExtraKerningFactor(0.13f));
-        g.drawText("TON OF ABLE", brand, juce::Justification::centredLeft, false);
+        g.drawText("JAMFOUNDRY", brand, juce::Justification::centredLeft, false);
     }
 
     // Status bar.

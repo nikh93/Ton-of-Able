@@ -12,7 +12,7 @@
 class NamTestProgramApplication final : public juce::JUCEApplication
 {
 public:
-    const juce::String getApplicationName() override { return "Ton of Able"; }
+    const juce::String getApplicationName() override { return "JamFoundry"; }
     const juce::String getApplicationVersion() override { return "0.1.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 

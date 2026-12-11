@@ -1,14 +1,17 @@
-Ton of Able - Gitarren-Amp-Modeler und Mehrspur-Recorder (Windows 10/11, 64 Bit)
-=================================================================================
+JamFoundry - Gitarren-Amp-Modeler und Mehrspur-Recorder (Windows 10/11, 64 Bit)
+===============================================================================
 
 Installation
 ------------
-Installer: "Ton-of-Able-...-setup.exe" ausfuehren. Er installiert nach
-C:\Programme\Ton of Able (oder auf Wunsch nur fuer dich, ohne Adminrechte),
+Installer: "JamFoundry-...-setup.exe" ausfuehren. Er installiert nach
+C:\Programme\JamFoundry (oder auf Wunsch nur fuer dich, ohne Adminrechte),
 legt einen Startmenue-Eintrag an, auf Wunsch ein Desktop-Symbol, verknuepft
 .tonproj-Projekte und kann die Supermassive-Presets einrichten.
-Deinstallieren: Windows-Einstellungen > Apps > Ton of Able. Einstellungen,
-Projekte und der Modellordner unter Dokumente\Ton of Able bleiben erhalten.
+Deinstallieren: Windows-Einstellungen > Apps > JamFoundry. Einstellungen,
+Projekte und der Modellordner unter Dokumente\JamFoundry bleiben erhalten.
+Bis v0.3.0 hiess das Programm "Ton of Able": Der Installer aktualisiert eine
+solche Installation, alte Projekte lassen sich weiter oeffnen, und ein
+vorhandener Ordner Dokumente\Ton of Able wird weiter benutzt.
 
 Der Installer ist nicht signiert. Windows SmartScreen meldet deshalb
 "Der Computer wurde durch Windows geschuetzt": "Weitere Informationen" und
@@ -16,7 +19,7 @@ dann "Trotzdem ausfuehren" klicken.
 
 Ohne Installation (ZIP):
 1. Den ganzen Ordner irgendwohin entpacken (z. B. Desktop).
-2. "Ton of Able.exe" starten.
+2. "JamFoundry.exe" starten.
    Die exe, der Ordner "resources", ffmpeg.exe und die Plugins muessen im
    selben Ordner bleiben.
 
@@ -106,7 +109,7 @@ NAM-Modelle
 - "NAM importieren" nimmt mehrere Dateien oder ganze Ordner auf einmal.
   .nam-Dateien kann man auch ins Fenster ziehen.
 - Importierte Modelle werden in den Modellordner kopiert:
-  Dokumente\Ton of Able\Modelle (NAM und IR). Was du dort selbst
+  Dokumente\JamFoundry\Modelle (NAM und IR). Was du dort selbst
   hineinlegst, wird beim Start uebernommen.
 
 Plugins

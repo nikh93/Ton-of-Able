@@ -1,15 +1,15 @@
-Ton of Able unter Linux
-=======================
+JamFoundry unter Linux
+======================
 
 Starten
 -------
 AppImage: ausfuehrbar machen und starten
-  chmod +x Ton-of-Able-*-x86_64.AppImage
-  ./Ton-of-Able-*-x86_64.AppImage
+  chmod +x JamFoundry-*-x86_64.AppImage
+  ./JamFoundry-*-x86_64.AppImage
 Braucht libfuse2 (Ubuntu/Debian: sudo apt install libfuse2). Ohne FUSE:
-  ./Ton-of-Able-*-x86_64.AppImage --appimage-extract-and-run
+  ./JamFoundry-*-x86_64.AppImage --appimage-extract-and-run
 
-tar.gz: entpacken und im Ordner "Ton of Able" ./ton-of-able starten.
+tar.gz: entpacken und im Ordner "JamFoundry" ./jamfoundry starten.
 
 Benoetigt werden ALSA, FreeType und Fontconfig - auf Desktop-Systemen
 vorhanden (Ubuntu 22.04 oder neuer bzw. vergleichbar).

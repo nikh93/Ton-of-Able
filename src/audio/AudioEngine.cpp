@@ -1,5 +1,6 @@
 #include "AudioEngine.h"
 
+#include "config/AppPaths.h"
 #include "diagnostics/CrashHandler.h"
 #include "presets/PresetManager.h"
 
@@ -10,13 +11,12 @@
 AudioEngine::AudioEngine()
 {
     keyboardMidi.ensureSize(4096);
-    const auto dataDirectory = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-        .getChildFile("Ton of Able");
+    const auto dataDirectory = apppaths::folderIn(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory));
     dataDirectory.createDirectory();
-    logger.start(dataDirectory.getChildFile("Ton of Able.log"));
+    logger.start(dataDirectory.getChildFile("JamFoundry.log"));
     crashlog::install(logger.file());
     juce::Logger::setCurrentLogger(&juceLogForwarder);
-    logger.log(Logger::Level::info, "Ton of Able started on " + juce::SystemStats::getOperatingSystemName()
+    logger.log(Logger::Level::info, "JamFoundry started on " + juce::SystemStats::getOperatingSystemName()
                + (juce::SystemStats::isOperatingSystem64Bit() ? " (64 bit)" : " (32 bit)") + ", CPU " + juce::SystemStats::getCpuModel()
                + ", build " + juce::String(__DATE__) + " " + juce::String(__TIME__) + ", log " + logger.file().getFullPathName());
     // The initial device selection happens outside the audio callback. One mono

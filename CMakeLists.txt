@@ -14,7 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 if (NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    message(FATAL_ERROR "Ton of Able targets Windows 10/11 and Linux.")
+    message(FATAL_ERROR "JamFoundry targets Windows 10/11 and Linux.")
 endif()
 
 add_subdirectory(third_party/JUCE)
@@ -67,12 +67,12 @@ set(DAW_SOURCES
 )
 
 juce_add_gui_app(NamTestProgram
-    PRODUCT_NAME "Ton of Able"
-    COMPANY_NAME "Ton of Able"
-    BUNDLE_ID "com.tonofable.standalone"
+    PRODUCT_NAME "JamFoundry"
+    COMPANY_NAME "JamFoundry"
+    BUNDLE_ID "com.jamfoundry.standalone"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon.png"
 )
-set_target_properties(NamTestProgram PROPERTIES OUTPUT_NAME "Ton of Able")
+set_target_properties(NamTestProgram PROPERTIES OUTPUT_NAME "JamFoundry")
 
 target_sources(NamTestProgram PRIVATE
     src/Main.cpp
@@ -225,8 +225,8 @@ endif()
 # "Ton Tuner": the tuner as a VST3 plugin, shipped next to the app (and usable in other hosts).
 juce_add_plugin(TonTuner
     PRODUCT_NAME "Ton Tuner"
-    COMPANY_NAME "Ton of Able"
-    BUNDLE_ID de.tonofable.tontuner
+    COMPANY_NAME "JamFoundry"
+    BUNDLE_ID de.jamfoundry.tontuner
     PLUGIN_MANUFACTURER_CODE Tona
     PLUGIN_CODE TTun
     FORMATS VST3
@@ -274,7 +274,7 @@ if (NAM_TEST_PROGRAM_BUILD_TESTS)
     target_include_directories(NamTestProgramTests PRIVATE src third_party/rubberband third_party/NeuralAmpModelerCore
         third_party/NeuralAmpModelerCore/Dependencies/eigen third_party/NeuralAmpModelerCore/Dependencies/nlohmann)
     target_compile_definitions(NamTestProgramTests PRIVATE JUCE_USE_CURL=0 NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST NOMINMAX WIN32_LEAN_AND_MEAN
-        TON_OF_ABLE_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources")
+        JAMFOUNDRY_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources")
     target_link_libraries(NamTestProgramTests PRIVATE
         juce::juce_audio_devices
         juce::juce_audio_processors

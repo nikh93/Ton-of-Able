@@ -1,6 +1,7 @@
 #include "ArrangementController.h"
 
 #include "Accompaniment.h"
+#include "config/AppPaths.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1223,8 +1224,7 @@ int ArrangementController::finishMidiRecording()
 juce::File ArrangementController::defaultProjectFile()
 {
     const auto name = "Projekt " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S");
-    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
-        .getChildFile("Ton of Able").getChildFile("Projekte").getChildFile(name).getChildFile(name + ".tonproj");
+    return apppaths::documentsFolder().getChildFile("Projekte").getChildFile(name).getChildFile(name + ".tonproj");
 }
 
 void ArrangementController::newProject()
@@ -1253,8 +1253,8 @@ juce::Result ArrangementController::openProject(const juce::File& file)
     if (xml == nullptr)
         return juce::Result::fail("Projekt konnte nicht gelesen werden: " + file.getFullPathName());
     const auto tree = juce::ValueTree::fromXml(*xml);
-    if (! tree.hasType("TonOfAbleProject"))
-        return juce::Result::fail("Keine Ton-of-Able-Projektdatei: " + file.getFileName());
+    if (! apppaths::isProject(tree))
+        return juce::Result::fail("Keine JamFoundry-Projektdatei: " + file.getFileName());
     if (audio.isRecording())
         finishRecording();
     audio.stop();

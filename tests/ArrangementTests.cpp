@@ -13,6 +13,7 @@
 #include "../src/daw/AudioCodecs.h"
 #include "../src/daw/Synth.h"
 #include "../src/daw/TimeStretcher.h"
+#include "../src/config/AppPaths.h"
 #include "../src/audio/effects/GraphicEQProcessor.h"
 #include "../src/audio/effects/LivePitchShifter.h"
 #include "../src/presets/PresetManager.h"
@@ -159,6 +160,31 @@ public:
             expectWithinAbsoluteError(c.stretchRatio, 1.25, 1.0e-9);
             expectWithinAbsoluteError(loaded.tracks[0].mixer->volumeDb.load(), -6.0f, 1.0e-6f);
             expectEquals(loaded.tracks[0].inputChannel, 1);
+        }
+
+        beginTest("Projects and folders from before the rename stay usable");
+        {
+            auto state = stateWithClip(makeRamp(1000), 123);
+            state.bpm = 97.5;
+            const auto tree = toValueTree(state, {});
+            expect(tree.hasType("JamFoundryProject"));
+            // A project saved as "Ton of Able" has the old root type and the same content.
+            juce::ValueTree old("TonOfAbleProject");
+            old.copyPropertiesAndChildrenFrom(tree, nullptr);
+            expect(apppaths::isProject(old));
+            const auto loaded = fromValueTree(old, {});
+            expectEquals(static_cast<int>(loaded.tracks.size()), 1);
+            expectWithinAbsoluteError(loaded.bpm, 97.5, 1.0e-9);
+            expect(! apppaths::isProject(juce::ValueTree("SomethingElse")));
+
+            const auto parent = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("AppPathsTests-" + juce::Uuid().toString());
+            parent.createDirectory();
+            expectEquals(apppaths::folderNameIn(parent), juce::String("JamFoundry"));
+            parent.getChildFile("Ton of Able").createDirectory();
+            expectEquals(apppaths::folderNameIn(parent), juce::String("Ton of Able"));
+            parent.getChildFile("JamFoundry").createDirectory();
+            expectEquals(apppaths::folderNameIn(parent), juce::String("JamFoundry"));
+            parent.deleteRecursively();
         }
 
         beginTest("Tempo grid snapping and formatting");

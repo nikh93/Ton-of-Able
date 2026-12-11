@@ -1,6 +1,6 @@
-<p align="center"><img src="packaging/icon/app-icon.png" width="128" alt="Ton of Able"></p>
+<p align="center"><img src="packaging/icon/app-icon.png" width="128" alt="JamFoundry"></p>
 
-# Ton of Able
+# JamFoundry
 
 A guitar amp modeler and multitrack recorder for Windows 10/11 and Linux: play live through
 [Neural Amp Modeler](https://www.neuralampmodeler.com/) captures, cabinet IRs,
@@ -49,23 +49,27 @@ arrangement view. The interface is in German.
 - 45 bundled amp configurations, including twelve TONE3000 full-rig captures
   (Mesa Dual Rectifier, EVH 5150 Stealth, Vox AC30 1964, Fender Twin '67 SRV), plus cabinet IRs
 - Multi-file and folder import (also by drag and drop); imported models are copied into a
-  model folder (`Documents\Ton of Able\Modelle`) so they never go missing
+  model folder (`Documents\JamFoundry\Modelle`) so they never go missing
 
 ## Install
 
-Download `Ton-of-Able-<version>-setup.exe` from the
-[releases](https://github.com/nikh93/Ton-of-Able/releases) and run it. It adds a start menu
+Download `JamFoundry-<version>-setup.exe` from the
+[releases](https://github.com/nikh93/JamFoundry/releases) and run it. It adds a start menu
 entry, optionally a desktop icon, the `.tonproj` file association and the Supermassive
 factory presets; it updates an existing installation in place. The portable ZIP from the same
 release runs without installing.
 
 The installer is not code-signed: at the SmartScreen warning choose *More info* → *Run anyway*.
 
-**Linux (x86_64):** download `Ton-of-Able-<version>-x86_64.AppImage` (or the `.tar.gz`), make it
+**Linux (x86_64):** download `JamFoundry-<version>-x86_64.AppImage` (or the `.tar.gz`), make it
 executable and start it. Audio runs through ALSA or JACK (PipeWire works). BYOD and Dragonfly
 Reverb ship as Linux plugins; Valhalla Supermassive and other Windows VST3 plugins run through
 the bundled [yabridge](https://github.com/robbert-vdh/yabridge) once Wine (Staging) is installed.
 See [packaging/LIESMICH-Linux.txt](packaging/LIESMICH-Linux.txt).
+
+**Updating from "Ton of Able":** up to v0.3.0 the app had that name. The installer updates such
+an installation in place, old projects open unchanged, and folders that already exist under the
+old name (settings, `Documents\Ton of Able`) stay in use.
 
 ## Quick start
 
@@ -100,7 +104,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The app is written to `build/NamTestProgram_artefacts/Release/Ton of Able.exe`. It uses the static
+The app is written to `build/NamTestProgram_artefacts/Release/JamFoundry.exe`. It uses the static
 MSVC runtime, so no Visual C++ Redistributable is needed.
 
 On Linux (Ubuntu 22.04 or newer):
@@ -121,7 +125,7 @@ for a tag such as `v0.2.0` attaches both to the release.
 
 ## Licences
 
-Ton of Able links the Rubber Band Library (GPL-2.0-or-later), so builds are distributed under
+JamFoundry links the Rubber Band Library (GPL-2.0-or-later), so builds are distributed under
 the GPL. Further components: JUCE, NeuralAmpModelerCore (MIT), FFmpeg (LGPL build), BYOD
 and Valhalla Supermassive (see `licenses` in the package). The NAM_models captures are GPL-3.0.
 The TONE3000 models and IRs are bundled for personal use only; check each tone's licence before

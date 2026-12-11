@@ -8,7 +8,7 @@
 // sound source: loading, General MIDI drum notes, sample-accurate timing in
 // export-sized blocks, state and the offline copy used for exports.
 // Run in a disposable child process: native plugin crashes cannot be caught.
-//   "Ton of Able.exe" --drum-instrument-test <plugin.vst3> <report.xml>
+//   "JamFoundry.exe" --drum-instrument-test <plugin.vst3> <report.xml>
 inline int runDrumInstrumentChecks(juce::File pluginPath, juce::File reportPath)
 {
     juce::XmlElement report("DrumInstrumentChecks");
