@@ -104,6 +104,13 @@ bool isGenericAsio(const juce::String& driverName)
                                      "JackRouter", "Voicemeeter", "FL Studio ASIO", "ReaRoute", "Magix Low Latency" });
 }
 
+KnownInterface knownInterface(const juce::String& deviceName)
+{
+    // "iRig HD X", also as "iRig HDX" or inside a WASAPI endpoint name; not the HD or HD 2.
+    const auto compact = deviceName.toLowerCase().removeCharacters(" -_");
+    return compact.contains("irighdx") ? KnownInterface::irigHdX : KnownInterface::generic;
+}
+
 bool looksLikeBluetooth(const juce::String& deviceName)
 {
     return containsAny(deviceName, { "Bluetooth", "Hands-Free", "Handsfree", "AirPods", "Buds", "WH-1000", "WF-1000",

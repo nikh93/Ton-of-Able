@@ -95,6 +95,7 @@ private:
     [[nodiscard]] juce::String title() const;
     [[nodiscard]] juce::String subtitle() const;
     [[nodiscard]] double latencyNow() const;
+    [[nodiscard]] setup::KnownInterface knownInterface() const;
     [[nodiscard]] juce::String driverSummary() const;
 
     AudioEngine& engine;

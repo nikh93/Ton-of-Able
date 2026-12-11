@@ -152,6 +152,13 @@ public:
             expect(rate(6.0) == Rating::great && rate(14.0) == Rating::playable && rate(27.0) == Rating::slow);
         }
 
+        beginTest("Known interfaces");
+        expect(knownInterface("iRig HD X") == KnownInterface::irigHdX);
+        expect(knownInterface("Lautsprecher (2- iRig HD X)") == KnownInterface::irigHdX);
+        expect(knownInterface("IK Multimedia iRig HDX ASIO") == KnownInterface::irigHdX);
+        expect(knownInterface("iRig HD 2") == KnownInterface::generic);
+        expect(knownInterface("Scarlett 2i2 USB") == KnownInterface::generic);
+
         beginTest("Loopback: the delay is found to the sample, quiet, inverted and noisy");
         for (const auto sampleRate : { 44100.0, 48000.0, 96000.0 })
         {

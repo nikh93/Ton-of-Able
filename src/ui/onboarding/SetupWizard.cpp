@@ -316,6 +316,22 @@ const setup::Interface* SetupWizard::selectedInterface() const
     return juce::isPositiveAndBelow(index, static_cast<int>(interfaces.size())) ? &interfaces[static_cast<size_t>(index)] : nullptr;
 }
 
+setup::KnownInterface SetupWizard::knownInterface() const
+{
+    if (const auto* chosen = selectedInterface())
+    {
+        if (setup::knownInterface(chosen->name) != setup::KnownInterface::generic)
+            return setup::knownInterface(chosen->name);
+        for (const auto& candidate : chosen->candidates)
+            for (const auto& name : { candidate.output, candidate.input })
+                if (setup::knownInterface(name) != setup::KnownInterface::generic)
+                    return setup::knownInterface(name);
+    }
+    if (auto* device = engine.deviceManager().getCurrentAudioDevice())
+        return setup::knownInterface(device->getName());
+    return setup::KnownInterface::generic;
+}
+
 double SetupWizard::latencyNow() const { return engine.estimatedLatencyMilliseconds(); }
 
 juce::String SetupWizard::driverSummary() const
@@ -369,6 +385,8 @@ juce::String SetupWizard::subtitle() const
                 return de("Kein Treiber dieses Interfaces ließ sich öffnen. Meist hält ein anderes Programm das Gerät fest.");
             return de("Die Zeit vom Anschlag bis zum Ton – gemessen mit ") + ampName + ".";
         case Step::loopback:
+            if (knownInterface() == setup::KnownInterface::irigHdX && loopState == LoopState::idle)
+                return de("iRig HD X erkannt. So stellst du es ein, damit ein Kabel vom Amp Out in den Eingang die echte Latenz zeigt.");
             return de("Treiber geben ihre Latenz oft zu optimistisch an. Ein Kabel vom Ausgang in den Eingang zeigt den echten Wert.");
         case Step::level:
             return de("Gitarre einstecken, Volume-Regler an der Gitarre voll auf – und ein paar Mal kräftig anschlagen.");
@@ -1162,8 +1180,9 @@ void SetupWizard::paintLoopbackStep(juce::Graphics& g, juce::Rectangle<float> su
                    labelOnLeft ? juce::Justification::centredRight : juce::Justification::centredLeft, false);
         return centre;
     };
-    const auto input = jack(box.getX() + 132.0f, "INPUT 1", true);
-    const auto output = jack(box.getRight() - 132.0f, "OUTPUT", false);
+    const auto irig = knownInterface() == setup::KnownInterface::irigHdX;
+    const auto input = jack(box.getX() + 132.0f, irig ? "INPUT" : "INPUT 1", true);
+    const auto output = jack(box.getRight() - 132.0f, irig ? "AMP OUT" : "OUTPUT", false);
     juce::Path cable;
     cable.startNewSubPath(output);
     const auto depth = box.getBottom() + 74.0f;
@@ -1235,6 +1254,8 @@ void SetupWizard::paintLoopbackStep(juce::Graphics& g, juce::Rectangle<float> su
         g.setFont(Theme::font(14.5f));
         g.drawFittedText(loopDisturbed
                              ? de("Der Messton ging in einem Dauerton unter – meist eine Rückkopplung über das Direct Monitoring. Am Interface ausschalten, Gain auf etwa die Hälfte und noch einmal messen.")
+                             : knownInterface() == setup::KnownInterface::irigHdX
+                             ? de("Steht FX/THRU auf FX (Knopf drücken bis FX/THRU, nach links drehen)? In THRU kommt am Amp Out nur die Gitarre an, nicht der Messton. Kabel vom Amp Out in den Eingang, dann noch einmal messen.")
                              : de("Steckt das Kabel in einem Ausgang und in Eingang 1 oder 2? Gain am Eingang auf etwa die Hälfte, Lautstärke des Ausgangs aufdrehen und noch einmal messen."),
                          text.removeFromTop(50).reduced(60, 0), juce::Justification::centred, 2);
         return;
@@ -1247,15 +1268,25 @@ void SetupWizard::paintLoopbackStep(juce::Graphics& g, juce::Rectangle<float> su
         return;
     }
     // Idle: what to do, step by step.
-    const juce::String steps[] = {
-        de("Am Interface Direct Monitoring und 48 V (Phantomspeisung) ausschalten."),
-        de("Lautstärke am Interface herunterdrehen und Kopfhörer absetzen – es klickt dreimal kurz."),
-        de("Ein Klinkenkabel (kein XLR) von einem Ausgang (Line Out oder Kopfhörer) in Eingang 1 stecken."),
-        de("„Messung starten“ drücken. Das dauert eine Sekunde.") };
+    // The iRig HD X has one knob for everything; its Amp Out only carries the
+    // computer's signal in FX mode (IK Multimedia, iRig HD X user manual).
+    const std::vector<juce::String> steps = irig
+        ? std::vector<juce::String> {
+              de("Knopf drücken, bis FX/THRU blau leuchtet, dann nach links drehen (FX). Direct Monitoring geht dabei aus."),
+              de("Knopf drücken, bis Loopback+ blau leuchtet, dann nach links drehen (aus)."),
+              de("Kopfhörer absetzen und den Verstärker am Amp Out abziehen – es klickt dreimal kurz."),
+              de("Ein Klinkenkabel vom Amp Out in den Gitarreneingang stecken."),
+              de("„Messung starten“ drücken. Das dauert eine Sekunde.") }
+        : std::vector<juce::String> {
+              de("Am Interface Direct Monitoring und 48 V (Phantomspeisung) ausschalten."),
+              de("Lautstärke am Interface herunterdrehen und Kopfhörer absetzen – es klickt dreimal kurz."),
+              de("Ein Klinkenkabel (kein XLR) von einem Ausgang (Line Out oder Kopfhörer) in Eingang 1 stecken."),
+              de("„Messung starten“ drücken. Das dauert eine Sekunde.") };
     auto rows = text.withSizeKeepingCentre(juce::jmin(640, text.getWidth()), text.getHeight());
-    for (int index = 0; index < static_cast<int>(std::size(steps)); ++index)
+    const auto rowHeight = juce::jmin(38, rows.getHeight() / static_cast<int>(steps.size()));
+    for (int index = 0; index < static_cast<int>(steps.size()); ++index)
     {
-        auto row = rows.removeFromTop(38);
+        auto row = rows.removeFromTop(rowHeight);
         const auto dot = row.removeFromLeft(34).toFloat().withSizeKeepingCentre(24.0f, 24.0f);
         g.setColour(Theme::amber().withAlpha(0.16f));
         g.fillEllipse(dot);

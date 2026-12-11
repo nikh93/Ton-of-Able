@@ -23,6 +23,9 @@ bool isGenericAsio(const juce::String& driverName);
 
 /** Wireless outputs add 100 ms and more, whatever the driver. */
 bool looksLikeBluetooth(const juce::String& deviceName);
+/** Interfaces whose controls the assistant explains for the cable measurement. */
+enum class KnownInterface { generic, irigHdX };
+KnownInterface knownInterface(const juce::String& deviceName);
 
 struct VendorLink
 {
