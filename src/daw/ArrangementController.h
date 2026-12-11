@@ -140,6 +140,8 @@ public:
     [[nodiscard]] bool isCountInEnabled() const noexcept { return countIn; }
     void setManualLatencyMs(double value) noexcept { latencyOffsetMs = value; }
     [[nodiscard]] double manualLatencyMs() const noexcept { return manualLatency(); }
+    /** Source of the interface's measured round trip in samples (-1: none, use the driver's values). */
+    void setMeasuredDeviceLatency(std::function<int()> source) { measuredDeviceLatency = std::move(source); }
 
     // Project.
     void newProject();
@@ -199,6 +201,7 @@ private:
     ArrangementEngine& audio;
     juce::AudioDeviceManager& devices;
     std::function<int()> rigLatency;
+    std::function<int()> measuredDeviceLatency;
     ArrangementState current;
     std::vector<ArrangementState> undoStack, redoStack;
     std::vector<juce::String> undoNames, redoNames;

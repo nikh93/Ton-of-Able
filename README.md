@@ -73,6 +73,8 @@ old name (settings, `Documents\Ton of Able`) stay in use.
 
 ## Quick start
 
+On first start a setup assistant picks your audio interface, tries the available drivers and buffer sizes with a Fender Twin loaded, keeps the fastest setting that runs without dropouts, measures the real round-trip latency through a cable and checks the guitar level. Run it again any time from the audio settings (**Einrichtungsassistent …**) or with `--setup`; `--setup-demo` walks through it with simulated devices.
+
 | | |
 | --- | --- |
 | **RIG / ARRANGEMENT / BIBLIOTHEK** | main tabs; **Tab** switches between rig and arrangement |

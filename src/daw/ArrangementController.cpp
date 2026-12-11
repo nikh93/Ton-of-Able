@@ -1057,7 +1057,10 @@ void ArrangementController::toggleRecord(int fallbackTrack)
     std::vector<ArrangementEngine::RecordTarget> targets;
     takeLatency.clear();
     auto* device = devices.getCurrentAudioDevice();
-    const auto deviceLatency = device->getInputLatencyInSamples() + device->getOutputLatencyInSamples();
+    // A loopback measurement of the interface replaces what the driver reports.
+    const auto measuredLatency = measuredDeviceLatency ? measuredDeviceLatency() : -1;
+    const auto deviceLatency = measuredLatency >= 0 ? measuredLatency
+                                                    : device->getInputLatencyInSamples() + device->getOutputLatencyInSamples();
     const auto manual = static_cast<int>(std::lround(manualLatency() * current.sampleRate / 1000.0));
     const auto stamp = juce::Time::getCurrentTime().formatted("%H-%M-%S");
     // While re-amping, the rig hears a track from inside the engine: its

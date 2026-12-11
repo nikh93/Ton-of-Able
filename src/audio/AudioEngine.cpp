@@ -72,6 +72,12 @@ AudioEngine::AudioEngine()
     }
     activateDefaultChannelsIfNoneActive();
     logger.log(Logger::Level::info, "[Device] in use: " + manager.describeCurrentSetup());
+    if (const auto saved = settings.loadUiState().getChildWithName("audioSetup"); saved.isValid())
+    {
+        liveInput.store(juce::jlimit(0, setup::Probe::channels - 1, static_cast<int>(saved.getProperty("liveInput", 0))));
+        measuredFor = saved.getProperty("measuredFor").toString();
+        measuredRoundTrip = saved.getProperty("roundTripSamples", -1);
+    }
     manager.addChangeListener(this);
     manager.addAudioCallback(this);
     manager.addMidiInputDeviceCallback({}, this);
@@ -139,11 +145,101 @@ double AudioEngine::estimatedLatencyMilliseconds() const
     auto* device = manager.getCurrentAudioDevice();
     if (device == nullptr || ! device->isOpen() || device->getCurrentSampleRate() <= 0.0)
         return -1.0;
-    const auto samples = device->getInputLatencyInSamples()
-        + device->getCurrentBufferSizeSamples()
-        + device->getOutputLatencyInSamples()
-        + rig.latencySamples();
+    // A loopback measurement is the truth; otherwise the driver's word is taken.
+    const auto measured = measuredRoundTripSamples();
+    const auto samples = (measured >= 0 ? measured : reportedRoundTripSamples()) + rig.latencySamples();
     return static_cast<double>(samples) * 1000.0 / device->getCurrentSampleRate();
+}
+
+int AudioEngine::reportedRoundTripSamples() const
+{
+    auto* device = manager.getCurrentAudioDevice();
+    if (device == nullptr || ! device->isOpen())
+        return -1;
+    return device->getInputLatencyInSamples() + device->getCurrentBufferSizeSamples() + device->getOutputLatencyInSamples();
+}
+
+namespace
+{
+// Everything a measured latency depends on.
+juce::String setupKey(const juce::AudioDeviceManager& manager)
+{
+    auto* device = manager.getCurrentAudioDevice();
+    if (device == nullptr || ! device->isOpen())
+        return {};
+    const auto setup = manager.getAudioDeviceSetup();
+    return manager.getCurrentAudioDeviceType() + "|" + setup.outputDeviceName + "|" + setup.inputDeviceName + "|"
+         + juce::String(device->getCurrentSampleRate(), 0) + "|" + juce::String(device->getCurrentBufferSizeSamples());
+}
+
+void storeAudioSetup(AppSettings& settings, const std::function<void(juce::ValueTree&)>& change)
+{
+    auto uiState = settings.loadUiState();
+    if (! uiState.isValid())
+        uiState = juce::ValueTree("uiState");
+    auto node = uiState.getOrCreateChildWithName("audioSetup", nullptr);
+    change(node);
+    settings.saveUiState(uiState);
+}
+} // namespace
+
+int AudioEngine::measuredRoundTripSamples() const
+{
+    return measuredRoundTrip >= 0 && measuredFor.isNotEmpty() && measuredFor == setupKey(manager) ? measuredRoundTrip : -1;
+}
+
+void AudioEngine::storeMeasuredRoundTrip(int samples)
+{
+    measuredRoundTrip = samples;
+    measuredFor = setupKey(manager);
+    logger.log(Logger::Level::info, "[Setup] measured round trip " + juce::String(samples) + " samples (driver reports "
+               + juce::String(reportedRoundTripSamples()) + ") for " + measuredFor);
+    storeAudioSetup(settings, [this](juce::ValueTree& node)
+    {
+        node.setProperty("measuredFor", measuredFor, nullptr);
+        node.setProperty("roundTripSamples", measuredRoundTrip, nullptr);
+    });
+}
+
+void AudioEngine::setLiveInputChannel(int channel)
+{
+    channel = juce::jlimit(0, setup::Probe::channels - 1, channel);
+    if (liveInput.exchange(channel) == channel)
+        return;
+    logger.log(Logger::Level::info, "[Setup] rig listens to input " + juce::String(channel + 1));
+    storeAudioSetup(settings, [channel](juce::ValueTree& node) { node.setProperty("liveInput", channel, nullptr); });
+}
+
+void AudioEngine::saveDeviceState()
+{
+    if (const auto state = manager.createStateXml())
+        settings.saveAudioDeviceState(*state);
+    settings.flush();
+}
+
+void AudioEngine::resetStability()
+{
+    performanceMonitor.reset();
+    probe.resetLateCallbacks();
+    auto* device = manager.getCurrentAudioDevice();
+    xrunBaseline = device != nullptr ? std::max(0, device->getXRunCount()) : 0;
+}
+
+AudioEngine::Stability AudioEngine::stability() const
+{
+    Stability result;
+    auto* device = manager.getCurrentAudioDevice();
+    if (device == nullptr || ! device->isOpen() || device->getCurrentSampleRate() <= 0.0)
+        return result;
+    const auto snapshot = performanceMonitor.snapshot();
+    const auto blockMs = 1000.0 * device->getCurrentBufferSizeSamples() / device->getCurrentSampleRate();
+    result.running = snapshot.processedBlocks > 0;
+    result.peakLoad = blockMs > 0.0 ? snapshot.secondPeakMilliseconds / blockMs : 0.0;
+    // A callback that took longer than its block has certainly dropped out, even if the driver keeps quiet about it.
+    result.dropouts = std::max(0, device->getXRunCount() - xrunBaseline) + probe.lateCallbacks()
+                    + static_cast<int>(std::min<unsigned long long>(snapshot.xruns, 1000))
+                    + (blockMs > 0.0 && snapshot.secondPeakMilliseconds > blockMs ? 1 : 0);
+    return result;
 }
 
 juce::String AudioEngine::lastError() const
@@ -176,6 +272,7 @@ void AudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device)
     monoBuffer.setSize(1, block, false, false, true);
     stereoBuffer.setSize(2, block, false, false, true);
     keyboardCollector.reset(rate);
+    probe.prepare(rate);
     rig.prepare(rate, block);
     arrangementEngine.prepare(rate, block);
     inputPeak.store(0.0f, std::memory_order_relaxed);
@@ -273,9 +370,14 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
     }
 
     performanceMonitor.beginBlock();
+    probe.beginCallback(numSamples);
+    probe.measureInputs(inputChannelData, numInputChannels, numSamples);
     float inPeak = 0.0f;
     float outPeak = 0.0f;
-    const auto* input = numInputChannels > 0 ? inputChannelData[0] : nullptr;
+    // The rig's input: the chosen one of the active inputs, else the first.
+    const auto liveChannel = liveInput.load(std::memory_order_relaxed);
+    const auto* input = numInputChannels > liveChannel && inputChannelData[liveChannel] != nullptr ? inputChannelData[liveChannel]
+                      : numInputChannels > 0 ? inputChannelData[0] : nullptr;
 
     if (! firstCallbackLogged.exchange(true, std::memory_order_relaxed))
     {
@@ -302,7 +404,9 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
 
     crashlog::setAudioStage("input");
     auto* mono = monoBuffer.getWritePointer(0);
-    if (sourceMode.load(std::memory_order_relaxed) == SourceMode::wav)
+    if (probe.replacesInput())
+        probe.fillInput(mono, numSamples);
+    else if (sourceMode.load(std::memory_order_relaxed) == SourceMode::wav)
         filePlayer.process(mono, numSamples);
     else if (input != nullptr)
         juce::FloatVectorOperations::copy(mono, input, numSamples);
@@ -342,6 +446,8 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
         outPeak = std::max(outPeak, std::max(std::abs(left[sample]), std::abs(right[sample])));
     }
 
+    // The setup assistant mutes the output, fades it back in and runs the loopback measurement.
+    probe.finishOutput(inputChannelData, numInputChannels, outputChannelData, numOutputChannels, numSamples);
     inputPeak.store(inPeak, std::memory_order_relaxed);
     outputPeak.store(outPeak, std::memory_order_relaxed);
     performanceMonitor.endBlock(numSamples, activeSampleRate.load(std::memory_order_relaxed));

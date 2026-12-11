@@ -12,6 +12,7 @@ public:
     {
         double averageMilliseconds = 0.0;
         double peakMilliseconds = 0.0;
+        double secondPeakMilliseconds = 0.0; // the second-longest block: a peak that one stray block cannot set
         double realtimeLoad = 0.0;
         unsigned long long processedBlocks = 0;
         unsigned long long xruns = 0;
@@ -28,6 +29,7 @@ private:
     Clock::time_point blockStart {};
     std::atomic<unsigned long long> totalNanoseconds { 0 };
     std::atomic<unsigned long long> peakNanoseconds { 0 };
+    std::atomic<unsigned long long> secondPeakNanoseconds { 0 };
     std::atomic<unsigned long long> blocks { 0 };
     std::atomic<unsigned long long> xruns { 0 };
     std::atomic<double> latestRealtimeLoad { 0.0 };

@@ -7,6 +7,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 
 #include "RigChain.h"
+#include "setup/SetupProbe.h"
 #include "config/AppSettings.h"
 #include "daw/ArrangementEngine.h"
 #include "diagnostics/DeviceLogging.h"
@@ -92,6 +93,46 @@ public:
         done receives the number of failed steps. Message thread. */
     void runDeviceSwitchTest(std::function<void(int failures)> done);
 
+    //==============================================================================
+    // Setup assistant (see audio/setup). Message thread.
+
+    /** off: normal playing. mute: the rig runs, the output is silent. load: a
+        test tone instead of the guitar loads the rig, the output is silent. */
+    void setProbeMode(setup::Probe::Mode mode) noexcept { probe.setMode(mode); }
+    [[nodiscard]] setup::Probe::Mode probeMode() const noexcept { return probe.currentMode(); }
+
+    /** How the callback has run since the last resetStability(). */
+    struct Stability
+    {
+        double peakLoad = 0.0; // second-longest callback relative to the time of one block (one stray block does not count)
+        int dropouts = 0;      // xruns reported by the driver, late callbacks and callbacks longer than their block
+        bool running = false;  // callbacks arrive
+    };
+    void resetStability();
+    [[nodiscard]] Stability stability() const;
+
+    /** Loopback measurement with a cable from an output to an input: plays
+        short bursts on every output and records the inputs. */
+    void startLoopback(int bursts, float gain) noexcept { probe.startLoopback(bursts, gain); }
+    [[nodiscard]] bool loopbackFinished() const noexcept { return probe.loopbackFinished(); }
+    [[nodiscard]] setup::LoopbackResult loopbackResult() const { return probe.loopbackResult(); }
+
+    /** Loudest raw sample on one of the first two inputs since the last call. */
+    [[nodiscard]] float takeInputPeak(int channel) noexcept { return probe.takeInputPeak(channel); }
+    /** Which active input the rig listens to (0 = the first). Kept in the settings. */
+    void setLiveInputChannel(int channel);
+    [[nodiscard]] int liveInputChannel() const noexcept { return liveInput.load(std::memory_order_relaxed); }
+
+    /** The interface's real round trip (output to input, in samples) from the
+        loopback measurement, as long as driver, device, rate and buffer are
+        the ones it was measured with; otherwise -1. */
+    [[nodiscard]] int measuredRoundTripSamples() const;
+    void storeMeasuredRoundTrip(int samples);
+    /** Input + buffer + output as the driver reports them, in samples (-1 without a device). */
+    [[nodiscard]] int reportedRoundTripSamples() const;
+    /** Writes the current device selection to the settings right away. */
+    void saveDeviceState();
+
 private:
     void audioDeviceAboutToStart(juce::AudioIODevice*) override;
     void audioDeviceStopped() override;
@@ -138,6 +179,11 @@ private:
     double recordingSampleRate = 0.0; // rate in the header of the running rig recording
     daw::ArrangementEngine arrangementEngine;
     PerformanceMonitor performanceMonitor;
+    setup::Probe probe;
+    std::atomic<int> liveInput { 0 };
+    int xrunBaseline = 0;                // driver xruns at the last resetStability()
+    juce::String measuredFor;            // device setup of the loopback measurement
+    int measuredRoundTrip = -1;
     std::atomic<bool> firstCallbackLogged { false };
     std::atomic<bool> oversizedBlockLogged { false };
     // Driver contract checks: callbacks only between aboutToStart and stopped,

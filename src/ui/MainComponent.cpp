@@ -1,6 +1,8 @@
 #include "MainComponent.h"
 #include "daw/SampleKit.h"
 #include "ui/rig/ChainBlocks.h"
+#include "ui/components/BrandLogo.h"
+#include "audio/setup/SimulatedDevices.h"
 
 namespace
 {
@@ -22,11 +24,11 @@ namespace
 class AudioSettingsDialog final : public juce::DocumentWindow
 {
 public:
-    AudioSettingsDialog(juce::AudioDeviceManager& manager, const juce::File& logFile, std::function<void()> closed)
+    AudioSettingsDialog(juce::AudioDeviceManager& manager, const juce::File& logFile, std::function<void()> closed, std::function<void()> runAssistant)
         : juce::DocumentWindow("Audio-Einstellungen", Theme::surface(), closeButton), onClosed(std::move(closed))
     {
         setUsingNativeTitleBar(true);
-        content = std::make_unique<Content>(manager, logFile);
+        content = std::make_unique<Content>(manager, logFile, std::move(runAssistant));
         // The window keeps its own size; the device panel grows inside a scroll area
         // instead of resizing the window from within whenever devices change.
         setContentNonOwned(content.get(), false);
@@ -53,8 +55,13 @@ public:
 private:
     struct Content final : juce::Component
     {
-        Content(juce::AudioDeviceManager& manager, const juce::File& logFile) : selector(manager, 1, 16, 2, 2, false, false, false, false)
+        Content(juce::AudioDeviceManager& manager, const juce::File& logFile, std::function<void()> runAssistant)
+            : selector(manager, 1, 16, 2, 2, false, false, false, false)
         {
+            assistant.setButtonText(uiText("Einrichtungsassistent …"));
+            assistant.setTooltip(uiText("Interface wählen, schnellsten Treiber finden, Latenz messen und Gitarre einpegeln"));
+            assistant.onClick = std::move(runAssistant);
+            addAndMakeVisible(assistant);
             viewport.setViewedComponent(&selector, false);
             viewport.setScrollBarsShown(true, false);
             addAndMakeVisible(viewport);
@@ -66,13 +73,15 @@ private:
         void resized() override
         {
             auto bounds = getLocalBounds();
-            openLog.setBounds(bounds.removeFromBottom(36).reduced(8, 5).removeFromRight(200));
+            auto row = bounds.removeFromBottom(36).reduced(8, 5);
+            openLog.setBounds(row.removeFromRight(200));
+            assistant.setBounds(row.removeFromLeft(210));
             viewport.setBounds(bounds);
             selector.setSize(viewport.getMaximumVisibleWidth(), std::max(selector.getHeight(), bounds.getHeight()));
         }
         juce::AudioDeviceSelectorComponent selector;
         juce::Viewport viewport;
-        juce::TextButton openLog;
+        juce::TextButton openLog, assistant;
     };
     std::unique_ptr<Content> content;
     std::function<void()> onClosed;
@@ -356,6 +365,8 @@ MainComponent::MainComponent()
             if (auto sound=SoundState::fromValueTree(saved); sound && (sound->rigId.isEmpty() || rigLibrary.find(sound->rigId)))
                 applySoundState(*sound);
     configureArrangement();
+    // Recordings are shifted by the interface's measured latency once the assistant has measured it.
+    arrangementController.setMeasuredDeviceLatency([this] { return audioEngine.measuredRoundTripSamples(); });
     setUpCommands();
     wahMouseTimer.startTimerHz(60);
     startTimerHz(4);
@@ -367,6 +378,8 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
+    intro.reset();
+    setupWizard.reset();
     stopTimer();
     wahMouseTimer.stopTimer();
     shortcutWindow.reset();
@@ -594,6 +607,10 @@ void MainComponent::showAudioSettings()
     {
         audioSettingsWindow->setVisible(false);
         updateAudioChip();
+    }, [this]
+    {
+        audioSettingsWindow->setVisible(false);
+        startSetup(false);
     }));
     audioSettingsWindow->centreWithSize(700, 560);
     audioSettingsWindow->setVisible(true);
@@ -2019,77 +2036,6 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
     });
 }
 
-namespace
-{
-/** The logo in the top bar: an anvil with level bars inside a steel pick outline,
-    the name and the tagline. Same shapes and colours as packaging/icon/app-icon.svg. */
-void drawBrand(juce::Graphics& g, juce::Rectangle<int> area)
-{
-    const auto markArea = area.removeFromLeft(34).toFloat().withSizeKeepingCentre(32.0f, 37.0f);
-
-    // All shapes in the 1024-unit grid of the icon.
-    juce::Path pick;
-    pick.startNewSubPath(512.0f, 954.0f);
-    pick.cubicTo(407.6f, 954.0f, 132.0f, 506.1f, 132.0f, 317.5f);
-    pick.cubicTo(132.0f, 128.9f, 320.5f, 70.0f, 512.0f, 70.0f);
-    pick.cubicTo(703.5f, 70.0f, 892.0f, 128.9f, 892.0f, 317.5f);
-    pick.cubicTo(892.0f, 506.1f, 616.4f, 954.0f, 512.0f, 954.0f);
-    pick.closeSubPath();
-
-    juce::Path anvil;
-    const juce::Point<float> outline[] = { { 168, 330 }, { 800, 330 }, { 800, 450 }, { 660, 450 }, { 610, 510 }, { 610, 590 }, { 710, 650 },
-                                           { 710, 730 }, { 330, 730 }, { 330, 650 }, { 430, 590 }, { 430, 510 }, { 370, 450 }, { 330, 450 } };
-    anvil.startNewSubPath(outline[0]);
-    for (size_t i = 1; i < std::size(outline); ++i)
-        anvil.lineTo(outline[i]);
-    anvil.closeSubPath();
-    const float barHeights[] = { 130, 250, 340, 210, 300, 170, 100 };
-    for (size_t i = 0; i < std::size(barHeights); ++i)
-        anvil.addRoundedRectangle(338.0f + 66.0f * static_cast<float>(i), 275.0f - barHeights[i], 46.0f, barHeights[i], 15.0f);
-    // The anvil and its bars sit in the upper, wide part of the pick.
-    anvil.applyTransform(juce::AffineTransform::translation(-496.0f, 65.0f).scaled(0.67f).translated(512.0f, 172.0f));
-
-    const auto toMark = pick.getTransformToScaleToFit(markArea.reduced(1.0f), true);
-    pick.applyTransform(toMark);
-    anvil.applyTransform(toMark);
-
-    // Dark at the sides, almost white in the middle: glowing metal for the anvil, steel for the frame.
-    const auto across = [&markArea](std::initializer_list<juce::Colour> colours)
-    {
-        juce::ColourGradient gradient(*colours.begin(), markArea.getX(), 0.0f, *colours.begin(), markArea.getRight(), 0.0f, false);
-        const double stops[] = { 0.25, 0.42, 0.5, 0.58, 0.75 };
-        const auto* c = colours.begin();
-        gradient.addColour(stops[0], c[1]); gradient.addColour(stops[1], c[2]); gradient.addColour(stops[2], c[3]);
-        gradient.addColour(stops[3], c[2]); gradient.addColour(stops[4], c[1]);
-        return gradient;
-    };
-    g.setColour(juce::Colour(0x8c1a0f0c));
-    g.fillPath(pick);
-    g.setGradientFill(across({ juce::Colour(0xff3a2c28), juce::Colour(0xff6f625c), juce::Colour(0xffb9aea6), juce::Colour(0xfffff6ea) }));
-    g.strokePath(pick, juce::PathStrokeType(1.7f, juce::PathStrokeType::curved));
-    g.setGradientFill(across({ juce::Colour(0xffa32a1c), juce::Colour(0xffe4572b), juce::Colour(0xffffb03b), juce::Colour(0xfffff3c9) }));
-    g.fillPath(anvil);
-
-    // "Jam" in light steel, "Foundry" glowing, the tagline underneath.
-    area.removeFromLeft(9);
-    auto text = area.withSizeKeepingCentre(area.getWidth(), 34);
-    const auto nameFont = Theme::font(18.5f, true);
-    auto name = text.removeFromTop(22).toFloat();
-    const auto jamWidth = juce::GlyphArrangement::getStringWidth(nameFont, "Jam");
-    const auto foundryWidth = juce::GlyphArrangement::getStringWidth(nameFont, "Foundry");
-    g.setFont(nameFont);
-    g.setColour(juce::Colour(0xffefe6da));
-    g.drawText("Jam", name.removeFromLeft(jamWidth), juce::Justification::centredLeft, false);
-    juce::ColourGradient glow(juce::Colour(0xffffd27a), name.getX(), 0.0f, juce::Colour(0xffd8452a), name.getX() + foundryWidth, 0.0f, false);
-    glow.addColour(0.55, juce::Colour(0xffff8a2e));
-    g.setGradientFill(glow);
-    g.drawText("Foundry", name, juce::Justification::centredLeft, false);
-    g.setColour(juce::Colour(0xfff0843a));
-    g.setFont(Theme::font(8.5f, true).withExtraKerningFactor(0.22f));
-    g.drawText(juce::String::fromUTF8("AMP \xc2\xb7 JAM \xc2\xb7 RECORD"), text.translated(1, 0), juce::Justification::centredLeft, false);
-}
-} // namespace
-
 void MainComponent::paint(juce::Graphics& g)
 {
     Theme::fillBackdrop(g, getLocalBounds());
@@ -2100,9 +2046,8 @@ void MainComponent::paint(juce::Graphics& g)
     g.fillRect(topBar);
     g.setColour(juce::Colours::black.withAlpha(0.55f));
     g.drawHorizontalLine(topBar.getBottom() - 1, 0.0f, width);
-    {
-        drawBrand(g, brandArea);
-    }
+    if (! brandHidden)
+        nam::ui::BrandLogo::draw(g, brandArea);
 
     // Status bar.
     g.setColour(Theme::panel());
@@ -2151,6 +2096,14 @@ void MainComponent::paint(juce::Graphics& g)
 
 void MainComponent::resized()
 {
+    if (setupWizard != nullptr)
+        setupWizard->setBounds(getLocalBounds());
+    if (intro != nullptr && intro->getBounds() != getLocalBounds())
+    {
+        // The intro was drawn for the old size: the app simply takes over.
+        intro.reset();
+        brandHidden = false;
+    }
     auto area = getLocalBounds();
     topBar = area.removeFromTop(54);
     statusBar = area.removeFromBottom(30);
@@ -2303,4 +2256,184 @@ void MainComponent::layoutRig(juce::Rectangle<int> area)
         card.removeFromTop(8);
         wavBrowser.setBounds(card);
     }
+}
+
+//==============================================================================
+// Setup assistant.
+
+bool MainComponent::needsSetup()
+{
+    auto& settings = audioEngine.appSettings();
+    const auto uiState = settings.loadUiState();
+    if (static_cast<bool>(uiState.getProperty("setupPending", false)))
+        return true;
+    // An installation from before the assistant has its device saved: nothing to ask.
+    return ! uiState.hasProperty("setupDone") && settings.loadAudioDeviceState() == nullptr;
+}
+
+void MainComponent::startSetup(bool firstRun)
+{
+    if (setupWizard != nullptr || intro != nullptr)
+        return;
+    auto& settings = audioEngine.appSettings();
+    if (firstRun)
+    {
+        // Closing the app half-way brings the assistant back on the next start.
+        auto uiState = settings.loadUiState();
+        if (! uiState.isValid())
+            uiState = juce::ValueTree("uiState");
+        uiState.setProperty("setupPending", true, nullptr);
+        settings.saveUiState(uiState);
+        // Measured and first played with a clean Fender: the Twin Reverb with its cabinet.
+        setView(View::rig);
+        if (const auto index = curatedAmpIds.indexOf("fender-twin-reverb"); index >= 0)
+        {
+            if (ampSelector.getSelectedId() == index + 1)
+                ampSelector.setSelectedId(0, juce::dontSendNotification);
+            ampSelector.setSelectedId(index + 1, juce::sendNotificationSync);
+        }
+    }
+    juce::String amp;
+    if (const auto* model = curatedAmpLibrary.find(currentSound.ampId, currentSound.configurationId))
+        amp = model->manufacturer + " " + model->ampName;
+    if (amp.trim().isEmpty())
+        amp = ampSelector.getText().isNotEmpty() ? ampSelector.getText() : uiText("dein aktuelles Rig");
+
+    audioEngine.diagnosticLog().log(Logger::Level::info, juce::String("[Setup] assistant opened") + (firstRun ? " (first run)" : ""));
+    setupWizard = std::make_unique<nam::ui::SetupWizard>(audioEngine, amp.trim());
+    setupWizard->onFinished = [this](bool completed) { finishSetup(completed); };
+    addAndMakeVisible(*setupWizard);
+    setupWizard->setBounds(getLocalBounds());
+    setupWizard->toFront(true);
+    setupWizard->grabKeyboardFocus();
+}
+
+void MainComponent::finishSetup(bool completed)
+{
+    auto& settings = audioEngine.appSettings();
+    auto uiState = settings.loadUiState();
+    if (! uiState.isValid())
+        uiState = juce::ValueTree("uiState");
+    uiState.setProperty("setupDone", true, nullptr);
+    uiState.removeProperty("setupPending", nullptr);
+    settings.saveUiState(uiState);
+    settings.flush();
+    audioEngine.diagnosticLog().log(Logger::Level::info, juce::String("[Setup] assistant ") + (completed ? "completed" : "skipped")
+                                    + "; " + audioSummary());
+    // Not from inside the assistant's own button callback: it is about to go.
+    juce::MessageManager::callAsync([safe = juce::Component::SafePointer<MainComponent>(this)]
+    {
+        if (safe == nullptr || safe->setupWizard == nullptr)
+            return;
+        const auto assistant = safe->setupWizard->createComponentSnapshot(safe->setupWizard->getLocalBounds(), true, 1.0f);
+        const auto card = safe->setupWizard->cardBounds();
+        safe->setupWizard.reset();
+        safe->playIntro(assistant, card);
+    });
+}
+
+void MainComponent::playIntro(const juce::Image& assistant, juce::Rectangle<int> assistantCard)
+{
+    // The app as it will look, up to date and without the logo that is about to fly in.
+    brandHidden = true;
+    timerCallback();
+    resized();
+    nam::ui::IntroAnimation::Scene scene;
+    scene.assistant = assistant;
+    scene.assistantCard = assistantCard;
+    const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds());
+    scene.appScale = display != nullptr ? juce::jlimit(1.0f, 3.0f, static_cast<float>(display->scale)) : 1.0f;
+    scene.app = createComponentSnapshot(getLocalBounds(), true, scene.appScale);
+    scene.topBar = topBar;
+    scene.statusBar = statusBar;
+    scene.brandArea = brandArea;
+    if (view == View::rig)
+        for (const auto& panel : { soundBar, chainCard, ampCard, effectParameters.getBounds(), sourceCard })
+            if (! panel.isEmpty())
+                scene.panels.push_back((panel.toFloat() * rigScale).toNearestInt());
+
+    intro = std::make_unique<nam::ui::IntroAnimation>(std::move(scene));
+    intro->onFinished = [this]
+    {
+        intro.reset();
+        brandHidden = false;
+        repaint();
+        grabKeyboardFocus();
+    };
+    addAndMakeVisible(*intro);
+    intro->setBounds(getLocalBounds());
+    intro->toFront(true);
+    intro->grabKeyboardFocus();
+}
+
+void MainComponent::exportSetupPreviews(const juce::File& folder, std::function<void()> done)
+{
+    folder.createDirectory();
+    juce::Component::SafePointer<MainComponent> self(this);
+    const auto shot = [self, folder](const juce::String& name)
+    {
+        if (self == nullptr)
+            return;
+        const auto file = folder.getChildFile(name + ".png");
+        file.deleteFile();
+        juce::FileOutputStream stream(file);
+        juce::PNGImageFormat().writeImageToStream(self->createComponentSnapshot(self->getLocalBounds(), true, 1.0f), stream);
+    };
+    // One step of the script after the other, each once the assistant is idle again.
+    struct Script
+    {
+        std::vector<std::function<void()>> steps;
+        size_t next = 0;
+    };
+    auto script = std::make_shared<Script>();
+    const auto wizard = [self]() -> nam::ui::SetupWizard* { return self != nullptr ? self->setupWizard.get() : nullptr; };
+    auto& simulation = setup::simulation::controls();
+    simulation.cableLoop.store(false);
+    simulation.guitarPeak.store(0.0f);
+
+    script->steps = {
+        [=] { shot("setup-1-interface"); if (auto* w = wizard()) w->pressPrimary(); },
+        [=] { shot("setup-2-result"); if (auto* w = wizard()) w->pressPrimary(); },
+        [=, &simulation] { shot("setup-3-cable"); simulation.cableLoop.store(true); if (auto* w = wizard()) w->pressPrimary(); },
+        [=] { shot("setup-3-measured"); if (auto* w = wizard()) w->pressPrimary(); },
+        [=, &simulation] { shot("setup-3-cable-still-in"); simulation.cableLoop.store(false); simulation.guitarPeak.store(0.22f); if (auto* w = wizard()) w->pressPrimary(); },
+        [=] { shot("setup-4-level"); if (auto* w = wizard()) w->pressPrimary(); },
+        [=] { shot("setup-5-done"); if (auto* w = wizard()) w->pressPrimary(); },
+    };
+    const auto run = std::make_shared<std::function<void()>>();
+    *run = [self, script, run, shot, done, wizard, folder]
+    {
+        if (self == nullptr)
+            return;
+        if (auto* w = wizard(); w != nullptr && w->isBusy())
+        {
+            // A picture from the middle of the driver search.
+            if (w->currentStep() == nam::ui::SetupWizard::Step::latency && ! folder.getChildFile("setup-2-measuring.png").existsAsFile())
+                juce::Timer::callAfterDelay(2600, [shot] { shot("setup-2-measuring"); });
+            juce::Timer::callAfterDelay(300, [run] { (*run)(); });
+            return;
+        }
+        if (script->next < script->steps.size())
+        {
+            script->steps[script->next++]();
+            juce::Timer::callAfterDelay(1700, [run] { (*run)(); });
+            return;
+        }
+        // The closing animation, frozen at its key moments.
+        if (self->intro == nullptr)
+        {
+            juce::Timer::callAfterDelay(200, [run] { (*run)(); });
+            return;
+        }
+        int index = 0;
+        for (const auto time : { 0.15, 0.5, 0.8, 1.1, 1.4, 1.6, 1.66, 1.8, 2.0, 2.3, 2.7, 3.0, 3.2, 3.42, 3.6 })
+        {
+            self->intro->showTime(time);
+            shot("intro-" + juce::String(++index).paddedLeft('0', 2) + "-" + juce::String(juce::roundToInt(time * 1000.0)) + "ms");
+        }
+        if (done)
+            done();
+    };
+    startSetup(true);
+    juce::Timer::callAfterDelay(1500, [run] { (*run)(); });
 }

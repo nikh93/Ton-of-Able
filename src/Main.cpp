@@ -2,6 +2,7 @@
 
 #include "ui/MainComponent.h"
 #include "audio/plugins/PluginInstrument.h"
+#include "audio/setup/SimulatedDevices.h"
 #include "../tests/PluginHostChecks.h"
 #include "../tests/NamPedalChecks.h"
 #include "../tests/RigChecks.h"
@@ -60,6 +61,11 @@ public:
             report.writeTo(juce::File(args[2]));
             quit(); return;
         }
+        // The setup assistant on simulated devices: to try it (--setup-demo) or for its pictures (--setup-preview=folder).
+        const auto setupPreview = commandLine.startsWith("--setup-preview=");
+        const auto setupDemo = args.size() == 1 && args[0] == "--setup-demo";
+        if (setupPreview || setupDemo)
+            setup::simulation::enable();
         mainWindow = std::make_unique<MainWindow>(getApplicationName());
         if (args.size() == 1 && args[0].endsWithIgnoreCase(".tonproj"))
             if (auto* c = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
@@ -74,6 +80,23 @@ public:
                     quit();
             });
         }
+        if (setupPreview)
+        {
+            auto folder = juce::File(commandLine.fromFirstOccurrenceOf("=", false, false).unquoted());
+            juce::Timer::callAfterDelay(1800, [this, folder] {
+                if (auto* c = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
+                    c->exportSetupPreviews(folder, [] { quit(); });
+                else
+                    quit();
+            });
+            return;
+        }
+        // The first start (or --setup) opens the setup assistant; the diagnostic modes stay untouched.
+        const auto plainStart = args.isEmpty() || (args.size() == 1 && args[0].endsWithIgnoreCase(".tonproj"));
+        const auto forceSetup = setupDemo || (args.size() == 1 && args[0] == "--setup");
+        if (auto* c = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
+            if (forceSetup || (plainStart && c->needsSetup()))
+                c->startSetup(true);
         if (commandLine.startsWith("--design-preview="))
         {
             auto folder = juce::File(commandLine.fromFirstOccurrenceOf("=", false, false).unquoted());
