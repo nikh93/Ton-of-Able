@@ -32,6 +32,8 @@
 #include "daw/Synth.h"
 #include "ui/shortcuts/Shortcuts.h"
 #include "ui/rig/SignalChainStrip.h"
+#include "ui/onboarding/SetupWizard.h"
+#include "ui/onboarding/IntroAnimation.h"
 
 class MainComponent final : public juce::Component, public juce::FileDragAndDropTarget, public juce::ApplicationCommandTarget,
                             private juce::Timer, private juce::ChangeListener
@@ -52,6 +54,13 @@ public:
     void filesDropped(const juce::StringArray&, int, int) override;
     /** Opens a .tonproj (e.g. passed on the command line) in the arrangement view. */
     void openProject(const juce::File&);
+    /** True on the very first start, and after an assistant that was not finished. */
+    [[nodiscard]] bool needsSetup();
+    /** Opens the setup assistant over the window. The first run loads the clean Fender amp to measure and play with. */
+    void startSetup(bool firstRun);
+    /** --setup-preview: runs the assistant on simulated devices and writes a picture of every step
+        and of the closing animation into the folder, then calls done. */
+    void exportSetupPreviews(const juce::File&, std::function<void()> done);
 
     // juce::ApplicationCommandTarget: every keyboard shortcut is a command (see ui/shortcuts).
     juce::ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
@@ -86,6 +95,9 @@ private:
     void setLoadedPreset(const juce::Uuid& id);
     void switchAB(bool useA);
     void showAudioSettings();
+    void finishSetup(bool completed);
+    /** The assistant turns into the app while the logo is forged. */
+    void playIntro(const juce::Image& assistant, juce::Rectangle<int> assistantCard);
     void showSettings(int page);
     void adoptLinkedModels();
     void chooseFfmpeg();
@@ -232,6 +244,10 @@ private:
     juce::StringArray curatedConfigurationIds;
     // On the desktop (no parent), so tooltips also work in the separate windows.
     juce::TooltipWindow tooltips { nullptr, 500 };
+    // Overlays over the whole window; they go before the engine does.
+    std::unique_ptr<nam::ui::SetupWizard> setupWizard;
+    std::unique_ptr<nam::ui::IntroAnimation> intro;
+    bool brandHidden = false; // while the intro's flying logo has not landed in the top bar
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

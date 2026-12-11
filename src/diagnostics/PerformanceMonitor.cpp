@@ -15,6 +15,9 @@ void PerformanceMonitor::endBlock(const int numSamples, const double sampleRate)
     blocks.fetch_add(1, std::memory_order_relaxed);
 
     auto previousPeak = peakNanoseconds.load(std::memory_order_relaxed);
+    // The audio thread is the only writer; the previous peak (or this block) becomes the runner-up.
+    if (const auto runnerUp = std::min(elapsed, previousPeak); runnerUp > secondPeakNanoseconds.load(std::memory_order_relaxed))
+        secondPeakNanoseconds.store(runnerUp, std::memory_order_relaxed);
     while (elapsed > previousPeak && ! peakNanoseconds.compare_exchange_weak(previousPeak, elapsed, std::memory_order_relaxed)) {}
 
     const auto budget = sampleRate > 0.0 && numSamples > 0
@@ -28,6 +31,7 @@ void PerformanceMonitor::reset() noexcept
 {
     totalNanoseconds.store(0, std::memory_order_relaxed);
     peakNanoseconds.store(0, std::memory_order_relaxed);
+    secondPeakNanoseconds.store(0, std::memory_order_relaxed);
     blocks.store(0, std::memory_order_relaxed);
     xruns.store(0, std::memory_order_relaxed);
     latestRealtimeLoad.store(0.0, std::memory_order_relaxed);
@@ -39,6 +43,7 @@ PerformanceMonitor::Snapshot PerformanceMonitor::snapshot() const noexcept
     const auto total = totalNanoseconds.load(std::memory_order_relaxed);
     return { count == 0 ? 0.0 : static_cast<double>(total) / static_cast<double>(count) / 1.0e6,
              static_cast<double>(peakNanoseconds.load(std::memory_order_relaxed)) / 1.0e6,
+             static_cast<double>(secondPeakNanoseconds.load(std::memory_order_relaxed)) / 1.0e6,
              latestRealtimeLoad.load(std::memory_order_relaxed), count,
              xruns.load(std::memory_order_relaxed) };
 }

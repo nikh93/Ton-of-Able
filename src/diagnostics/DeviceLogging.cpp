@@ -1,5 +1,7 @@
 #include "DeviceLogging.h"
 
+#include "audio/setup/SimulatedDevices.h"
+
 namespace
 {
 // Forwards everything to the wrapped type. Devices are the inner type's own
@@ -71,7 +73,14 @@ private:
 void LoggingAudioDeviceManager::createAudioDeviceTypes(juce::OwnedArray<juce::AudioIODeviceType>& types)
 {
     juce::OwnedArray<juce::AudioIODeviceType> real;
-    juce::AudioDeviceManager::createAudioDeviceTypes(real);
+    if (setup::simulation::enabled())
+    {
+        // --setup-demo: software devices instead of the machine's drivers.
+        for (auto& type : setup::simulation::createDeviceTypes())
+            real.add(type.release());
+    }
+    else
+        juce::AudioDeviceManager::createAudioDeviceTypes(real);
     while (! real.isEmpty())
     {
         std::unique_ptr<juce::AudioIODeviceType> type(real.removeAndReturn(0));

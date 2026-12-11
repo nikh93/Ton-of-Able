@@ -113,6 +113,19 @@ target_sources(JamFoundry PRIVATE
     src/Main.cpp
     src/audio/AudioEngine.cpp
     src/audio/AudioEngine.h
+    src/audio/setup/SetupLogic.cpp
+    src/audio/setup/SetupLogic.h
+    src/audio/setup/SetupProbe.h
+    src/audio/setup/DeviceTuner.cpp
+    src/audio/setup/DeviceTuner.h
+    src/audio/setup/SimulatedDevices.cpp
+    src/audio/setup/SimulatedDevices.h
+    src/ui/onboarding/SetupWizard.cpp
+    src/ui/onboarding/SetupWizard.h
+    src/ui/onboarding/IntroAnimation.cpp
+    src/ui/onboarding/IntroAnimation.h
+    src/ui/components/BrandLogo.cpp
+    src/ui/components/BrandLogo.h
     src/audio/NamProcessor.cpp
     src/audio/NamProcessor.h
     src/audio/IRProcessor.cpp
@@ -303,6 +316,8 @@ if (JAMFOUNDRY_BUILD_TESTS)
         tests/OrganTests.cpp
         tests/ChainLayoutTests.cpp
         tests/TunerTests.cpp
+        tests/SetupTests.cpp
+        src/audio/setup/SetupLogic.cpp
         src/audio/plugins/PluginCatalog.cpp
         src/audio/plugins/WindowsPluginBridge.cpp
         src/tuner/PitchDetector.cpp
