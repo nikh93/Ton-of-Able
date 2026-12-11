@@ -4,6 +4,7 @@
 #include "presets/PresetManager.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 AudioEngine::AudioEngine()
@@ -33,7 +34,16 @@ AudioEngine::AudioEngine()
         lastDeviceError = error;
     }
 
-    const auto switchedType = preferLowLatencyDeviceType(savedDeviceState == nullptr);
+    // A saved driver choice that still opens is the user's and is kept. Only
+    // without one (first start, or its device is gone and JUCE fell back to a
+    // default) the low-latency order below picks the driver.
+    const auto savedChoiceOpened = [&]
+    {
+        auto* device = manager.getCurrentAudioDevice();
+        return savedDeviceState != nullptr && device != nullptr && device->isOpen()
+            && manager.getCurrentAudioDeviceType() == savedDeviceState->getStringAttribute("deviceType");
+    }();
+    const auto switchedType = ! savedChoiceOpened && preferLowLatencyDeviceType();
     if (savedDeviceState == nullptr || switchedType)
     {
         if (auto* device = manager.getCurrentAudioDevice())
@@ -101,9 +111,18 @@ void AudioEngine::enableMidiInputs()
 juce::Result AudioEngine::startRecording(const juce::File& target)
 {
     auto* device = manager.getCurrentAudioDevice();
-    if (device == nullptr)
-        return juce::Result::fail("Kein Audioausgabegerät geöffnet.");
-    return recorder.start(target, device->getCurrentSampleRate(), 2);
+    if (device == nullptr || ! device->isOpen())
+        return juce::Result::fail(juce::String(juce::CharPointer_UTF8("Kein Audioger\xc3\xa4t ge\xc3\xb6" "ffnet.")));
+    const auto result = recorder.start(target, device->getCurrentSampleRate(), 2);
+    if (result.wasOk())
+        recordingSampleRate = device->getCurrentSampleRate();
+    return result;
+}
+
+void AudioEngine::stopRecording()
+{
+    recorder.stop();
+    recorder.finaliseStoppedRecordings();
 }
 
 AudioEngine::MeterSnapshot AudioEngine::meterSnapshot() const noexcept
@@ -118,7 +137,7 @@ AudioEngine::MeterSnapshot AudioEngine::meterSnapshot() const noexcept
 double AudioEngine::estimatedLatencyMilliseconds() const
 {
     auto* device = manager.getCurrentAudioDevice();
-    if (device == nullptr || device->getCurrentSampleRate() <= 0.0)
+    if (device == nullptr || ! device->isOpen() || device->getCurrentSampleRate() <= 0.0)
         return -1.0;
     const auto samples = device->getInputLatencyInSamples()
         + device->getCurrentBufferSizeSamples()
@@ -145,6 +164,14 @@ void AudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device)
     const auto rate = device->getCurrentSampleRate();
     const auto block = device->getCurrentBufferSizeSamples();
     activeSampleRate.store(rate, std::memory_order_relaxed);
+    if (recorder.isRecording() && std::abs(rate - recordingSampleRate) > 1.0e-6)
+    {
+        // The file's header names the old rate; audio at the new one would play at the wrong speed.
+        recorder.stop();
+        recorder.finaliseStoppedRecordings();
+        logger.log(Logger::Level::warning, "[Device] sample rate changed from " + juce::String(recordingSampleRate) + " to "
+                   + juce::String(rate) + " Hz during a rig recording; recording stopped");
+    }
     filePlayer.setOutputSampleRate(rate);
     monoBuffer.setSize(1, block, false, false, true);
     stereoBuffer.setSize(2, block, false, false, true);
@@ -320,13 +347,120 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
     performanceMonitor.endBlock(numSamples, activeSampleRate.load(std::memory_order_relaxed));
 }
 
-bool AudioEngine::preferLowLatencyDeviceType(bool firstStart)
+struct AudioEngine::DeviceTestRun
 {
-    // ASIO always wins. Without ASIO, exclusive WASAPI allows the shortest
+    enum class Kind { type, largestBuffer, smallestBuffer };
+    struct Step { Kind kind; juce::String type; };
+    std::vector<Step> steps;
+    size_t next = 0;
+    int failures = 0;
+    juce::String originalType;
+    juce::AudioDeviceManager::AudioDeviceSetup originalSetup;
+    SourceMode originalSource = SourceMode::live;
+    std::function<void(int)> done;
+};
+
+void AudioEngine::runDeviceSwitchTest(std::function<void(int failures)> done)
+{
+    auto run = std::make_shared<DeviceTestRun>();
+    run->done = std::move(done);
+    run->originalType = manager.getCurrentAudioDeviceType();
+    run->originalSetup = manager.getAudioDeviceSetup();
+    run->originalSource = getSourceMode();
+    juce::StringArray types;
+    for (auto* type : manager.getAvailableDeviceTypes())
+        if (! type->getDeviceNames().isEmpty())
+            types.add(type->getTypeName());
+    for (int round = 0; round < 2; ++round)
+        for (const auto& type : types)
+            run->steps.push_back({ DeviceTestRun::Kind::type, type });
+    run->steps.push_back({ DeviceTestRun::Kind::type, run->originalType });
+    run->steps.push_back({ DeviceTestRun::Kind::largestBuffer, {} });
+    run->steps.push_back({ DeviceTestRun::Kind::smallestBuffer, {} });
+    // A silent source instead of the live input: nothing audible, no feedback.
+    filePlayer.stop();
+    setSourceMode(SourceMode::wav);
+    logger.log(Logger::Level::info, "[DeviceTest] start: " + juce::String(static_cast<int>(run->steps.size())) + " steps over ["
+               + types.joinIntoString(", ") + "], from " + manager.describeCurrentSetup());
+    deviceTest = std::move(run);
+    deviceTestStep();
+}
+
+void AudioEngine::deviceTestStep()
+{
+    auto& run = *deviceTest;
+    const auto deviceOpen = [this]
+    {
+        auto* device = manager.getCurrentAudioDevice();
+        return device != nullptr && device->isOpen();
+    };
+    if (run.next > 0)
+    {
+        // The verdict on the step that has just had its time to run.
+        const auto open = deviceOpen();
+        const auto running = firstCallbackLogged.load();
+        if (open && ! running)
+            ++run.failures;
+        logger.log(open && ! running ? Logger::Level::error : Logger::Level::info,
+                   juce::String("[DeviceTest] result: ") + (! open ? "device did not open (skipped)" : running ? "audio running" : "NO audio callbacks")
+                   + ", xruns " + juce::String(static_cast<juce::int64>(performanceMonitor.snapshot().xruns))
+                   + ", amp model \"" + rig.activeNamName() + "\"; " + manager.describeCurrentSetup());
+    }
+    if (run.next == run.steps.size())
+    {
+        manager.setCurrentAudioDeviceType(run.originalType, true);
+        const auto error = manager.setAudioDeviceSetup(run.originalSetup, true);
+        setSourceMode(run.originalSource);
+        logger.log(run.failures == 0 ? Logger::Level::info : Logger::Level::error,
+                   "[DeviceTest] finished with " + juce::String(run.failures) + " failed steps; restored "
+                   + manager.describeCurrentSetup() + (error.isEmpty() ? juce::String() : " (" + error + ")"));
+        const auto finished = std::move(run.done);
+        const auto failures = run.failures;
+        deviceTest.reset();
+        if (finished)
+            finished(failures);
+        return;
+    }
+
+    const auto step = run.steps[run.next++];
+    const auto label = "[DeviceTest] step " + juce::String(static_cast<int>(run.next)) + "/" + juce::String(static_cast<int>(run.steps.size())) + ": ";
+    juce::String error;
+    if (step.kind == DeviceTestRun::Kind::type)
+    {
+        logger.log(Logger::Level::info, label + "driver type \"" + step.type + "\"");
+        manager.setCurrentAudioDeviceType(step.type, true);
+    }
+    else if (auto* device = manager.getCurrentAudioDevice())
+    {
+        int chosen = 0;
+        for (const auto size : device->getAvailableBufferSizes())
+            if (step.kind == DeviceTestRun::Kind::largestBuffer ? size <= 2048 && size > chosen
+                                                                 : size >= 64 && (chosen == 0 || size < chosen))
+                chosen = size;
+        logger.log(Logger::Level::info, label + "buffer size " + juce::String(chosen));
+        if (chosen > 0)
+        {
+            auto setup = manager.getAudioDeviceSetup();
+            setup.bufferSize = chosen;
+            error = manager.setAudioDeviceSetup(setup, true);
+        }
+    }
+    if (error.isNotEmpty())
+        logger.log(Logger::Level::warning, "[DeviceTest] " + error);
+    juce::Timer::callAfterDelay(1500, [this, weak = std::weak_ptr<DeviceTestRun>(deviceTest)]
+    {
+        if (! weak.expired())
+            deviceTestStep();
+    });
+}
+
+bool AudioEngine::preferLowLatencyDeviceType()
+{
+    // ASIO first. Without ASIO, exclusive WASAPI allows the shortest
     // buffers (e.g. 144 instead of 480 samples on onboard Realtek), but it
     // cannot open while another application holds the device. Then fall back
-    // to the low-latency shared mode and finally plain shared WASAPI. A saved
-    // choice that still opens is kept. Returns true if the type was changed.
+    // to the low-latency shared mode and finally plain shared WASAPI.
+    // Returns true if the type was changed.
     const auto deviceOpen = [this]
     {
         auto* device = manager.getCurrentAudioDevice();
@@ -344,8 +478,6 @@ bool AudioEngine::preferLowLatencyDeviceType(bool firstStart)
     for (const juce::String name : { "ASIO", "Windows Audio (Exclusive Mode)",
                                      "Windows Audio (Low Latency Mode)", "Windows Audio" })
     {
-        if (name != "ASIO" && !firstStart && deviceOpen())
-            return switched;
         if (!hasDevices(name))
             continue;
         if (manager.getCurrentAudioDeviceType() == name && deviceOpen())

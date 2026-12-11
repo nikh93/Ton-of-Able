@@ -515,7 +515,15 @@ void MainComponent::timerCallback()
     wavBrowser.setVisible(wav && view == View::rig);
     playWav.setEnabled(wav); pauseWav.setEnabled(wav); stopWav.setEnabled(wav);
     loopWav.setEnabled(wav); wavTimeline.setEnabled(wav);
-    record.setToggleState(audioEngine.isRecording(), juce::dontSendNotification);
+    const auto recording = audioEngine.isRecording();
+    if (! recording && record.getButtonText() == "STOP")
+    {
+        // Not stopped by the button: the engine ends a take when the device changes its sample rate.
+        record.setButtonText("REC");
+        record.setIcon(nam::ui::Icon::record);
+        status.setText(uiText("Aufnahme beendet: Das Audiogerät hat die Samplerate gewechselt."), juce::dontSendNotification);
+    }
+    record.setToggleState(recording, juce::dontSendNotification);
     const auto latencyMs = audioEngine.estimatedLatencyMilliseconds();
     const auto performance = audioEngine.performanceSnapshot();
     if (! wavTimeline.isMouseButtonDown())
@@ -530,9 +538,12 @@ void MainComponent::timerCallback()
     // The hint names the rig's input, which re-amping replaces during playback.
     const auto* reamp = arrangementController.state().reampTrack();
     liveHint.setText(reamp != nullptr
-        ? uiText("Rig-Eingang: Re-Amp „") + reamp->name + uiText("“ – bei der Wiedergabe spielt diese Spur statt der Gitarre durch das Rig; eine scharfgeschaltete Rig-Spur nimmt das Ergebnis auf. Ausschalten: Rechtsklick auf die Spur oder RE-AMP im Spurkopf.")
+        ? uiText("Re-Amp „") + reamp->name + uiText("“ spielt bei der Wiedergabe statt der Gitarre. Aus: RE-AMP im Spurkopf.")
         : uiText("Die Gitarre spielt live durch das Rig."),
         juce::dontSendNotification);
+    liveHint.setTooltip(reamp != nullptr
+        ? uiText("Bei der Wiedergabe spielt diese Spur statt der Gitarre durch das Rig; eine scharfgeschaltete Rig-Spur nimmt das Ergebnis auf. Ausschalten: Rechtsklick auf die Spur oder RE-AMP im Spurkopf.")
+        : juce::String());
     liveHint.setColour(juce::Label::textColourId, reamp != nullptr ? Theme::amber() : Theme::subduedText());
     // LIVE shows a hint instead of the WAV player controls.
     const auto showWav = wav && view == View::rig;
@@ -543,7 +554,7 @@ void MainComponent::timerCallback()
 juce::String MainComponent::audioSummary() const
 {
     auto* device = audioEngine.deviceManager().getCurrentAudioDevice();
-    if (device == nullptr)
+    if (device == nullptr || ! device->isOpen())
         return uiText("Kein Audiogerät – einrichten");
     const auto rate = device->getCurrentSampleRate();
     const auto buffer = device->getCurrentBufferSizeSamples();
@@ -560,8 +571,10 @@ void MainComponent::updateAudioChip()
 {
     const auto before = audioChip.idealWidth();
     audioChip.setText(audioSummary());
-    audioChip.setState(audioEngine.deviceManager().getCurrentAudioDevice() != nullptr ? nam::ui::StatusChip::State::ok
-                                                                                      : nam::ui::StatusChip::State::attention);
+    // A driver that failed to open (e.g. ASIO "can't create buffers") still has a device object.
+    auto* device = audioEngine.deviceManager().getCurrentAudioDevice();
+    audioChip.setState(device != nullptr && device->isOpen() ? nam::ui::StatusChip::State::ok
+                                                              : nam::ui::StatusChip::State::attention);
     if (audioChip.idealWidth() != before)
         resized();
 }
@@ -1243,7 +1256,12 @@ void MainComponent::configureArrangement()
 //==============================================================================
 void MainComponent::updateChainStrip()
 {
+    // Links or a side row add a band below the blocks: make room when a
+    // loaded sound brings them (or takes them away).
+    const auto height = chainStrip.preferredHeight();
     chainStrip.setLayout(currentSound.layout);
+    if (chainStrip.preferredHeight() != height)
+        resized();
 }
 
 nam::ui::SignalChainStrip::Block MainComponent::describeBlock(const chain::Node& node)

@@ -64,6 +64,16 @@ public:
         if (args.size() == 1 && args[0].endsWithIgnoreCase(".tonproj"))
             if (auto* c = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
                 c->openProject(juce::File::getCurrentWorkingDirectory().getChildFile(args[0]));
+        if (args.size() == 1 && args[0] == "--device-test")
+        {
+            // Switches through all drivers and buffer sizes (see the log), then quits.
+            juce::Timer::callAfterDelay(2500, [this] {
+                if (auto* c = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
+                    c->runDeviceSwitchTest([this](int failures) { setApplicationReturnValue(failures == 0 ? 0 : 1); quit(); });
+                else
+                    quit();
+            });
+        }
         if (commandLine.startsWith("--design-preview="))
         {
             auto folder = juce::File(commandLine.fromFirstOccurrenceOf("=", false, false).unquoted());

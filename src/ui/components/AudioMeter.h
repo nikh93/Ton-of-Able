@@ -54,7 +54,6 @@ public:
     void setLabels(juce::String inputName, juce::String outputName);
 
     void paint(juce::Graphics&) override;
-    void visibilityChanged() override;
 
 private:
     void timerCallback() override;

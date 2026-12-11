@@ -45,6 +45,7 @@ juce::Result FilePlayer::load(const juce::File& file)
     decoded->sampleRate = reader->sampleRate;
     decoded->fileName = file.getFileName();
     latestDecodedSource = decoded.get();
+    retainedDecodedSources.clear(); // only this thread reads decoded sources
     retainedDecodedSources.push_back(std::move(decoded));
     return publishRenderedSource(*latestDecodedSource);
 }
@@ -53,6 +54,12 @@ juce::Result FilePlayer::setOutputSampleRate(const double sampleRate)
 {
     if (! std::isfinite(sampleRate) || sampleRate < 0.0)
         return juce::Result::fail("Output sample rate must be zero or a positive finite value.");
+
+    // A device restart with an unchanged rate (ASIO reset, buffer size) keeps
+    // the rendered source and its playback position.
+    if (const auto* published = current.load(std::memory_order_acquire);
+        published != nullptr && std::abs(outputSampleRate - sampleRate) < 1.0e-9)
+        return juce::Result::ok();
 
     outputSampleRate = sampleRate;
     return latestDecodedSource != nullptr ? publishRenderedSource(*latestDecodedSource) : juce::Result::ok();
@@ -126,8 +133,13 @@ juce::Result FilePlayer::publishRenderedSource(const DecodedSource& decoded)
     auto* published = source.get();
     retainedSources.push_back(std::move(source));
     position.store(0, std::memory_order_release);
-    current.store(published, std::memory_order_release);
+    current.store(published);
     state.store(State::stopped, std::memory_order_release);
+    // process() loads `current` inside its in-flight count: with none in flight
+    // after the store, no callback can still read an older source. Otherwise
+    // the old ones stay until the next publish.
+    if (callbacksInFlight.load() == 0)
+        std::erase_if(retainedSources, [published](const auto& retained) { return retained.get() != published; });
     return juce::Result::ok();
 }
 
@@ -169,7 +181,13 @@ void FilePlayer::process(float* destination, const int numSamples) noexcept
         return;
 
     juce::FloatVectorOperations::clear(destination, numSamples);
-    auto* source = current.load(std::memory_order_acquire);
+    struct InFlight
+    {
+        explicit InFlight(std::atomic<int>& counter) : count(counter) { count.fetch_add(1); }
+        ~InFlight() { count.fetch_sub(1); }
+        std::atomic<int>& count;
+    } inFlight(callbacksInFlight);
+    auto* source = current.load();
     if (source == nullptr || state.load(std::memory_order_acquire) != State::playing)
         return;
 

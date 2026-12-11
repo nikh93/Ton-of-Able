@@ -183,3 +183,12 @@ Phase 43 abgeschlossen – Neues UI-Design:
 - Entfallen: Holz- und Glasflächen, zweizeiliges Preset-Feld, eigene Rig-Zeile mit Infotext, versteckte Altknöpfe (Ansicht, Bibliotheken, GRAPHIC EQ, PITCH, Save, A/B), Tastenkürzel-Knopf in der Arrangement-Leiste (jetzt in der Kopfzeile).
 - Effekte: zugeklappt nur die Kopfzeile (alle sieben ohne Scrollen), Vorgaben im aufgeklappten Bereich, Reglerreihen zentriert. Bibliothek: Karten mit Suchfeld (Name, Tag, Datei). Diagnose als Overlay rechts unten. NAM-Pedal-, Spur-Effekt-, EQ-, Pitch- und Tastenkürzel-Fenster an die Flächen angepasst.
 - Im Programm geprüft: --design-preview schreibt alle Ansichten in 1020/1280/1800/2560 px, die Nebenfenster sowie ein echtes Menü und Call-out (docs/design-2026-12); Titelleiste per Fensteraufnahme.
+
+Phase 44 abgeschlossen – Fehlerprüfung Treiberwechsel und Aufnahme
+- Treiberwahl: Eine gespeicherte Treiberwahl, die sich öffnen lässt, bleibt beim Start erhalten (vorher schaltete jeder Start auf ASIO zurück, sobald ein ASIO-Treiber installiert war). Ohne gespeicherte Wahl gilt weiter ASIO → WASAPI exklusiv → Low Latency → Shared. Die Statusanzeige warnt auch, wenn ein Treiber zwar gewählt, aber nicht geöffnet ist.
+- Gerätewechsel während Export/Einfrieren: ArrangementEngine::prepare lässt Ketten in Offline-Nutzung in Ruhe (Snapshot::detachedProcessors); der Export bereitet seine Ketten mit dem eigenen Format vor.
+- Snapshot-Zugriff: takesKeyboard() und renderReampInput() laden den Snapshot innerhalb der Callback-Zählung (vorher ein mögliches Lesen nach Freigabe).
+- WAV-Player: Geräteneustart mit gleicher Samplerate behält Quelle und Position (kein erneutes Resampling auf dem Message-Thread); alte Quellen werden freigegeben statt bis zum Programmende gehalten.
+- Rig-Aufnahme: Die WAV-Datei wird beim Stoppen abgeschlossen (vorher erst beim Beenden), eine vorhandene Zieldatei wird ersetzt statt angehängt, ein Samplerate-Wechsel des Geräts beendet die Aufnahme.
+- UI: Pegelverlauf läuft ab dem Start und nach dem Minimieren, die Bibliothekssuche behält die Auswahl, die Signalkette macht Platz für Verbindungen aus geladenen Sounds, der Re-Amp-Hinweis passt in die Quelle-Karte (Details im Tooltip).
+- Im Programm geprüft: "Ton of Able.exe" --device-test schaltet alle Treiberarten zweimal und Puffer 64 ↔ 2048 durch (Ergebnis im Protokoll, [DeviceTest]). Der Testlauf schreibt Testnamen auf stdout.

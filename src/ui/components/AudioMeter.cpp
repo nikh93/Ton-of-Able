@@ -123,6 +123,10 @@ LevelHistory::LevelHistory(const std::atomic<float>* inputPeak, const std::atomi
     : input(inputPeak), output(outputPeak)
 {
     setInterceptsMouseClicks(false, false);
+    // Always ticking; the callback does nothing while the graph is not on
+    // screen. (visibilityChanged() does not fire when the window appears or
+    // is restored, so starting the timer there would leave the graph flat.)
+    startTimerHz(30);
 }
 
 LevelHistory::~LevelHistory() { stopTimer(); }
@@ -134,21 +138,10 @@ void LevelHistory::setLabels(juce::String inputName, juce::String outputName)
     repaint();
 }
 
-void LevelHistory::visibilityChanged()
-{
-    if (isShowing())
-        startTimerHz(30);
-    else
-        stopTimer();
-}
-
 void LevelHistory::timerCallback()
 {
     if (! isShowing())
-    {
-        stopTimer();
         return;
-    }
     const auto toLevel = [](const std::atomic<float>* source)
     {
         const auto peak = source != nullptr ? source->load(std::memory_order_relaxed) : 0.0f;

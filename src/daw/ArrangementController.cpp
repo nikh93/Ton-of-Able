@@ -1429,14 +1429,14 @@ void ArrangementController::exportAudio(const juce::File& target, codecs::Export
                 instruments.push_back(copy.get());
             }
             if (jobIndex > 0 && ! chains.empty())
-                onMessageThread([this, chains, weakAlive]
+                onMessageThread([this, chains, weakAlive, rate, processorBlock]
                 {
                     if (weakAlive.expired())
                         return;
-                    const auto sampleRate = audio.preparedSampleRate() > 0.0 ? audio.preparedSampleRate() : current.sampleRate;
+                    // The format this export renders with, even if the device changed meanwhile.
                     for (const auto& id : chains)
                         if (const auto* track = current.findTrack(id); track != nullptr && track->fx->processor != nullptr)
-                            track->fx->processor->prepare(sampleRate, audio.maximumBlockSize());
+                            track->fx->processor->prepare(rate, processorBlock);
                 });
             ArrangementEngine::OfflineRender options;
             options.onlyTrack = job.track;

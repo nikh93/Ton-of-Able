@@ -76,6 +76,7 @@ private:
     std::vector<std::unique_ptr<DecodedSource>> retainedDecodedSources;
     std::vector<std::unique_ptr<Source>> retainedSources;
     std::atomic<Source*> current { nullptr };
+    std::atomic<int> callbacksInFlight { 0 }; // process() calls that may hold `current`
     std::atomic<juce::int64> position { 0 };
     std::atomic<State> state { State::stopped };
     std::atomic<bool> looping { false };

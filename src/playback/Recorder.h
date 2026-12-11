@@ -25,7 +25,8 @@ public:
     void process(const juce::AudioBuffer<float>& buffer) noexcept;
 
     // Call from a non-realtime thread after stop(). It waits for active
-    // callbacks to leave before closing completed WAV files.
+    // callbacks to leave, then closes completed WAV files (header and data are
+    // complete on disk only after this).
     void finaliseStoppedRecordings();
 
 private:

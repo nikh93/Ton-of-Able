@@ -278,7 +278,10 @@ void TrackFxComponent::showState()
     graphicEq.setValues(sound.graphicEqBypassed, sound.graphicEqDb);
     pitch.setSettings({ sound.pitchBypassed, sound.pitchSemitones, sound.pitchMix, sound.pitchFormantPreserved, sound.pitchHighQuality, sound.pitchAnalogOctave });
     effects.setState(sound);
+    const auto stripHeight = chainStrip.preferredHeight();
     chainStrip.setLayout(sound.layout);
+    if (chainStrip.preferredHeight() != stripHeight)
+        resized(); // links or a side row need the band below the blocks
     const auto* track = controller.state().findTrack(trackId);
     modeInfo.setText(track != nullptr && track->isReturn()
                          ? text("Return-Spur: die Kette bearbeitet, was die Spuren per SEND schicken – Hall/Delay hier auf 100 % Mix lassen.")

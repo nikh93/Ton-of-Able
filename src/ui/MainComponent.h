@@ -47,6 +47,8 @@ public:
     void resized() override;
     /** Writes snapshots of every view and window into the folder, then calls done. */
     void exportDesignPreviews(const juce::File&, std::function<void()> done);
+    /** --device-test: see AudioEngine::runDeviceSwitchTest. */
+    void runDeviceSwitchTest(std::function<void(int failures)> done) { audioEngine.runDeviceSwitchTest(std::move(done)); }
     bool isInterestedInFileDrag(const juce::StringArray&) override;
     void filesDropped(const juce::StringArray&, int, int) override;
     /** Opens a .tonproj (e.g. passed on the command line) in the arrangement view. */

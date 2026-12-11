@@ -97,7 +97,11 @@ void LibraryBrowser::refresh()
     if (manager.find(selectedId) == nullptr)
         selectedId = {};
     applyFilter();
+    // updateContent() deselects a row index beyond the new row count, which
+    // would forget an item that still matches the search further up.
+    const auto keep = selectedId;
     list.updateContent();
+    selectedId = keep;
     syncSelection();
     list.repaint();
     repaint(); // the count in the heading

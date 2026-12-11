@@ -68,6 +68,7 @@ public:
         std::vector<std::shared_ptr<TrackMixer>> retainedMixers;
         std::vector<std::shared_ptr<TrackFx>> retainedFx;
         std::vector<std::shared_ptr<TrackProcessor>> retainedProcessors;
+        std::vector<const TrackProcessor*> detachedProcessors; // in offline use (export, freeze)
         std::vector<std::shared_ptr<TrackInstrument>> retainedInstruments;
         std::vector<std::shared_ptr<const std::vector<DrumPattern>>> retainedPatterns;
         std::vector<std::shared_ptr<const MidiNotes>> retainedNotes;
@@ -143,7 +144,7 @@ public:
         and returns true; otherwise leaves mono alone and returns false. */
     bool renderReampInput(float* mono, int numSamples) noexcept;
     /** Audio thread: an armed MIDI track takes the MIDI keyboards (the live rig then does not). */
-    [[nodiscard]] bool takesKeyboard() const noexcept;
+    [[nodiscard]] bool takesKeyboard() noexcept;
     /** Audio thread, before process(): the MIDI keyboard input of this callback, or null. */
     void setKeyboard(const juce::MidiBuffer* keyboard) noexcept { keyboardInput = keyboard; }
     /** Message thread, after stopRecording(): what was played into armed MIDI tracks

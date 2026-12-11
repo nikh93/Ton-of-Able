@@ -254,6 +254,7 @@ if (NAM_TEST_PROGRAM_BUILD_TESTS)
         src/library/CuratedAmpLibrary.cpp
         src/presets/PresetManager.cpp
         src/playback/FilePlayer.cpp
+        src/playback/Recorder.cpp
         src/diagnostics/PerformanceMonitor.cpp
         src/audio/effects/DriveProcessor.cpp
         tests/ArrangementTests.cpp

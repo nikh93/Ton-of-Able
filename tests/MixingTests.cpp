@@ -28,7 +28,7 @@ AudioDataPtr makeConstant(float value, int length, double rate = 48000.0)
 // A chain that halves the signal and counts its calls.
 struct HalfProcessor final : TrackProcessor
 {
-    void prepare(double, int) override {}
+    void prepare(double, int) override { ++prepared; }
     void process(float* mono, float* left, float* right, int numSamples) noexcept override
     {
         ++calls;
@@ -37,6 +37,7 @@ struct HalfProcessor final : TrackProcessor
     }
     int latencySamples() const override { return 0; }
     int calls = 0;
+    int prepared = 0;
 };
 
 float rmsDb(const float* samples, int count)
@@ -333,6 +334,13 @@ public:
             juce::AudioBuffer<float> out(2, block);
             engine.process(nullptr, 0, nullptr, nullptr, out.getWritePointer(0), out.getWritePointer(1), block);
             expectEquals(chain->calls, 0);
+
+            beginTest("A device restart leaves chains in offline use alone");
+            engine.prepare(44100.0, block); // the render thread may be inside the chain right now
+            expectEquals(chain->prepared, 0);
+            engine.publish(ArrangementEngine::buildSnapshot(state));
+            engine.prepare(48000.0, block);
+            expectEquals(chain->prepared, 1);
         }
 
         beginTest("Projects keep returns and send levels");
