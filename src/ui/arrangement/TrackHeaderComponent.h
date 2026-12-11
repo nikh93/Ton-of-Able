@@ -54,6 +54,7 @@ private:
     juce::Label name;
     IconButton arm { Icon::record }, monitor { Icon::headphones }, frozenBadge { Icon::snowflake };
     juce::TextButton mute { "M" }, solo { "S" }, fx { "FX" }, send { "SEND" }, reampBadge { "RE-AMP" }, chordBadge;
+    juce::String accompanimentTip;
     IconButton drums { Icon::sliders, "Drumcomputer" };
     IconButton instrumentButton { Icon::keyboard, "Synth" };
     juce::Label role;

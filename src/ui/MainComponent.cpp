@@ -1,4 +1,8 @@
 #include "MainComponent.h"
+#include "daw/Accompaniment.h"
+#include "daw/GuitarSampler.h"
+#include "daw/Organ.h"
+#include "ui/arrangement/OrganEditor.h"
 #include "daw/SampleKit.h"
 #include "ui/rig/ChainBlocks.h"
 #include "ui/components/BrandLogo.h"
@@ -18,23 +22,158 @@ juce::String uiText(const char* utf8Text)
 
 namespace
 {
+/** What the settings page "Ordner & Programme" shows and does. */
+struct SettingsActions
+{
+    std::function<juce::File()> modelFolder, ffmpeg;
+    std::function<void()> openModelFolder, chooseModelFolder, rescanModelFolder, adoptModels, chooseFfmpeg;
+    std::function<double()> latencyOffset;
+    std::function<void(double)> setLatencyOffset;
+};
+
+/** Model folder, FFmpeg and the recording offset: the settings that used to sit in three menus. */
+class GeneralSettingsPage final : public juce::Component, private juce::Timer
+{
+public:
+    explicit GeneralSettingsPage(SettingsActions a) : actions(std::move(a))
+    {
+        const auto button = [this](juce::TextButton& b, const char* label, std::function<void()>& action)
+        {
+            b.setButtonText(uiText(label));
+            b.onClick = [this, &action] { if (action) action(); refresh(); };
+            addAndMakeVisible(b);
+        };
+        button(openFolder, "Öffnen", actions.openModelFolder);
+        button(changeFolder, "Ändern …", actions.chooseModelFolder);
+        button(rescanFolder, "Neu einlesen", actions.rescanModelFolder);
+        button(adopt, "Verknüpfte Modelle hierher kopieren", actions.adoptModels);
+        button(pickFfmpeg, "Auswählen …", actions.chooseFfmpeg);
+        adopt.setTooltip(uiText("Kopiert Modelle und IRs, die außerhalb liegen, in den Modellordner. Mitgelieferte Dateien bleiben, wo sie sind."));
+        for (auto* label : { &folderPath, &ffmpegPath })
+        {
+            label->setFont(Theme::font(13.5f));
+            label->setColour(juce::Label::textColourId, Theme::text());
+            label->setMinimumHorizontalScale(0.7f);
+            addAndMakeVisible(*label);
+        }
+        for (auto* label : { &folderHelp, &ffmpegHelp, &latencyHelp })
+        {
+            label->setFont(Theme::font(12.5f));
+            label->setColour(juce::Label::textColourId, Theme::subduedText());
+            label->setJustificationType(juce::Justification::topLeft);
+            addAndMakeVisible(*label);
+        }
+        folderHelp.setText(uiText("Importierte NAM-Modelle und Cabinet-IRs werden hierher kopiert. Importiert wird in der Bibliothek oder über die Auswahllisten im Rig."), juce::dontSendNotification);
+        ffmpegHelp.setText(uiText("Nur nötig für AAC, Opus, MP3-Export und den Ton aus Videos. Liegt ffmpeg neben dem Programm oder im PATH, wird es von selbst gefunden."), juce::dontSendNotification);
+        latencyHelp.setText(uiText("Die Treiberlatenz wird automatisch ausgeglichen. Liegen Aufnahmen trotzdem zu spät (+) oder zu früh (–), hier korrigieren. Der Wert wird mit dem Projekt gespeichert."), juce::dontSendNotification);
+        latency.setSliderStyle(juce::Slider::IncDecButtons);
+        latency.setRange(-500.0, 500.0, 0.1);
+        latency.setTextValueSuffix(" ms");
+        latency.setTextBoxStyle(juce::Slider::TextBoxLeft, false, 90, 26);
+        latency.onValueChange = [this] { if (actions.setLatencyOffset) actions.setLatencyOffset(latency.getValue()); };
+        addAndMakeVisible(latency);
+        refresh();
+        startTimer(700);
+    }
+
+    void refresh()
+    {
+        if (actions.modelFolder) folderPath.setText(actions.modelFolder().getFullPathName(), juce::dontSendNotification);
+        if (actions.ffmpeg)
+        {
+            const auto file = actions.ffmpeg();
+            ffmpegPath.setText(file.existsAsFile() ? file.getFullPathName() : uiText("nicht gefunden"), juce::dontSendNotification);
+        }
+        if (actions.latencyOffset && ! latency.isMouseOverOrDragging(true) && ! latency.hasKeyboardFocus(true))
+            latency.setValue(actions.latencyOffset(), juce::dontSendNotification);
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        for (const auto& [area, caption] : { std::pair { folderCard, "MODELLORDNER" }, std::pair { ffmpegCard, "FFMPEG" }, std::pair { latencyCard, "AUFNAHME-LATENZ" } })
+        {
+            Theme::drawCard(g, area.toFloat());
+            Theme::drawCaption(g, caption, area.reduced(16, 0).removeFromTop(36));
+        }
+    }
+
+    void resized() override
+    {
+        auto area = getLocalBounds().reduced(14);
+        folderCard = area.removeFromTop(168);
+        area.removeFromTop(12);
+        ffmpegCard = area.removeFromTop(132);
+        area.removeFromTop(12);
+        latencyCard = area.removeFromTop(132);
+        {
+            auto card = folderCard.reduced(16, 0).withTrimmedTop(36);
+            folderPath.setBounds(card.removeFromTop(26));
+            folderHelp.setBounds(card.removeFromTop(40));
+            card.removeFromTop(6);
+            auto row = card.removeFromTop(30);
+            openFolder.setBounds(row.removeFromLeft(90)); row.removeFromLeft(6);
+            changeFolder.setBounds(row.removeFromLeft(100)); row.removeFromLeft(6);
+            rescanFolder.setBounds(row.removeFromLeft(120)); row.removeFromLeft(6);
+            adopt.setBounds(row.removeFromLeft(juce::jmin(280, row.getWidth())));
+        }
+        {
+            auto card = ffmpegCard.reduced(16, 0).withTrimmedTop(36);
+            auto row = card.removeFromTop(30);
+            pickFfmpeg.setBounds(row.removeFromRight(120));
+            row.removeFromRight(8);
+            ffmpegPath.setBounds(row);
+            card.removeFromTop(6);
+            ffmpegHelp.setBounds(card.removeFromTop(44));
+        }
+        {
+            auto card = latencyCard.reduced(16, 0).withTrimmedTop(36);
+            latency.setBounds(card.removeFromTop(30).removeFromLeft(200));
+            card.removeFromTop(6);
+            latencyHelp.setBounds(card.removeFromTop(44));
+        }
+    }
+
+private:
+    void timerCallback() override { if (isShowing()) refresh(); }
+
+    SettingsActions actions;
+    juce::Rectangle<int> folderCard, ffmpegCard, latencyCard;
+    juce::Label folderPath, ffmpegPath, folderHelp, ffmpegHelp, latencyHelp;
+    juce::TextButton openFolder, changeFolder, rescanFolder, adopt, pickFfmpeg;
+    juce::Slider latency;
+};
+
+// One settings window for everything global: audio device, folders and programs, plugins.
 // A plain DocumentWindow like the app's other windows: juce::DialogWindow
 // brings its own desktop scale handling, and with Windows display scaling
 // its clicks landed vertically offset from the drawn controls.
-class AudioSettingsDialog final : public juce::DocumentWindow
+class SettingsDialog final : public juce::DocumentWindow
 {
 public:
-    AudioSettingsDialog(juce::AudioDeviceManager& manager, const juce::File& logFile, std::function<void()> closed, std::function<void()> runAssistant)
-        : juce::DocumentWindow("Audio-Einstellungen", Theme::surface(), closeButton), onClosed(std::move(closed))
+    enum Page { audioPage = 0, generalPage = 1, pluginPage = 2 };
+
+    SettingsDialog(juce::AudioDeviceManager& manager, const juce::File& logFile, SettingsActions actions, juce::Component& plugins, std::function<void()> closed,
+                   std::function<void()> runAssistant)
+        : juce::DocumentWindow("Einstellungen", Theme::surface(), closeButton), onClosed(std::move(closed))
     {
         setUsingNativeTitleBar(true);
-        content = std::make_unique<Content>(manager, logFile, std::move(runAssistant));
+        audio = std::make_unique<AudioContent>(manager, logFile, std::move(runAssistant));
+        general = std::make_unique<GeneralSettingsPage>(std::move(actions));
+        tabs.setTabBarDepth(36);
+        tabs.setOutline(0);
+        tabs.addTab("Audio", Theme::surface(), audio.get(), false);
+        tabs.addTab(uiText("Ordner & Programme"), Theme::surface(), general.get(), false);
+        tabs.addTab("Plugins", Theme::surface(), &plugins, false);
         // The window keeps its own size; the device panel grows inside a scroll area
         // instead of resizing the window from within whenever devices change.
-        setContentNonOwned(content.get(), false);
+        setContentNonOwned(&tabs, false);
         setResizable(true, false);
-        setResizeLimits(620, 420, 1000, 900);
+        setResizeLimits(680, 460, 1600, 1200);
     }
+
+    void showPage(Page page) { tabs.setCurrentTabIndex(page); }
+    [[nodiscard]] juce::Component& audioContent() { return *audio; }
+    [[nodiscard]] juce::Component& generalContent() { return *general; }
 
     void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
     void closeButtonPressed() override
@@ -53,9 +192,9 @@ public:
     }
 
 private:
-    struct Content final : juce::Component
+    struct AudioContent final : juce::Component
     {
-        Content(juce::AudioDeviceManager& manager, const juce::File& logFile, std::function<void()> runAssistant)
+        AudioContent(juce::AudioDeviceManager& manager, const juce::File& logFile, std::function<void()> runAssistant)
             : selector(manager, 1, 16, 2, 2, false, false, false, false)
         {
             assistant.setButtonText(uiText("Einrichtungsassistent …"));
@@ -83,7 +222,9 @@ private:
         juce::Viewport viewport;
         juce::TextButton openLog, assistant;
     };
-    std::unique_ptr<Content> content;
+    juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
+    std::unique_ptr<AudioContent> audio;
+    std::unique_ptr<GeneralSettingsPage> general;
     std::function<void()> onClosed;
 };
 // A track's own chain remembers which assets it has loaded, so knob edits
@@ -112,6 +253,22 @@ public:
 
 private:
     std::shared_ptr<PluginInstrument> instrument;
+};
+
+// The drawbars and switches of a track's built-in tonewheel organ.
+class OrganEditorWindow final : public juce::DocumentWindow
+{
+public:
+    OrganEditorWindow(daw::ArrangementController& controller, const juce::Uuid& trackId)
+        : DocumentWindow(uiText("Hammond-Orgel"), Theme::surface(), closeButton)
+    {
+        setUsingNativeTitleBar(true);
+        setContentOwned(new nam::ui::OrganEditor(controller, trackId), true);
+        setResizable(false, false);
+        centreWithSize(getWidth(), getHeight());
+    }
+    void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
+    void closeButtonPressed() override { setVisible(false); }
 };
 
 class ShortcutWindow final : public juce::DocumentWindow
@@ -149,35 +306,15 @@ MainComponent::MainComponent()
     Theme::applyTo(lookAndFeel); setLookAndFeel(&lookAndFeel);
     // Separate windows (track effects, plugin rack, call-outs) share the theme.
     juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel);
-    record.setIconColour(nam::ui::AmberTheme::record());
-    record.setColour(juce::TextButton::buttonOnColourId, Theme::record());
-    record.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
-    liveMode.setConnectedEdges(juce::Button::ConnectedOnRight);
-    wavMode.setConnectedEdges(juce::Button::ConnectedOnLeft);
-    playWav.setConnectedEdges(juce::Button::ConnectedOnRight);
-    pauseWav.setConnectedEdges(juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
-    stopWav.setConnectedEdges(juce::Button::ConnectedOnLeft);
-    loopWav.setClickingTogglesState(true);
-    playWav.setTooltip(uiText("WAV abspielen"));
-    pauseWav.setTooltip(uiText("Pause"));
-    stopWav.setTooltip(uiText("Stopp – zurück zum Anfang"));
-    loopWav.setTooltip(uiText("Datei in Schleife abspielen"));
-    openWav.setTooltip(uiText("Eine WAV-Datei öffnen und abspielen"));
-    chooseWavFolder.setTooltip(uiText("Ordner mit WAV-Dateien wählen – die Dateien erscheinen in der Liste"));
-    settingsButton.setTooltip(uiText("Audio-Einstellungen: Interface, Ein-/Ausgänge, Samplerate und Puffergröße"));
+    settingsButton.setTooltip(uiText("Einstellungen: Audio, Modellordner, FFmpeg, Aufnahme-Latenz und Plugins"));
     shortcutsButton.setTooltip(uiText("Tastenkürzel ansehen und frei belegen (F1)"));
     audioChip.onClick = [this] { showAudioSettings(); };
     audioChip.setTooltip(uiText("Aktuelles Audiogerät – Klick öffnet die Einstellungen"));
     liveHint.setJustificationType(juce::Justification::centredLeft);
-    liveHint.setFont(Theme::font(14.0f));
+    liveHint.setFont(Theme::font(13.5f));
     liveHint.setMinimumHorizontalScale(0.85f);
     addChildComponent(liveHint);
-    liveMode.setTooltip(uiText("Live-Eingang des Interfaces durch das Rig"));
-    wavMode.setTooltip(uiText("WAV-Datei statt Gitarre durch das Rig spielen – zum Vergleichen von Amps und Presets"));
-    record.setTooltip(uiText("Den Rig-Ausgang als WAV aufnehmen (für Mehrspuraufnahmen das Arrangement nutzen)"));
     diagnosticsToggle.setTooltip(uiText("Latenz, Auslastung, Aussetzer und Protokoll"));
-    selectNam.setTooltip(uiText("NAM-Modelle importieren (mehrere Dateien oder ganze Ordner, auch per Drag & Drop)"));
-    selectIr.setTooltip(uiText("Cabinet-IRs (.wav) importieren"));
     namEnabled.setTooltip(uiText("NAM-Amp an/aus"));
     irEnabled.setTooltip(uiText("Cabinet-IR an/aus (bei Full-Rig-Modellen automatisch aus)"));
     juce::String stateError;
@@ -198,7 +335,7 @@ MainComponent::MainComponent()
     status.setText(uiText("Bereit"), juce::dontSendNotification); status.setColour(juce::Label::textColourId, Theme::subduedText()); status.setFont(Theme::font(13.5f)); status.setMinimumHorizontalScale(0.9f); addAndMakeVisible(status);
     latency.setColour(juce::Label::textColourId, Theme::subduedText()); latency.setFont(Theme::font(13.5f)); latency.setJustificationType(juce::Justification::centredRight); addAndMakeVisible(latency);
     addAndMakeVisible(audioChip);
-    for (juce::TextButton* b : std::initializer_list<juce::TextButton*> { &settingsButton, &shortcutsButton, &selectNam, &selectIr, &liveMode, &wavMode, &openWav, &chooseWavFolder, &playWav, &pauseWav, &stopWav, &loopWav, &record })
+    for (juce::TextButton* b : std::initializer_list<juce::TextButton*> { &settingsButton, &shortcutsButton })
     {
         b->setWantsKeyboardFocus(false); // keys belong to the shortcuts (Space, Tab, W ...)
         addAndMakeVisible(*b);
@@ -207,18 +344,39 @@ MainComponent::MainComponent()
     ampSelector.setTextWhenNoChoicesAvailable("AMP");
     configurationSelector.setTextWhenNothingSelected("KONFIGURATION");
     configurationSelector.setTextWhenNoChoicesAvailable("KONFIGURATION");
-    addAndMakeVisible(ampSelector); addAndMakeVisible(configurationSelector);
+    irSelector.setTextWhenNothingSelected("BOX / IR");
+    irSelector.setTextWhenNoChoicesAvailable("BOX / IR");
+    irSelector.setTooltip(uiText("Cabinet-IR wählen – der letzte Eintrag importiert eigene Dateien"));
+    ampSelector.setTooltip(uiText("Amp wählen: mitgelieferte Amps, darunter eigene Modelle – der letzte Eintrag importiert NAM-Dateien"));
+    addAndMakeVisible(ampSelector); addAndMakeVisible(configurationSelector); addAndMakeVisible(irSelector);
     addAndMakeVisible(presetBrowser);
     addAndMakeVisible(effectParameters);
-    addAndMakeVisible(wavBrowser); wavBrowser.setVisible(false);
+    // The panel on the right edits the block selected in the signal chain; the block's LED switches it.
+    effectParameters.setSingleMode(true);
+    pitchEditor.setPowerVisible(false);
+    pitchEditor.getProperties().set("editorHeight", 236);
+    pitchEditor.onChange = [this](const nam::ui::PitchShiftComponent::Settings& settings)
+    {
+        auto& sound = currentSound;
+        sound.pitchSemitones = settings.semitones;
+        sound.pitchMix = settings.mix;
+        sound.pitchFormantPreserved = settings.formantPreserved;
+        sound.pitchHighQuality = settings.highQuality;
+        sound.pitchAnalogOctave = settings.analogOctave;
+        audioEngine.setPitch(sound.pitchBypassed, settings.semitones, settings.mix, settings.formantPreserved, settings.highQuality, settings.analogOctave);
+    };
+    pitchEditor.latencyMs = [this]
+    {
+        auto* device = audioEngine.deviceManager().getCurrentAudioDevice();
+        return device != nullptr && device->getCurrentSampleRate() > 0.0
+            ? audioEngine.pitchLatencySamples() * 1000.0 / device->getCurrentSampleRate() : 0.0;
+    };
+    graphicEqEditor.setPowerVisible(false);
+    graphicEqEditor.getProperties().set("editorHeight", 340);
+    graphicEqEditor.onChange = [this](bool, const std::array<float, 10>& bands) { applyGraphicEq(currentSound.graphicEqBypassed, bands); };
     addAndMakeVisible(namBrowser); addAndMakeVisible(irBrowser);
     namBrowser.setVisible(false); irBrowser.setVisible(false);
     addAndMakeVisible(namEnabled); addAndMakeVisible(irEnabled); configureMainControls();
-    wavTimeline.setSliderStyle(juce::Slider::LinearHorizontal);
-    wavTimeline.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    wavTimeline.setRange(0.0, 1.0, 0.001);
-    wavTimeline.onValueChange = [this] { audioEngine.player().setPositionNormalized(static_cast<float>(wavTimeline.getValue())); };
-    addAndMakeVisible(wavTimeline);
     for (auto* toggle : { &wahEnabled, &chorusEnabled, &delayEnabled, &reverbEnabled }) addAndMakeVisible(*toggle);
     effectParameters.onStateChanged = [this](const SoundState& state)
     {
@@ -248,18 +406,11 @@ MainComponent::MainComponent()
     inputMeter.setLabel("IN"); outputMeter.setLabel("OUT"); addAndMakeVisible(inputMeter); addAndMakeVisible(outputMeter);
     levelHistory.setLabels("Eingang", "Ausgang");
     addChildComponent(levelHistory);
-    settingsButton.onClick = [this] { showAudioSettings(); };
+    settingsButton.onClick = [this] { showSettings(1); };
     shortcutsButton.onClick = [this] { showShortcuts(); };
-    selectNam.onClick = [this] { chooseNamFile(); }; selectIr.onClick = [this] { chooseIrFile(); };
-    liveMode.onClick = [this] { audioEngine.setSourceMode(AudioEngine::SourceMode::live); wavBrowser.setVisible(false); status.setText(uiText("Live-Eingang aktiv"), juce::dontSendNotification); resized(); };
-    wavMode.onClick = [this] { audioEngine.setSourceMode(AudioEngine::SourceMode::wav); wavBrowser.setVisible(true); status.setText("WAV-Testmodus aktiv", juce::dontSendNotification); if (! wavBrowser.directory().isDirectory()) chooseWavDirectory(); resized(); };
-    openWav.onClick = [this] { chooseWavFile(); }; chooseWavFolder.onClick = [this] { chooseWavDirectory(); }; playWav.onClick = [this] { audioEngine.player().play(); }; pauseWav.onClick = [this] { audioEngine.player().pause(); }; stopWav.onClick = [this] { audioEngine.player().stop(); };
-    loopWav.onClick = [this] { audioEngine.player().setLooping(loopWav.getToggleState()); };
-    wavBrowser.onFileSelected = [this](const juce::File& file) { loadAndPlayWav(file); };
     namEnabled.setToggleState(true, juce::dontSendNotification); irEnabled.setToggleState(true, juce::dontSendNotification);
     namEnabled.onClick = [this] { currentSound.namBypassed = !namEnabled.getToggleState(); audioEngine.setNamBypassed(currentSound.namBypassed); };
     irEnabled.onClick = [this] { currentSound.irBypassed = !irEnabled.getToggleState(); audioEngine.setIrBypassed(currentSound.irBypassed); };
-    record.onClick = [this] { if (audioEngine.isRecording()) { audioEngine.stopRecording(); record.setButtonText("REC"); record.setIcon(nam::ui::Icon::record); status.setText(uiText("Aufnahme beendet"), juce::dontSendNotification); } else chooseRecordingTarget(); };
     wahEnabled.onClick = [this] { audioEngine.setAutoWahBypassed(!wahEnabled.getToggleState()); currentSound.autoWahBypassed = !wahEnabled.getToggleState(); };
     chorusEnabled.onClick = [this] { audioEngine.setChorusBypassed(!chorusEnabled.getToggleState()); currentSound.chorusBypassed = !chorusEnabled.getToggleState(); };
     delayEnabled.onClick = [this] { audioEngine.setDelayBypassed(!delayEnabled.getToggleState()); currentSound.delayBypassed = !delayEnabled.getToggleState(); };
@@ -278,6 +429,7 @@ MainComponent::MainComponent()
         {
             if (nam) { currentSound.namId = item.id.toString(); currentSound.ampId = "user-models"; currentSound.configurationId = item.displayName; audioEngine.loadNamAsync(item.linkedFile); }
             else { currentSound.irId = item.id.toString(); audioEngine.loadIr(item.linkedFile); }
+            showLibrarySelection(currentSound);
         };
         callbacks.onImport = [this, &library, nam](const juce::File& file)
         {
@@ -298,7 +450,7 @@ MainComponent::MainComponent()
             if (!nam && currentSound.irId == item.id.toString()) audioEngine.loadIr(file);
         };
         callbacks.onRename = [this, nam](const LibraryItem&, const juce::String&)
-        { if (nam) audioEngine.appSettings().saveNamLibrary(namLibrary.toValueTree()); else audioEngine.appSettings().saveIrLibrary(irLibrary.toValueTree()); };
+        { if (nam) audioEngine.appSettings().saveNamLibrary(namLibrary.toValueTree()); else audioEngine.appSettings().saveIrLibrary(irLibrary.toValueTree()); refreshModelSelectors(); };
         callbacks.onTagsEdited = [this, nam](const LibraryItem&, const juce::StringArray&)
         {
             if (nam) audioEngine.appSettings().saveNamLibrary(namLibrary.toValueTree());
@@ -308,15 +460,37 @@ MainComponent::MainComponent()
         {
             if (nam) audioEngine.appSettings().saveNamLibrary(namLibrary.toValueTree());
             else audioEngine.appSettings().saveIrLibrary(irLibrary.toValueTree());
+            refreshModelSelectors();
         };
         callbacks.onError = [this](const juce::String& error) { status.setText(error, juce::dontSendNotification); };
         callbacks.onImportFiles = [this, nam](const juce::Array<juce::File>& files) { importModels(files, nam); };
-        callbacks.extendImportMenu = [this](juce::PopupMenu& menu) { addModelFolderItems(menu); };
         browser.setCallbacks(std::move(callbacks));
         browser.refresh();
     };
     configureLibraryBrowser(namBrowser, namLibrary, true);
     configureLibraryBrowser(irBrowser, irLibrary, false);
+    for (auto* browser : { &namBrowser, &irBrowser })
+    {
+        browser->setActionsVisible(false);
+        browser->onActivity = [this, browser] { activeLibrary = browser; updateLibraryActions(); };
+        browser->onSelectionStateChanged = [this] { updateLibraryActions(); };
+    }
+    libraryRelink.setButtonText(uiText("Neu verknüpfen"));
+    libraryImport.setTooltip(uiText("Dateien oder Ordner in die markierte Liste importieren – sie werden in den Modellordner kopiert"));
+    libraryRelink.setTooltip(uiText("Fehlende Datei neu verknüpfen"));
+    libraryTags.setTooltip(uiText("Schlagwörter zum Suchen, durch Komma getrennt"));
+    libraryDelete.setTooltip(uiText("Eintrag aus der Bibliothek entfernen – die Datei bleibt erhalten"));
+    libraryImport.setColour(juce::TextButton::buttonColourId, Theme::amber());
+    libraryImport.setColour(juce::TextButton::textColourOffId, Theme::onText());
+    libraryDelete.setColour(juce::TextButton::textColourOffId, Theme::danger());
+    libraryImport.onClick = [this] { activeLibrary->showImportMenu(libraryImport); };
+    libraryRename.onClick = [this] { activeLibrary->renameSelected(); };
+    libraryTags.onClick = [this] { activeLibrary->editTags(); };
+    libraryRelink.onClick = [this] { activeLibrary->relinkFile(); };
+    libraryDelete.onClick = [this] { activeLibrary->eraseSelected(); };
+    for (auto* button : { &libraryImport, &libraryRename, &libraryTags, &libraryRelink, &libraryDelete })
+        addChildComponent(*button);
+    updateLibraryActions();
     configurePresetBrowser();
     configureCuratedSelectors();
     const auto savedRack = audioEngine.appSettings().loadUiState().getChildWithName("vst3Rack");
@@ -426,7 +600,7 @@ void MainComponent::configurePresetBrowser()
         setLoadedPreset(id);
         persistPresetState();
         presetBrowser.refresh();
-        status.setText("Preset aktualisiert", juce::dontSendNotification);
+        status.setText("Sound aktualisiert", juce::dontSendNotification);
     };
     presetBrowser.onSaveAs = [this] (juce::String name)
     {
@@ -436,17 +610,18 @@ void MainComponent::configurePresetBrowser()
             persistPresetState();
             presetBrowser.setSelectedPreset(*id);
             if (const auto* preset = presetManager.find(*id))
-                status.setText("Preset gespeichert: " + preset->name, juce::dontSendNotification);
+                status.setText("Sound gespeichert: " + preset->name, juce::dontSendNotification);
         }
     };
     presetBrowser.onLoad = [this] (const juce::Uuid& id)
     {
         if (const auto* preset = presetManager.find(id))
         {
-            applySoundState(preset->sound);
+            stashSoundForAB();
             setLoadedPreset(id);
+            applySoundState(preset->sound);
             persistPresetState();
-            status.setText("Preset geladen: " + preset->name, juce::dontSendNotification);
+            status.setText("Sound geladen: " + preset->name, juce::dontSendNotification);
         }
     };
     presetBrowser.onRename = [this] (const juce::Uuid& id, juce::String name)
@@ -455,7 +630,7 @@ void MainComponent::configurePresetBrowser()
         {
             persistPresetState();
             presetBrowser.refresh();
-            status.setText("Preset umbenannt", juce::dontSendNotification);
+            status.setText("Sound umbenannt", juce::dontSendNotification);
         }
     };
     presetBrowser.onDelete = [this] (const juce::Uuid& id)
@@ -470,7 +645,7 @@ void MainComponent::configurePresetBrowser()
         }
         persistPresetState();
         presetBrowser.setSelectedPreset({});
-        status.setText(uiText("Preset gelöscht"), juce::dontSendNotification);
+        status.setText(uiText("Sound gelöscht"), juce::dontSendNotification);
     };
     presetBrowser.onABSelectionChanged = [this] (bool useA) { switchAB(useA); };
     presetBrowser.refresh();
@@ -522,29 +697,15 @@ void MainComponent::switchAB(bool useA)
 
 void MainComponent::timerCallback()
 {
-    const bool wav = audioEngine.getSourceMode() == AudioEngine::SourceMode::wav;
-    liveMode.setToggleState(!wav, juce::dontSendNotification);
-    wavMode.setToggleState(wav, juce::dontSendNotification);
-    wavBrowser.setVisible(wav && view == View::rig);
-    playWav.setEnabled(wav); pauseWav.setEnabled(wav); stopWav.setEnabled(wav);
-    loopWav.setEnabled(wav); wavTimeline.setEnabled(wav);
-    const auto recording = audioEngine.isRecording();
-    if (! recording && record.getButtonText() == "STOP")
-    {
-        // Not stopped by the button: the engine ends a take when the device changes its sample rate.
-        record.setButtonText("REC");
-        record.setIcon(nam::ui::Icon::record);
-        status.setText(uiText("Aufnahme beendet: Das Audiogerät hat die Samplerate gewechselt."), juce::dontSendNotification);
-    }
-    record.setToggleState(recording, juce::dontSendNotification);
     const auto latencyMs = audioEngine.estimatedLatencyMilliseconds();
     const auto performance = audioEngine.performanceSnapshot();
-    if (! wavTimeline.isMouseButtonDown())
-        wavTimeline.setValue(audioEngine.player().positionNormalized(), juce::dontSendNotification);
     const auto gap = uiText("   ·   ");
     latency.setText(latencyMs >= 0.0
         ? uiText("Latenz ") + juce::String(latencyMs, 1) + " ms" + gap + "Last " + juce::String(juce::roundToInt(performance.realtimeLoad * 100.0)) + " %" + gap + "Aussetzer " + juce::String(performance.xruns)
         : uiText("Kein Audiogerät aktiv"), juce::dontSendNotification);
+    if (auto* device = audioEngine.deviceManager().getCurrentAudioDevice(); device != nullptr && device->getCurrentSampleRate() > 0.0)
+        latency.setTooltip(uiText("Gesamtlatenz vom Eingang bis zum Ausgang: Ein- und Ausgangspuffer des Treibers plus Effekte mit eigener Latenz. Ein Puffer allein: ")
+                           + juce::String(1000.0 * device->getCurrentBufferSizeSamples() / device->getCurrentSampleRate(), 1) + " ms.");
     latency.setColour(juce::Label::textColourId, latencyMs < 0.0 || performance.realtimeLoad > 0.85 ? Theme::amber() : Theme::subduedText());
     updateChainStrip();
     updateAudioChip();
@@ -558,10 +719,6 @@ void MainComponent::timerCallback()
         ? uiText("Bei der Wiedergabe spielt diese Spur statt der Gitarre durch das Rig; eine scharfgeschaltete Rig-Spur nimmt das Ergebnis auf. Ausschalten: Rechtsklick auf die Spur oder RE-AMP im Spurkopf.")
         : juce::String());
     liveHint.setColour(juce::Label::textColourId, reamp != nullptr ? Theme::amber() : Theme::subduedText());
-    // LIVE shows a hint instead of the WAV player controls.
-    const auto showWav = wav && view == View::rig;
-    if (playWav.isVisible() != showWav)
-        resized();
 }
 
 juce::String MainComponent::audioSummary() const
@@ -577,7 +734,7 @@ juce::String MainComponent::audioSummary() const
         name = device->getTypeName() + dot + name;
     const auto kilohertz = rate / 1000.0;
     return name + dot + juce::String(kilohertz, std::abs(kilohertz - std::round(kilohertz)) < 0.01 ? 0 : 1) + " kHz" + dot
-         + juce::String(buffer) + " Samples" + dot + juce::String(rate > 0.0 ? 1000.0 * buffer / rate : 0.0, 1) + " ms";
+         + juce::String(buffer) + " Samples"; // the latency stands once, in the status bar
 }
 
 void MainComponent::updateAudioChip()
@@ -592,28 +749,82 @@ void MainComponent::updateAudioChip()
         resized();
 }
 
-void MainComponent::showAudioSettings()
-{
-    if (audioSettingsWindow != nullptr)
-    {
-        audioEngine.diagnosticLog().log(Logger::Level::info, "[UI] audio settings shown again");
-        audioSettingsWindow->setVisible(true);
-        audioSettingsWindow->toFront(true);
-        return;
-    }
+void MainComponent::showAudioSettings() { showSettings(0); }
 
-    audioEngine.diagnosticLog().log(Logger::Level::info, "[UI] audio settings opened");
-    audioSettingsWindow.reset(new AudioSettingsDialog(audioEngine.deviceManager(), audioEngine.diagnosticLog().file(), [this]
+void MainComponent::adoptLinkedModels()
+{
+    // Bundled defaults stay where the installer put them.
+    const auto bundled = defaultAssetsDirectory().getParentDirectory();
+    const auto models = modelFolder().adoptExternal(namLibrary, bundled);
+    const auto irs = modelFolder().adoptExternal(irLibrary, bundled);
+    audioEngine.appSettings().saveNamLibrary(namLibrary.toValueTree());
+    audioEngine.appSettings().saveIrLibrary(irLibrary.toValueTree());
+    audioEngine.appSettings().flush();
+    namBrowser.refresh();
+    irBrowser.refresh();
+    status.setText(juce::String(models) + uiText(" NAM-Modelle und ") + juce::String(irs) + uiText(" IRs in den Modellordner kopiert."), juce::dontSendNotification);
+}
+
+void MainComponent::chooseFfmpeg()
+{
+   #if JUCE_WINDOWS
+    const juce::String pattern = "ffmpeg.exe";
+   #else
+    const juce::String pattern = "ffmpeg*";
+   #endif
+    modelChooser = std::make_shared<juce::FileChooser>(uiText("FFmpeg-Programm auswählen"), juce::File(), pattern);
+    const juce::Component::SafePointer<MainComponent> self(this);
+    modelChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [self](const juce::FileChooser& chooser)
+        {
+            if (self == nullptr)
+                return;
+            const auto file = chooser.getResult();
+            self->modelChooser.reset();
+            if (! file.existsAsFile())
+                return;
+            daw::codecs::setFfmpegOverride(file);
+            self->status.setText("FFmpeg: " + file.getFullPathName(), juce::dontSendNotification);
+        });
+}
+
+void MainComponent::showSettings(int page)
+{
+    if (settingsWindow == nullptr)
     {
-        audioSettingsWindow->setVisible(false);
-        updateAudioChip();
-    }, [this]
-    {
-        audioSettingsWindow->setVisible(false);
-        startSetup(false);
-    }));
-    audioSettingsWindow->centreWithSize(700, 560);
-    audioSettingsWindow->setVisible(true);
+        audioEngine.diagnosticLog().log(Logger::Level::info, "[UI] settings opened");
+        ensurePluginManager();
+        SettingsActions actions;
+        actions.modelFolder = [this] { return modelFolderRoot; };
+        actions.ffmpeg = [] { return daw::codecs::findFfmpeg(); };
+        actions.openModelFolder = [this] { modelFolderRoot.createDirectory(); modelFolderRoot.startAsProcess(); };
+        actions.chooseModelFolder = [this] { chooseModelFolder(); };
+        actions.rescanModelFolder = [this] { syncModelFolder(); };
+        actions.adoptModels = [this] { adoptLinkedModels(); };
+        actions.chooseFfmpeg = [this] { chooseFfmpeg(); };
+        actions.latencyOffset = [this] { return arrangementController.manualLatencyMs(); };
+        actions.setLatencyOffset = [this](double ms)
+        {
+            arrangementController.setManualLatencyMs(juce::jlimit(-500.0, 500.0, ms));
+            arrangementController.markDirty();
+        };
+        settingsWindow.reset(new SettingsDialog(audioEngine.deviceManager(), audioEngine.diagnosticLog().file(), std::move(actions), *pluginManager, [this]
+        {
+            settingsWindow->setVisible(false);
+            updateAudioChip();
+        }, [this]
+        {
+            settingsWindow->setVisible(false);
+            startSetup(false);
+        }));
+        settingsWindow->centreWithSize(820, 620);
+    }
+    else
+        audioEngine.diagnosticLog().log(Logger::Level::info, "[UI] settings shown again");
+    pluginManager->refresh();
+    static_cast<SettingsDialog&>(*settingsWindow).showPage(static_cast<SettingsDialog::Page>(juce::jlimit(0, 2, page)));
+    settingsWindow->setVisible(true);
+    settingsWindow->toFront(true);
 }
 
 SoundState MainComponent::captureSoundState(bool includePlugins)
@@ -636,33 +847,15 @@ void MainComponent::applySoundState(const SoundState& state)
     pedalPanel.restore(state);
     if (const auto* rig=rigLibrary.find(state.rigId))
     {
-        for (int n=0;n<rigLibrary.rigs().size();++n)
-            if(rigLibrary.rigs()[n].id==rig->id) rigSelector.setSelectedId(n+1,juce::sendNotificationSync);
-        ampSelector.setSelectedId(0,juce::dontSendNotification);
-        ampSelector.setText(rig->ampFile.getFileNameWithoutExtension(),juce::dontSendNotification);
-        configurationSelector.setSelectedId(0,juce::dontSendNotification);
-        configurationSelector.setText("Rig-Vorlage: "+rig->name,juce::dontSendNotification);
+        // A factory sound shows in the selector unless an own sound saved from it is loaded.
+        if (loadedPreset.isNull())
+            for (int n=0;n<rigLibrary.rigs().size();++n)
+                if(rigLibrary.rigs()[n].id==rig->id) presetBrowser.setSelectedFactory(n);
     }
-    if (const auto* model = curatedAmpLibrary.find(state.ampId, state.configurationId))
-    {
-        const auto ampIndex = curatedAmpIds.indexOf(model->ampId);
-        if (ampIndex >= 0)
-        {
-            ampSelector.setSelectedId(ampIndex + 1, juce::dontSendNotification);
-            configurationSelector.clear(juce::dontSendNotification);
-            curatedConfigurationIds.clear();
-            for (const auto& candidate : curatedAmpLibrary.models())
-                if (candidate.ampId == model->ampId)
-                {
-                    curatedConfigurationIds.add(candidate.configurationId);
-                    configurationSelector.addItem(candidate.configurationName, curatedConfigurationIds.size());
-                }
-            const auto configIndex = curatedConfigurationIds.indexOf(model->configurationId);
-            if (configIndex >= 0)
-                configurationSelector.setSelectedId(configIndex + 1, juce::dontSendNotification);
-        }
-    }
+    showAmpSelection(state);
+    showLibrarySelection(state);
     effectParameters.setState(state);
+    refreshBlockEditor();
     inputGain.setValue(state.inputGainDb, juce::dontSendNotification); bass.setValue(state.bassDb, juce::dontSendNotification); mid.setValue(state.midDb, juce::dontSendNotification); treble.setValue(state.trebleDb, juce::dontSendNotification); outputGain.setValue(state.outputGainDb, juce::dontSendNotification);
     audioEngine.applyEffectState(state);
     namEnabled.setToggleState(!state.namBypassed, juce::dontSendNotification); irEnabled.setToggleState(!state.irBypassed, juce::dontSendNotification);
@@ -684,13 +877,19 @@ juce::File MainComponent::drumKitsDirectory() const
     return defaultAssetsDirectory().getParentDirectory().getChildFile("drums");
 }
 
+juce::File MainComponent::guitarBanksDirectory() const
+{
+    // resources/guitars: the sampled DI guitar and the bass of the rock accompaniment.
+    return defaultAssetsDirectory().getParentDirectory().getChildFile("guitars");
+}
+
 juce::File MainComponent::defaultAssetsDirectory() const
 {
     juce::Array<juce::File> candidates;
     const auto executable = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
     candidates.add(executable.getSiblingFile("resources").getChildFile("defaults"));
     candidates.add(executable.getParentDirectory().getParentDirectory()
-                       .getChildFile("share").getChildFile("NamTestProgram")
+                       .getChildFile("share").getChildFile("JamFoundry")
                        .getChildFile("resources").getChildFile("defaults"));
     candidates.add(juce::File::getCurrentWorkingDirectory().getChildFile("resources").getChildFile("defaults"));
     for (const auto& candidate : candidates)
@@ -699,7 +898,7 @@ juce::File MainComponent::defaultAssetsDirectory() const
     return {};
 }
 
-void MainComponent::configureCuratedSelectors()
+void MainComponent::fillModelSelectors()
 {
     ampSelector.clear(juce::dontSendNotification);
     curatedAmpIds.clear();
@@ -712,9 +911,151 @@ void MainComponent::configureCuratedSelectors()
         curatedAmpIds.add(model.ampId);
         ampSelector.addItem(model.manufacturer + " " + model.ampName, curatedAmpIds.size());
     }
+    // Own models from the library: everything that does not ship with the program.
+    const auto bundled = defaultAssetsDirectory().getParentDirectory();
+    userModelIds.clear();
+    for (const auto& item : namLibrary.items())
+        if (! item.isMissing() && ! item.linkedFile.isAChildOf(bundled))
+            userModelIds.add(item.id);
+    if (! userModelIds.isEmpty())
+    {
+        ampSelector.addSeparator();
+        ampSelector.addSectionHeading("Eigene Modelle");
+        for (int index = 0; index < userModelIds.size(); ++index)
+            if (const auto* item = namLibrary.find(userModelIds[index]))
+                ampSelector.addItem(item->displayName, firstUserModelId + index);
+    }
+    ampSelector.addSeparator();
+    ampSelector.addItem(uiText("NAM-Dateien importieren …"), importEntryId);
 
+    irSelector.clear(juce::dontSendNotification);
+    irSelectorIds.clear();
+    for (const auto& item : irLibrary.items())
+        if (! item.isMissing())
+        {
+            irSelectorIds.add(item.id);
+            irSelector.addItem(item.displayName, irSelectorIds.size());
+        }
+    irSelector.addSeparator();
+    irSelector.addItem(uiText("IR-Dateien importieren …"), importEntryId);
+}
+
+void MainComponent::refreshModelSelectors()
+{
+    fillModelSelectors();
+    showAmpSelection(currentSound);
+    showLibrarySelection(currentSound);
+}
+
+void MainComponent::showAmpSelection(const SoundState& state)
+{
+    if (const auto* rig = rigLibrary.find(state.rigId))
+    {
+        ampSelector.setSelectedId(0, juce::dontSendNotification);
+        ampSelector.setText(rig->ampFile.getFileNameWithoutExtension(), juce::dontSendNotification);
+        configurationSelector.setSelectedId(0, juce::dontSendNotification);
+        configurationSelector.setText("Werks-Sound: " + rig->name, juce::dontSendNotification);
+    }
+    if (const auto* model = curatedAmpLibrary.find(state.ampId, state.configurationId))
+    {
+        const auto ampIndex = curatedAmpIds.indexOf(model->ampId);
+        if (ampIndex >= 0)
+        {
+            ampSelector.setSelectedId(ampIndex + 1, juce::dontSendNotification);
+            configurationSelector.clear(juce::dontSendNotification);
+            curatedConfigurationIds.clear();
+            for (const auto& candidate : curatedAmpLibrary.models())
+                if (candidate.ampId == model->ampId)
+                {
+                    curatedConfigurationIds.add(candidate.configurationId);
+                    configurationSelector.addItem(candidate.configurationName, curatedConfigurationIds.size());
+                }
+            const auto configIndex = curatedConfigurationIds.indexOf(model->configurationId);
+            if (configIndex >= 0)
+                configurationSelector.setSelectedId(configIndex + 1, juce::dontSendNotification);
+        }
+    }
+}
+
+void MainComponent::showLibrarySelection(const SoundState& state)
+{
+    // An own model has no configurations: the second selector says so.
+    if (curatedAmpLibrary.find(state.ampId, state.configurationId) == nullptr && rigLibrary.find(state.rigId) == nullptr)
+        if (const auto index = userModelIds.indexOf(juce::Uuid(state.namId)); index >= 0)
+        {
+            ampSelector.setSelectedId(firstUserModelId + index, juce::dontSendNotification);
+            configurationSelector.clear(juce::dontSendNotification);
+            curatedConfigurationIds.clear();
+            configurationSelector.setText("Eigenes Modell", juce::dontSendNotification);
+        }
+    irSelector.setSelectedId(irSelectorIds.indexOf(juce::Uuid(state.irId)) + 1, juce::dontSendNotification);
+}
+
+void MainComponent::importModelFiles(bool nam, std::function<void()> done)
+{
+    const juce::Component::SafePointer<MainComponent> self(this);
+    modelChooser = std::make_shared<juce::FileChooser>(nam ? uiText("NAM-Modelle importieren") : uiText("Cabinet-IRs importieren"),
+                                                       juce::File {}, juce::String(nam ? "*.nam" : "*.wav"));
+    modelChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectMultipleItems | juce::FileBrowserComponent::canSelectFiles,
+        [self, nam, done = std::move(done)](const juce::FileChooser& chooser)
+        {
+            if (self == nullptr)
+                return;
+            const auto files = chooser.getResults();
+            if (! files.isEmpty() && files.getFirst() != juce::File {})
+            {
+                self->importModels(files, nam, done == nullptr);
+                if (done)
+                    done();
+            }
+            self->modelChooser.reset();
+        });
+}
+
+void MainComponent::configureCuratedSelectors()
+{
+    fillModelSelectors();
+
+    irSelector.onChange = [this]
+    {
+        const auto id = irSelector.getSelectedId();
+        if (id == importEntryId)
+        {
+            showLibrarySelection(currentSound); // the entry is an action, not a choice
+            importModelFiles(false);
+            return;
+        }
+        if (! juce::isPositiveAndBelow(id - 1, irSelectorIds.size()))
+            return;
+        if (const auto* item = irLibrary.find(irSelectorIds[id - 1]))
+        {
+            currentSound.irId = item->id.toString();
+            audioEngine.loadIr(item->linkedFile);
+        }
+    };
     ampSelector.onChange = [this]
     {
+        const auto chosen = ampSelector.getSelectedId();
+        if (chosen == importEntryId)
+        {
+            showAmpSelection(currentSound);
+            showLibrarySelection(currentSound);
+            importModelFiles(true);
+            return;
+        }
+        if (juce::isPositiveAndBelow(chosen - firstUserModelId, userModelIds.size()))
+        {
+            if (const auto* item = namLibrary.find(userModelIds[chosen - firstUserModelId]))
+            {
+                currentSound.rigId = {};
+                currentSound.namId = item->id.toString();
+                currentSound.ampId = "user-models";
+                currentSound.configurationId = item->displayName;
+                audioEngine.loadNamAsync(item->linkedFile);
+                showLibrarySelection(currentSound);
+            }
+            return;
+        }
         configurationSelector.clear(juce::dontSendNotification);
         curatedConfigurationIds.clear();
         const auto ampIndex = ampSelector.getSelectedId() - 1;
@@ -747,54 +1088,51 @@ void MainComponent::configureCuratedSelectors()
 
 void MainComponent::configureRigs()
 {
-    addAndMakeVisible(rigSelector); addAndMakeVisible(loadRigButton); addAndMakeVisible(rigDetailsButton);
-    rigSelector.setTextWhenNothingSelected(uiText("Rig-Vorlage auswählen"));
-    rigSelector.setTextWhenNoChoicesAvailable(uiText("Keine Rig-Vorlagen gefunden"));
-    const auto rigHint = uiText("Komplette Rigs: Pedal, Amp und Cabinet gemeinsam. Beim Laden werden alle zusätzlichen Effekte ausgeschaltet.");
-    rigSelector.setTooltip(rigHint);
-    loadRigButton.setTooltip(uiText("Rig-Vorlage laden (zusätzliche Effekte werden ausgeschaltet)"));
-    rigDetailsButton.setTooltip(uiText("Bestandteile der Rig-Vorlage anzeigen"));
-    loadRigButton.setWantsKeyboardFocus(false);
-    rigDetailsButton.setWantsKeyboardFocus(false);
     juce::String error;
     const auto resources=defaultAssetsDirectory().getParentDirectory();
-    if (rigLibrary.load(resources.getChildFile("rig-models/catalog.json"),resources,&error))
-        for (const auto& rig : rigLibrary.rigs()) rigSelector.addItem(rig.name,rigSelector.getNumItems()+1);
-    rigSelector.onChange=[this, rigHint]
+    rigLibrary.load(resources.getChildFile("rig-models/catalog.json"),resources,&error);
+    // The complete rigs are the factory sounds of the one sound selector.
+    juce::StringArray names;
+    for (const auto& rig : rigLibrary.rigs())
+        names.add(rig.name);
+    presetBrowser.setFactorySounds(names);
+    presetBrowser.onLoadFactory = [this](int index) { loadRig(index); };
+    presetBrowser.onFactoryInfo = [this](int index)
     {
-        const int index=rigSelector.getSelectedId()-1;
         if (!juce::isPositiveAndBelow(index,rigLibrary.rigs().size())) return;
         const auto& rig=rigLibrary.rigs()[index];
         const auto route=rig.routing=="full-rig" ? "Amp + Cab im Capture" : rig.routing=="amp-cab" ? "Amp > Cabinet" : "Pedal > Amp > Cabinet";
-        rigSelector.setTooltip(juce::String(route)+"\n"+rig.description+"\n"+rig.provenance+"\nIm Capture enthalten: "+(rig.embeddedEffects.isEmpty()?"Keine weiteren Effekte angegeben":rig.embeddedEffects.joinIntoString(", "))+"\n\n"+rigHint);
-    };
-    loadRigButton.onClick=[this]{loadSelectedRig();};
-    rigDetailsButton.onClick=[this]
-    {
-        const int index=rigSelector.getSelectedId()-1;
-        if (!juce::isPositiveAndBelow(index,rigLibrary.rigs().size())) return;
-        const auto& rig=rigLibrary.rigs()[index];
-        const auto parts="Pedal: "+(rig.pedalFile==juce::File{} ? juce::String("im Capture / kein separater Slot") : rig.pedalFile.getFileNameWithoutExtension())
+        const auto parts=juce::String(route)+"\n\nPedal: "+(rig.pedalFile==juce::File{} ? juce::String("im Capture / kein separater Slot") : rig.pedalFile.getFileNameWithoutExtension())
             +"\nAmp: "+rig.ampFile.getFileNameWithoutExtension()
             +"\nCabinet: "+(rig.cabFile==juce::File{} ? juce::String("im Capture") : rig.cabFile.getFileNameWithoutExtension())
-            +"\n\n"+rig.description+"\n\nIm Capture enthaltene Effekte: "+(rig.embeddedEffects.isEmpty()?"keine weiteren angegeben":rig.embeddedEffects.joinIntoString(", "))
+            +"\n\n"+rig.description+"\n"+rig.provenance+"\n\nIm Capture enthaltene Effekte: "+(rig.embeddedEffects.isEmpty()?"keine weiteren angegeben":rig.embeddedEffects.joinIntoString(", "))
             +"\n\nOptionale Effekte: beim Laden alle AUS. Danach frei zuschaltbar.";
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon,"Bestandteile: "+rig.name,parts);
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon,"Werks-Sound: "+rig.name,parts);
     };
-    loadRigButton.setEnabled(!rigLibrary.rigs().isEmpty());
-    rigDetailsButton.setEnabled(!rigLibrary.rigs().isEmpty());
-    if (!rigLibrary.rigs().isEmpty()) rigSelector.setSelectedId(1,juce::sendNotificationSync);
 }
 
-void MainComponent::loadSelectedRig()
+void MainComponent::stashSoundForAB()
 {
-    const int index=rigSelector.getSelectedId()-1;
+    // The sound that is about to be replaced goes to the other A/B slot: one click brings it back.
+    if (! abInitialised)
+    {
+        abState.a = captureSoundState();
+        abState.b = abState.a;
+        abState.usingA = true;
+        abInitialised = true;
+    }
+    (abState.usingA ? abState.b : abState.a) = captureSoundState();
+}
+
+void MainComponent::loadRig(int index)
+{
     if (!juce::isPositiveAndBelow(index,rigLibrary.rigs().size())) return;
     const auto& rig=rigLibrary.rigs()[index];
     // Validate again: files may have moved after the catalog was read.
     for (const auto& file : {rig.ampFile,rig.pedalFile,rig.cabFile})
         if (file!=juce::File{} && !file.existsAsFile())
-        {status.setText("Rig-Datei fehlt: "+file.getFullPathName(),juce::dontSendNotification); return;}
+        {status.setText("Datei des Werks-Sounds fehlt: "+file.getFullPathName(),juce::dontSendNotification); return;}
+    stashSoundForAB();
     auto sound=rigLibrary.makeSound(rig,captureSoundState());
     const auto registerFile=[](LibraryManager& library,const juce::File& file)->juce::String
     {
@@ -806,13 +1144,14 @@ void MainComponent::loadSelectedRig()
     sound.namId=registerFile(namLibrary,rig.ampFile);
     sound.irId=registerFile(irLibrary,rig.cabFile);
     if(sound.namId.isEmpty() || (rig.cabFile!=juce::File{} && sound.irId.isEmpty()))
-    {status.setText("Rig konnte nicht registriert werden.",juce::dontSendNotification); return;}
+    {status.setText("Der Werks-Sound konnte nicht registriert werden.",juce::dontSendNotification); return;}
     sound.rigId=rig.id;
-    applySoundState(sound);
     loadedPreset=juce::Uuid::null();
-    presetBrowser.setSelectedPreset(juce::Uuid::null());
     audioEngine.appSettings().clearLastPreset();
-    status.setText("Rig geladen: "+rig.name+" | Zusatz-Effekte AUS",juce::dontSendNotification);
+    fillModelSelectors(); // the rig's files may be new in the libraries
+    applySoundState(sound);
+    presetBrowser.setSelectedFactory(index);
+    status.setText("Sound geladen: "+rig.name+uiText(" – Zusatz-Effekte sind aus"),juce::dontSendNotification);
 }
 
 void MainComponent::applyCuratedModel(const CuratedAmpModel& model)
@@ -852,7 +1191,6 @@ void MainComponent::applyCuratedModel(const CuratedAmpModel& model)
 
     audioEngine.loadNamAsync(file);
     applySoundState(currentSound);
-    status.setText(model.ampName + uiText(" · ") + model.configurationName, juce::dontSendNotification);
 }
 
 void MainComponent::registerBundledDefaults()
@@ -948,70 +1286,6 @@ void MainComponent::registerBundledDefaults()
         audioEngine.appSettings().saveIrLibrary(irLibrary.toValueTree());
 }
 
-void MainComponent::chooseNamFile()
-{
-    showModelImportMenu(true, selectNam);
-}
-
-void MainComponent::chooseIrFile()
-{
-    showModelImportMenu(false, selectIr);
-}
-
-void MainComponent::showModelImportMenu(bool nam, juce::Component& target)
-{
-    const juce::Component::SafePointer<MainComponent> self(this);
-    const auto choose = [self, nam](bool folders)
-    {
-        if (self == nullptr)
-            return;
-        self->modelChooser = std::make_shared<juce::FileChooser>(nam ? uiText("NAM-Modelle importieren") : uiText("Cabinet-IRs importieren"),
-                                                                 juce::File {}, folders ? juce::String("*") : juce::String(nam ? "*.nam" : "*.wav"));
-        const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectMultipleItems
-                         | (folders ? juce::FileBrowserComponent::canSelectDirectories : juce::FileBrowserComponent::canSelectFiles);
-        self->modelChooser->launchAsync(flags, [self, nam](const juce::FileChooser& chooser)
-        {
-            if (self == nullptr)
-                return;
-            const auto files = chooser.getResults();
-            if (! files.isEmpty() && files.getFirst() != juce::File {})
-                self->importModels(files, nam);
-            self->modelChooser.reset();
-        });
-    };
-    juce::PopupMenu menu;
-    menu.addItem(uiText("Dateien importieren … (Mehrfachauswahl)"), [choose] { choose(false); });
-    menu.addItem(uiText("Ordner importieren … (inkl. Unterordner)"), [choose] { choose(true); });
-    menu.addSeparator();
-    addModelFolderItems(menu);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target));
-}
-
-void MainComponent::addModelFolderItems(juce::PopupMenu& menu)
-{
-    menu.addSectionHeader(uiText("Modellordner: ") + modelFolderRoot.getFullPathName());
-    menu.addItem(uiText("Modellordner öffnen"), [this]
-    {
-        modelFolderRoot.createDirectory();
-        modelFolderRoot.startAsProcess();
-    });
-    menu.addItem(uiText("Modellordner ändern …"), [this] { chooseModelFolder(); });
-    menu.addItem(uiText("Modellordner neu einlesen"), [this] { syncModelFolder(); });
-    menu.addItem(uiText("Verknüpfte Modelle in den Modellordner kopieren"), [this]
-    {
-        // Bundled defaults stay where the installer put them.
-        const auto bundled = defaultAssetsDirectory().getParentDirectory();
-        const auto models = modelFolder().adoptExternal(namLibrary, bundled);
-        const auto irs = modelFolder().adoptExternal(irLibrary, bundled);
-        audioEngine.appSettings().saveNamLibrary(namLibrary.toValueTree());
-        audioEngine.appSettings().saveIrLibrary(irLibrary.toValueTree());
-        audioEngine.appSettings().flush();
-        namBrowser.refresh();
-        irBrowser.refresh();
-        status.setText(juce::String(models) + uiText(" NAM-Modelle und ") + juce::String(irs) + uiText(" IRs in den Modellordner kopiert."), juce::dontSendNotification);
-    });
-}
-
 void MainComponent::chooseModelFolder()
 {
     modelChooser = std::make_shared<juce::FileChooser>(uiText("Modellordner wählen"), modelFolderRoot, "*");
@@ -1046,11 +1320,12 @@ void MainComponent::syncModelFolder()
         audioEngine.appSettings().flush();
         namBrowser.refresh();
         irBrowser.refresh();
+        refreshModelSelectors();
         status.setText(juce::String(models + irs) + uiText(" neue Datei(en) aus dem Modellordner übernommen."), juce::dontSendNotification);
     }
 }
 
-void MainComponent::importModels(const juce::Array<juce::File>& selection, bool nam)
+void MainComponent::importModels(const juce::Array<juce::File>& selection, bool nam, bool loadIntoRig)
 {
     auto& library = nam ? static_cast<LibraryManager&>(namLibrary) : static_cast<LibraryManager&>(irLibrary);
     const auto result = modelFolder().importFiles(library, selection);
@@ -1058,9 +1333,11 @@ void MainComponent::importModels(const juce::Array<juce::File>& selection, bool 
     if (nam) settings.saveNamLibrary(namLibrary.toValueTree()); else settings.saveIrLibrary(irLibrary.toValueTree());
     settings.flush();
     (nam ? namBrowser : irBrowser).refresh();
+    fillModelSelectors();
 
-    // The first imported model is loaded right away, as with a single import.
-    if (! result.imported.isEmpty())
+    // The first imported model is loaded right away, as with a single import -
+    // unless a track's effect window asked for the import: the live rig stays as it is.
+    if (loadIntoRig && ! result.imported.isEmpty())
         if (const auto* item = library.find(result.imported.getFirst()))
         {
             if (nam)
@@ -1080,6 +1357,8 @@ void MainComponent::importModels(const juce::Array<juce::File>& selection, bool 
             (nam ? namBrowser : irBrowser).setSelectedItem(item->id);
         }
 
+    showAmpSelection(currentSound);
+    showLibrarySelection(currentSound);
     juce::String summary = juce::String(result.imported.size()) + (nam ? uiText(" NAM-Modell(e)") : uiText(" IR(s)")) + uiText(" importiert");
     if (result.copied > 0)
         summary << ", " << result.copied << uiText(" in den Modellordner kopiert");
@@ -1110,63 +1389,18 @@ void MainComponent::filesDropped(const juce::StringArray& paths, int, int)
     importModels(files, true);
 }
 
-void MainComponent::chooseWavFile()
-{
-    wavChooser = std::make_shared<juce::FileChooser>(uiText("WAV auswählen (Mono oder Stereo)"), juce::File {}, "*.wav"); const juce::Component::SafePointer<MainComponent> self(this);
-    wavChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [self](const juce::FileChooser& chooser) { if (self == nullptr) return; const auto file = chooser.getResult(); if (file.existsAsFile()) { self->wavBrowser.setDirectory(file.getParentDirectory()); self->loadAndPlayWav(file); } self->wavChooser.reset(); });
-}
-
-void MainComponent::chooseWavDirectory()
-{
-    wavDirectoryChooser = std::make_shared<juce::FileChooser>(uiText("WAV-Ordner auswählen"), wavBrowser.directory(), "*");
-    const juce::Component::SafePointer<MainComponent> self(this);
-    wavDirectoryChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-        [self](const juce::FileChooser& chooser)
-        {
-            if (self == nullptr) return;
-            const auto directory = chooser.getResult();
-            if (directory.isDirectory())
-            {
-                self->wavBrowser.setDirectory(directory);
-                self->status.setText("WAV-Ordner: " + directory.getFileName(), juce::dontSendNotification);
-            }
-            self->wavDirectoryChooser.reset();
-        });
-}
-
-void MainComponent::loadAndPlayWav(const juce::File& file)
-{
-    const auto result = audioEngine.loadWav(file);
-    if (! result.wasOk())
-    {
-        status.setText(result.getErrorMessage(), juce::dontSendNotification);
-        return;
-    }
-    audioEngine.setSourceMode(AudioEngine::SourceMode::wav);
-    audioEngine.player().play();
-    wavBrowser.setVisible(true);
-    status.setText("WAV spielt: " + file.getFileName(), juce::dontSendNotification);
-}
-
-void MainComponent::chooseRecordingTarget()
-{
-    recordChooser = std::make_shared<juce::FileChooser>("Verarbeitete WAV-Aufnahme speichern", juce::File {}, "*.wav"); const juce::Component::SafePointer<MainComponent> self(this);
-    recordChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [self](const juce::FileChooser& chooser) { if (self == nullptr) return; auto file = chooser.getResult(); if (file.getFileName().isNotEmpty()) { if (!file.hasFileExtension("wav")) file = file.withFileExtension(".wav"); const auto result = self->audioEngine.startRecording(file); if (result.wasOk()) { self->record.setButtonText("STOP"); self->record.setIcon(nam::ui::Icon::stop); self->status.setText(uiText("Aufnahme läuft: ") + file.getFileName(), juce::dontSendNotification); } else self->status.setText(result.getErrorMessage(), juce::dontSendNotification); } self->recordChooser.reset(); });
-}
-
 std::vector<juce::Component*> MainComponent::rigComponents()
 {
-    return { &rigSelector, &loadRigButton, &rigDetailsButton, &ampSelector, &configurationSelector,
+    return { &ampSelector, &configurationSelector,
              &inputGain, &bass, &mid, &treble, &outputGain, &inputMeter, &outputMeter, &chainViewport,
-             &selectNam, &selectIr, &presetBrowser, &effectParameters, &liveMode, &wavMode,
-             &openWav, &chooseWavFolder, &playWav, &pauseWav, &stopWav, &loopWav, &wavTimeline, &record, &liveHint, &levelHistory };
+             &chainHelp, &irSelector, &presetBrowser, &effectParameters, &liveHint, &levelHistory };
 }
 
 void MainComponent::configureArrangement()
 {
     addChildComponent(arrangementView);
     // Main navigation; the signal chain is the rig's central control surface.
-    tabs.setTabs({ { "RIG", uiText("Live-Rig: Signalkette, Amp, Effekte, Presets (Tab wechselt zum Arrangement)") },
+    tabs.setTabs({ { "RIG", uiText("Live-Rig: Signalkette, Amp, Effekte, Sounds (Tab wechselt zum Arrangement)") },
                    { "ARRANGEMENT", uiText("Mehrspur-Arrangement: aufnehmen, schneiden, mischen (Tab)") },
                    { "BIBLIOTHEK", uiText("NAM- und IR-Bibliothek: importieren, umbenennen, Tags, fehlende Dateien") } });
     tabs.onChange = [this](int index) { setView(index == 0 ? View::rig : index == 1 ? View::arrangement : View::library); };
@@ -1184,6 +1418,10 @@ void MainComponent::configureArrangement()
     chainViewport.setScrollBarsShown(false, true);
     chainViewport.setScrollBarThickness(9);
     chainHint = uiText("LED: an/aus   ·   Klick: bearbeiten   ·   Ziehen: sortieren   ·   Rechtsklick: verbinden   ·   +: Plugin");
+    chainHelp.setTooltip(chainHint);
+    chainHelp.setWantsKeyboardFocus(false);
+    chainHelp.onClick = [this] { status.setText(chainHint, juce::dontSendNotification); };
+    addAndMakeVisible(chainHelp);
     addAndMakeVisible(chainViewport);
     chainStrip.setLayout(currentSound.layout);
 
@@ -1239,6 +1477,14 @@ void MainComponent::configureArrangement()
             status.setText(uiText("Drum-Kit nicht verfügbar (") + error + uiText("), internes Synth-Kit wird verwendet."), juce::dontSendNotification);
             return std::make_shared<daw::DrumSynth>();
         }
+        if (settings.getProperty("type").toString() == "guitar")
+        {
+            juce::String error;
+            if (auto sampler = daw::GuitarSampler::load(guitarBanksDirectory(), settings, error))
+                return sampler;
+            status.setText(uiText("Gitarren-Samples nicht verfügbar (") + error + uiText("), der eingebaute Synth wird verwendet."), juce::dontSendNotification);
+            return std::make_shared<daw::Synth>(daw::Synth::Preset::keys);
+        }
         if (settings.getProperty("type").toString() != "vst3")
             return std::make_shared<daw::DrumSynth>();
         juce::String error;
@@ -1249,6 +1495,7 @@ void MainComponent::configureArrangement()
     });
     arrangementView.showInstrumentMenu = [this](const juce::Uuid& trackId, juce::Component& target) { showInstrumentMenu(trackId, target); };
     arrangementView.createSpaceEffect = [this] { return spaceReverbSettings(); };
+    arrangementView.createGuitarSound = [this](int side) { return rockGuitarSettings(side); };
     arrangementView.createDrumEditor = [this](const juce::Uuid& trackId, int pattern) -> std::unique_ptr<juce::Component>
     {
         nam::ui::DrumMachineComponent::Host host;
@@ -1309,6 +1556,7 @@ void MainComponent::applyLayout(const chain::Layout& layout)
     if (const auto& errors = audioEngine.rigChain().loadErrors(); ! errors.isEmpty())
         status.setText(uiText("Plugin nicht geladen: ") + errors.joinIntoString(" | "), juce::dontSendNotification);
     effectParameters.setState(currentSound);
+    refreshBlockEditor();
     chainStrip.setLayout(layout);
     resized(); // the chain may need a second row
     repaint(); // the panels behind may have moved
@@ -1349,17 +1597,19 @@ void MainComponent::toggleChainBlock(const juce::String& id)
     {
         audioEngine.applyEffectState(sound);
         effectParameters.setState(sound);
+        refreshBlockEditor();
         namEnabled.setToggleState(! sound.namBypassed, juce::dontSendNotification);
         irEnabled.setToggleState(! sound.irBypassed, juce::dontSendNotification);
     }
+    refreshBlockEditor();
     updateChainStrip();
 }
 
-void MainComponent::openChainBlock(const juce::String& id)
+void MainComponent::openChainBlock(const juce::String& id, bool openWindows)
 {
     chainStrip.setSelected(id);
-    const auto anchor = chainStrip.screenBoundsOf(id);
-    // Effect cards in the panel on the right, in card order.
+    editedBlock = id;
+    // Effect cards of the panel, in card order.
     const std::pair<const char*, int> cards[] { { "drive", 0 }, { "autoWah", 1 }, { "chorus", 2 }, { "delay", 3 },
                                                 { "reverb", 4 }, { "compressor", 5 }, { "wah", 6 } };
     for (const auto& [card, index] : cards)
@@ -1369,13 +1619,40 @@ void MainComponent::openChainBlock(const juce::String& id)
             return;
         }
     const auto* node = currentSound.layout.find(id);
-    if (node != nullptr && node->kind == "vst3") openPluginEditor(id);
-    else if (node != nullptr && node->kind == "transpose") status.setText(uiText("Rechtsklick auf den Block: Halbtöne und Verbindungen"), juce::dontSendNotification);
-    else if (id == "pitch") showPitchShifter(anchor);
-    else if (id == "geq") showGraphicEq(anchor);
-    else if (id == "pedal") showPedal();
-    else if (id == "amp" || id == "ampEq") ampSelector.showPopup();
-    else if (id == "ir") setView(View::library);
+    if (id == "pitch") effectParameters.showCustom(&pitchEditor, "PITCH", ! currentSound.pitchBypassed);
+    else if (id == "geq") effectParameters.showCustom(&graphicEqEditor, "GRAPHIC EQ", ! currentSound.graphicEqBypassed);
+    else if (id == "pedal")
+    {
+        effectParameters.showCustom(nullptr, "NAM-PEDAL", pedalPanel.isActive(), uiText("Das NAM-Pedal hat ein eigenes Fenster: Modell wählen, Pegel und Mix einstellen."));
+        if (openWindows) showPedal();
+    }
+    else if (id == "amp" || id == "ampEq")
+        effectParameters.showCustom(nullptr, "AMP", ! currentSound.namBypassed, uiText("Modell, Konfiguration, Box und die Klangregler stehen links in der Amp-Karte."));
+    else if (id == "ir")
+        effectParameters.showCustom(nullptr, "BOX / IR", ! currentSound.irBypassed, uiText("Die Box wählst du links in der Amp-Karte, rechts neben Amp und Konfiguration."));
+    else if (node != nullptr && node->kind == "vst3")
+    {
+        effectParameters.showCustom(nullptr, "VST3-PLUGIN", ! node->bypassed, uiText("Das Plugin zeigt seine Einstellungen in einem eigenen Fenster. Ein Klick auf den Block öffnet es wieder."));
+        if (openWindows) openPluginEditor(id);
+    }
+    else if (node != nullptr && node->kind == "transpose")
+        effectParameters.showCustom(nullptr, "MIDI TRANSPONIEREN", ! node->bypassed, uiText("Rechtsklick auf den Block: Halbtöne und Verbindungen."));
+    else
+        effectParameters.showCustom(nullptr, id.toUpperCase(), true, uiText("Dieser Block hat keine eigenen Einstellungen."));
+}
+
+void MainComponent::refreshBlockEditor()
+{
+    pitchEditor.setSettings({ currentSound.pitchBypassed, currentSound.pitchSemitones, currentSound.pitchMix,
+                              currentSound.pitchFormantPreserved, currentSound.pitchHighQuality, currentSound.pitchAnalogOctave });
+    graphicEqEditor.setValues(currentSound.graphicEqBypassed, currentSound.graphicEqDb);
+    const auto* node = currentSound.layout.find(editedBlock);
+    if (editedBlock == "pitch") effectParameters.setCustomOn(! currentSound.pitchBypassed);
+    else if (editedBlock == "geq") effectParameters.setCustomOn(! currentSound.graphicEqBypassed);
+    else if (editedBlock == "pedal") effectParameters.setCustomOn(pedalPanel.isActive());
+    else if (editedBlock == "amp" || editedBlock == "ampEq") effectParameters.setCustomOn(! currentSound.namBypassed);
+    else if (editedBlock == "ir") effectParameters.setCustomOn(! currentSound.irBypassed);
+    else if (node != nullptr && ! node->isBuiltin()) effectParameters.setCustomOn(! node->bypassed);
 }
 
 void MainComponent::setView(View next)
@@ -1385,10 +1662,11 @@ void MainComponent::setView(View next)
     const auto rig = next == View::rig;
     for (auto* component : rigComponents())
         component->setVisible(rig);
-    wavBrowser.setVisible(rig && audioEngine.getSourceMode() == AudioEngine::SourceMode::wav);
     arrangementView.setVisible(next == View::arrangement);
     namBrowser.setVisible(next == View::library);
     irBrowser.setVisible(next == View::library);
+    for (auto* button : { &libraryImport, &libraryRename, &libraryTags, &libraryRelink, &libraryDelete })
+        button->setVisible(next == View::library);
     tabs.setSelected(rig ? 0 : next == View::arrangement ? 1 : 2);
     resized();
     repaint();
@@ -1487,6 +1765,7 @@ void MainComponent::toggleMouseWah()
         currentSound.pedalWahBypassed = false;
     audioEngine.applyEffectState(currentSound);
     effectParameters.setState(currentSound);
+    refreshBlockEditor();
     status.setText(currentSound.pedalWahMouse ? uiText("Wah-Pedal per Maus: oben = Toe (hell), unten = Heel (dunkel). W schaltet aus.")
                                               : uiText("Wah-Pedal per Maus aus"),
                    juce::dontSendNotification);
@@ -1531,19 +1810,6 @@ void MainComponent::showPedal()
     pedalWindow->toFront(true);
 }
 
-void MainComponent::showGraphicEq(juce::Rectangle<int> anchor)
-{
-    auto editor = std::make_unique<nam::ui::GraphicEqComponent>();
-    editor->setValues(currentSound.graphicEqBypassed, currentSound.graphicEqDb);
-    editor->onChange = [safe = juce::Component::SafePointer<MainComponent>(this)](bool bypassed, const std::array<float, 10>& bands)
-    {
-        if (safe != nullptr)
-            safe->applyGraphicEq(bypassed, bands);
-    };
-    editor->setSize(560, 330);
-    juce::CallOutBox::launchAsynchronously(std::move(editor), anchor, nullptr);
-}
-
 juce::Result MainComponent::setInstrumentSource(const juce::Uuid& trackId, const juce::PluginDescription* description)
 {
     instrumentEditors.erase(trackId); // the editor belongs to the old instrument
@@ -1582,6 +1848,19 @@ void MainComponent::openInstrumentEditor(const juce::Uuid& trackId)
         return;
     }
     auto window = std::make_unique<InstrumentEditorWindow>(instrument, editor);
+    window->setVisible(true);
+    instrumentEditors[trackId] = std::move(window);
+}
+
+void MainComponent::openOrganEditor(const juce::Uuid& trackId)
+{
+    if (const auto existing = instrumentEditors.find(trackId); existing != instrumentEditors.end() && dynamic_cast<OrganEditorWindow*>(existing->second.get()) != nullptr)
+    {
+        existing->second->setVisible(true);
+        existing->second->toFront(true);
+        return;
+    }
+    auto window = std::make_unique<OrganEditorWindow>(arrangementController, trackId);
     window->setVisible(true);
     instrumentEditors[trackId] = std::move(window);
 }
@@ -1637,6 +1916,32 @@ juce::ValueTree MainComponent::spaceReverbSettings()
     return sound.toValueTree();
 }
 
+juce::ValueTree MainComponent::rockGuitarSettings(int side)
+{
+    const auto& rig = daw::accompaniment::rockGuitarRig(side);
+    const auto find = [this](const auto& library, const char* name) -> juce::String
+    {
+        const auto file = defaultAssetsDirectory().getChildFile(name);
+        for (const auto& item : library.items())
+            if (item.linkedFile == file && ! item.isMissing())
+                return item.id.toString();
+        return {};
+    };
+    auto sound = SoundState::defaults();
+    sound.namId = find(namLibrary, rig.model);
+    sound.irId = find(irLibrary, rig.cabinet);
+    if (sound.namId.isEmpty())
+        return {};
+    sound.outputGainDb = rig.outputDb;
+    if (const auto* model = curatedAmpLibrary.findByFile(rig.model))
+    {
+        sound.ampId = model->ampId;
+        sound.configurationId = model->configurationId;
+    }
+    sound.irBypassed = sound.irId.isEmpty();
+    return sound.toValueTree();
+}
+
 void MainComponent::showInstrumentMenu(const juce::Uuid& trackId, juce::Component& target)
 {
     const auto* track = arrangementController.state().findTrack(trackId);
@@ -1644,7 +1949,50 @@ void MainComponent::showInstrumentMenu(const juce::Uuid& trackId, juce::Componen
         return;
     const auto settings = track->instrument->settings;
     const auto isSynth = settings.getProperty("type").toString() == "synth";
+    const auto isSampled = settings.getProperty("type").toString() == "guitar";
+    const auto isOrgan = settings.getProperty("type").toString() == "organ";
     juce::PopupMenu menu;
+    menu.addSectionHeader(uiText("Hammond-Orgel mit Leslie (setBfree)"));
+    menu.addItem(uiText("Zugriegel, Leslie und Zerre einstellen …"), [this, trackId, isOrgan]
+    {
+        if (! isOrgan)
+        {
+            instrumentEditors.erase(trackId);
+            if (const auto result = arrangementController.setTrackInstrument(trackId, daw::Organ::settingsFor(daw::Organ::rockPresetId())); result.failed())
+            {
+                status.setText(result.getErrorMessage(), juce::dontSendNotification);
+                return;
+            }
+        }
+        openOrganEditor(trackId);
+    });
+    for (const auto& preset : daw::Organ::presets())
+    {
+        const juce::String id(preset.id);
+        menu.addItem(uiText(preset.name), true, isOrgan && settings.getProperty("preset").toString() == id, [this, trackId, id]
+        {
+            // An open editor follows the new registration.
+            const auto editor = instrumentEditors.find(trackId);
+            const auto wasOpen = editor != instrumentEditors.end() && editor->second->isVisible();
+            instrumentEditors.erase(trackId);
+            if (const auto result = arrangementController.setTrackInstrument(trackId, daw::Organ::settingsFor(id)); result.failed())
+                status.setText(result.getErrorMessage(), juce::dontSendNotification);
+            else if (wasOpen)
+                openOrganEditor(trackId);
+        });
+    }
+    menu.addSectionHeader(uiText("Gesampelte Instrumente"));
+    for (const auto& bank : daw::GuitarSampler::bundledBanks())
+    {
+        const juce::String id(bank.id);
+        menu.addItem(uiText(bank.name) + (bank.pickupFilter ? uiText(" – trocken, für Amp-Modelle in den Spur-Effekten") : juce::String()), true,
+                     isSampled && settings.getProperty("bank").toString() == id, [this, trackId, id]
+        {
+            instrumentEditors.erase(trackId);
+            if (const auto result = arrangementController.setTrackInstrument(trackId, daw::GuitarSampler::settingsFor(id)); result.failed())
+                status.setText(result.getErrorMessage(), juce::dontSendNotification);
+        });
+    }
     menu.addSectionHeader(uiText("Eingebauter Synth"));
     for (int index = 0; index < daw::Synth::numPresets; ++index)
     {
@@ -1659,7 +2007,7 @@ void MainComponent::showInstrumentMenu(const juce::Uuid& trackId, juce::Componen
     const auto instruments = pluginCatalog.instruments();
     for (const auto& description : instruments)
         menu.addItem(description.name + (description.manufacturerName.isNotEmpty() ? "  (" + description.manufacturerName + ")" : juce::String()), true,
-                     ! isSynth && settings.getProperty("name").toString() == description.name, [this, trackId, description]
+                     ! isSynth && ! isSampled && settings.getProperty("name").toString() == description.name, [this, trackId, description]
                      {
                          if (const auto result = setInstrumentSource(trackId, &description); result.failed())
                              status.setText(result.getErrorMessage(), juce::dontSendNotification);
@@ -1667,7 +2015,7 @@ void MainComponent::showInstrumentMenu(const juce::Uuid& trackId, juce::Componen
     if (instruments.isEmpty())
         menu.addItem(uiText("(keine gefunden – Plugins verwalten …)"), false, false, [] {});
     menu.addSeparator();
-    menu.addItem(uiText("Plugin-Fenster öffnen"), ! isSynth, false, [this, trackId] { openInstrumentEditor(trackId); });
+    menu.addItem(uiText("Plugin-Fenster öffnen"), ! isSynth && ! isSampled, false, [this, trackId] { openInstrumentEditor(trackId); });
     menu.addItem(uiText("Plugins verwalten / importieren …"), [this] { showPluginManager(); });
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target));
 }
@@ -1736,82 +2084,27 @@ void MainComponent::savePluginCatalog()
 
 namespace
 {
-class PluginManagerWindow final : public juce::DocumentWindow
-{
-public:
-    explicit PluginManagerWindow(juce::Component& content)
-        : juce::DocumentWindow(uiText("Plugins verwalten"), Theme::surface(), closeButton)
-    {
-        setUsingNativeTitleBar(true);
-        setContentNonOwned(&content, true);
-        setResizable(true, false);
-        setResizeLimits(640, 380, 1600, 1200);
-        centreWithSize(getWidth(), getHeight());
-    }
-    void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
-    void closeButtonPressed() override { setVisible(false); }
-    bool keyPressed(const juce::KeyPress& key) override
-    {
-        if (key == juce::KeyPress::escapeKey)
-        {
-            closeButtonPressed();
-            return true;
-        }
-        return DocumentWindow::keyPressed(key);
-    }
-};
 } // namespace
 
-void MainComponent::showPluginManager()
+void MainComponent::ensurePluginManager()
 {
-    if (pluginManager == nullptr)
-    {
-        nam::ui::PluginManagerComponent::Host host;
-        host.catalog = [this]() -> PluginCatalog& { return pluginCatalog; };
-        host.changed = [this] { savePluginCatalog(); };
-        host.scan = [this](const juce::StringArray& files, std::function<void()> done) { scanPlugins(files, std::move(done)); };
-        host.scanning = [this] { return scanningPlugins; };
-        pluginManager = std::make_unique<nam::ui::PluginManagerComponent>(std::move(host));
-        pluginManagerWindow = std::make_unique<PluginManagerWindow>(*pluginManager);
-    }
-    pluginManager->refresh();
-    pluginManagerWindow->setVisible(true);
-    pluginManagerWindow->toFront(true);
+    if (pluginManager != nullptr)
+        return;
+    nam::ui::PluginManagerComponent::Host host;
+    host.catalog = [this]() -> PluginCatalog& { return pluginCatalog; };
+    host.changed = [this] { savePluginCatalog(); };
+    host.scan = [this](const juce::StringArray& files, std::function<void()> done) { scanPlugins(files, std::move(done)); };
+    host.scanning = [this] { return scanningPlugins; };
+    pluginManager = std::make_unique<nam::ui::PluginManagerComponent>(std::move(host));
 }
 
-void MainComponent::showPitchShifter(juce::Rectangle<int> anchor)
-{
-    auto editor = std::make_unique<nam::ui::PitchShiftComponent>();
-    editor->setSettings({ currentSound.pitchBypassed, currentSound.pitchSemitones, currentSound.pitchMix,
-                          currentSound.pitchFormantPreserved, currentSound.pitchHighQuality, currentSound.pitchAnalogOctave });
-    const juce::Component::SafePointer<MainComponent> self(this);
-    editor->onChange = [self](const nam::ui::PitchShiftComponent::Settings& settings)
-    {
-        if (self == nullptr)
-            return;
-        auto& sound = self->currentSound;
-        sound.pitchBypassed = settings.bypassed;
-        sound.pitchSemitones = settings.semitones;
-        sound.pitchMix = settings.mix;
-        sound.pitchFormantPreserved = settings.formantPreserved;
-        sound.pitchHighQuality = settings.highQuality;
-        sound.pitchAnalogOctave = settings.analogOctave;
-        self->audioEngine.setPitch(settings.bypassed, settings.semitones, settings.mix, settings.formantPreserved, settings.highQuality, settings.analogOctave);
-    };
-    editor->latencyMs = [self]
-    {
-        if (self == nullptr)
-            return 0.0;
-        auto* device = self->audioEngine.deviceManager().getCurrentAudioDevice();
-        return device != nullptr && device->getCurrentSampleRate() > 0.0
-            ? self->audioEngine.pitchLatencySamples() * 1000.0 / device->getCurrentSampleRate() : 0.0;
-    };
-    juce::CallOutBox::launchAsynchronously(std::move(editor), anchor, nullptr);
-}
+void MainComponent::showPluginManager() { showSettings(2); }
 
 nam::ui::TrackFxComponent::Sources MainComponent::trackFxSources()
 {
     nam::ui::TrackFxComponent::Sources sources;
+    // As in the rig: the amps of the collection with their configurations, then the own models.
+    const auto bundled = defaultAssetsDirectory().getParentDirectory();
     juce::Array<juce::File> curatedFiles;
     for (const auto& model : curatedAmpLibrary.models())
     {
@@ -1819,14 +2112,15 @@ nam::ui::TrackFxComponent::Sources MainComponent::trackFxSources()
         for (const auto& item : namLibrary.items())
             if (item.linkedFile == file)
             {
-                sources.amps.push_back({ model.ampName + uiText(" · ") + model.configurationName, item.id.toString() });
+                sources.amps.push_back({ model.configurationName, item.id.toString(), model.manufacturer + " " + model.ampName });
                 curatedFiles.add(file);
                 break;
             }
     }
     for (const auto& item : namLibrary.items())
         if (! curatedFiles.contains(item.linkedFile) && ! item.isMissing())
-            sources.amps.push_back({ "Library: " + item.displayName, item.id.toString() });
+            sources.amps.push_back({ item.displayName, item.id.toString(),
+                                     item.linkedFile.isAChildOf(bundled) ? juce::String("Weitere Modelle") : juce::String() });
     for (const auto& item : irLibrary.items())
         if (! item.isMissing())
             sources.irs.push_back({ item.displayName, item.id.toString() });
@@ -1837,6 +2131,8 @@ nam::ui::TrackFxComponent::Sources MainComponent::trackFxSources()
     sources.plugins = [this] { return pluginCatalog.visible(); };
     sources.rescanPlugins = [this](std::function<void()> done) { scanPlugins({}, std::move(done)); };
     sources.managePlugins = [this] { showPluginManager(); };
+    sources.importFiles = [this](bool nam, std::function<void()> done) { importModelFiles(nam, std::move(done)); };
+    sources.reload = [this] { return trackFxSources(); };
     return sources;
 }
 
@@ -1898,7 +2194,7 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
         setSize(size.x, size.y);
         const auto prefix = juce::String(size.x) + "-";
         setView(View::rig);
-        for (int card : { -1, 0, 1, 2, 3, 4 })
+        for (int card : { 0, 1, 2, 3, 4, 5, 6 })
         {
             effectParameters.previewExpanded(card);
             snapshot(prefix + "card" + juce::String(card));
@@ -1913,17 +2209,20 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
             snapshot(prefix + "drive" + juce::String(voice));
         }
         effectParameters.setState(savedEffects);
-        effectParameters.previewExpanded(-1);
+        effectParameters.previewExpanded(0);
 
-        // The WAV player instead of the live hint, and the diagnostics overlay.
-        const auto sourceMode = audioEngine.getSourceMode();
-        audioEngine.setSourceMode(AudioEngine::SourceMode::wav);
+        // The other block editors and the diagnostics overlay.
+        for (const auto* block : { "pitch", "geq", "amp" })
+        {
+            openChainBlock(block, false);
+            snapshot(prefix + "editor-" + juce::String(block));
+        }
+        openChainBlock("drive", false);
         diagnosticsToggle.setToggleState(true, juce::sendNotificationSync);
         timerCallback();
         resized();
-        snapshot(prefix + "rig-wav");
+        snapshot(prefix + "rig-diagnostics");
         diagnosticsToggle.setToggleState(false, juce::sendNotificationSync);
-        audioEngine.setSourceMode(sourceMode);
         timerCallback();
 
         setView(View::arrangement);
@@ -1948,20 +2247,47 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
         const std::unique_ptr<juce::Component> shortcuts(new nam::ui::ShortcutEditor(*commandManager.getKeyMappings()));
         shortcuts->setSize(720, 760);
         snapshotOf(*shortcuts, "window-shortcuts");
-        showPluginManager();
+        showSettings(2);
         snapshotOf(*pluginManager, "window-plugins");
-        pluginManagerWindow->setVisible(false);
-        showAudioSettings();
-        if (auto* content = audioSettingsWindow->getContentComponent())
-            snapshotOf(*content, "window-audio-settings");
-        audioSettingsWindow->setVisible(false);
+        if (auto* content = settingsWindow->getContentComponent())
+        {
+            auto& dialog = static_cast<SettingsDialog&>(*settingsWindow);
+            dialog.showPage(SettingsDialog::audioPage);
+            snapshotOf(*content, "window-settings-audio");
+            dialog.showPage(SettingsDialog::generalPage);
+            snapshotOf(*content, "window-settings-general");
+        }
+        settingsWindow->setVisible(false);
         if (! arrangementController.state().tracks.empty())
         {
             nam::ui::TrackFxComponent trackFx(arrangementController, arrangementController.state().tracks.front().id, trackFxSources());
             trackFx.setSize(980, 780);
             snapshotOf(trackFx, "window-track-fx");
         }
-        juce::AlertWindow alert(uiText("Preset löschen"), uiText("Das ausgewählte Preset löschen?"), juce::MessageBoxIconType::WarningIcon);
+        {
+            nam::ui::JamTrackPanel jam(arrangementController, {}, {});
+            snapshotOf(jam, "window-jam-track");
+            jam.show(0, 2, nam::ui::JamTrackPanel::chords);
+            snapshotOf(jam, "window-jam-track-chords");
+            jam.show(0, 2, nam::ui::JamTrackPanel::guitars);
+            snapshotOf(jam, "window-jam-track-guitars");
+            jam.show(0, 1, -1);
+            snapshotOf(jam, "window-jam-track-drums");
+            jam.show(1, 2, nam::ui::JamTrackPanel::pad);
+            snapshotOf(jam, "window-jam-track-atmo");
+            nam::ui::OrganEditor organ(arrangementController, juce::Uuid::null());
+            for (auto* child : organ.getChildren())
+                child->setEnabled(true);
+            snapshotOf(organ, "window-organ");
+        }
+        for (const auto& track : arrangementController.state().tracks)
+            if (track.drums && arrangementView.createDrumEditor)
+            {
+                const auto drumMachine = arrangementView.createDrumEditor(track.id, 0);
+                snapshotOf(*drumMachine, "window-drum-machine");
+                break;
+            }
+        juce::AlertWindow alert(uiText("Sound löschen"), uiText("Den ausgewählten Sound löschen?"), juce::MessageBoxIconType::WarningIcon);
         alert.addButton(uiText("Löschen"), 1);
         alert.addButton("Abbrechen", 0);
         alert.setLookAndFeel(&lookAndFeel);
@@ -1974,8 +2300,7 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
         const auto savedSound=captureSoundState();
         const auto savedLoaded=loadedPreset;
         const auto savedLast=audioEngine.appSettings().loadLastPreset();
-        loadSelectedRig();
-        effectParameters.previewExpanded(-1);
+        loadRig(0);
         write(createComponentSnapshot(getLocalBounds()), "complete-rig");
         const auto checkSound=captureSoundState();
         juce::XmlElement result("RigUiCheck");
@@ -1983,7 +2308,7 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
         result.setAttribute("extraEffectsOff",checkSound.driveBypassed && checkSound.autoWahBypassed && checkSound.chorusBypassed && checkSound.delayBypassed && checkSound.reverbBypassed && std::all_of(checkSound.layout.serial.begin(), checkSound.layout.serial.end(), [](const chain::Node& n) { return n.kind != "vst3" || n.bypassed; }));
         result.writeTo(folder.getChildFile("rig-ui-check.xml"));
         applySoundState(savedSound);
-        loadedPreset=savedLoaded; presetBrowser.setSelectedPreset(savedLoaded);
+        loadedPreset=savedLoaded; presetBrowser.setSelectedFactory(-1); presetBrowser.setSelectedPreset(savedLoaded);
         if(savedLast) audioEngine.appSettings().saveLastPreset(*savedLast);
         else audioEngine.appSettings().clearLastPreset();
     }
@@ -1999,14 +2324,13 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
                                                             && dynamic_cast<juce::TooltipWindow*>(window) == nullptr)
                 write(window->createComponentSnapshot(window->getLocalBounds(), true, 1.0f), name + juce::String(count++));
     };
-    rigSelector.showPopup();
+    presetBrowser.showSelectorPopup();
     juce::Timer::callAfterDelay(450, [self, captureOthers, originalView, done]
     {
         if (self == nullptr)
             return;
         captureOthers("window-menu");
         juce::PopupMenu::dismissAllActiveMenus();
-        self->showGraphicEq(self->chainStrip.screenBoundsOf("geq"));
         juce::Timer::callAfterDelay(450, [self, captureOthers, originalView, done]
         {
             if (self == nullptr)
@@ -2018,7 +2342,7 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
                     box->dismiss();
             // Editors of the arrangement that need no particular track.
             self->arrangementView.openProgressionEditor(0);
-            self->arrangementView.openAccompaniment({});
+            self->arrangementView.openJamTrack(nam::ui::JamTrackPanel::drums);
             juce::Timer::callAfterDelay(450, [self, captureOthers, originalView, done]
             {
                 if (self == nullptr)
@@ -2062,20 +2386,14 @@ void MainComponent::paint(juce::Graphics& g)
     juce::Graphics::ScopedSaveState rigState(g);
     g.addTransform(juce::AffineTransform::scale(rigScale));
 
-    // Sound bar: presets on the left, complete rigs on the right.
+    // Sound bar: one selector for own sounds and factory sounds.
     Theme::drawCard(g, soundBar.toFloat());
-    g.setColour(juce::Colours::white.withAlpha(0.07f));
-    g.drawVerticalLine(soundDivider, static_cast<float>(soundBar.getY() + 11), static_cast<float>(soundBar.getBottom() - 11));
-    Theme::drawCaption(g, "RIG", rigCaption);
 
     // Signal chain.
     Theme::drawCard(g, chainCard.toFloat());
     {
         auto header = chainCard.reduced(18, 0).removeFromTop(38);
         Theme::drawCaption(g, "SIGNALKETTE", header.removeFromLeft(140));
-        g.setColour(Theme::faintText());
-        g.setFont(Theme::font(13.0f));
-        g.drawText(chainHint, header, juce::Justification::centredRight, true);
     }
 
     // Amp: model and configuration, the five main controls between the meters.
@@ -2089,9 +2407,21 @@ void MainComponent::paint(juce::Graphics& g)
     // Effects: the panel paints its cards on this surface.
     Theme::drawCard(g, effectParameters.getBounds().toFloat());
 
-    // Source: live input or the WAV player, and the quick recorder.
+    // Levels: what comes in and what goes out, and what the rig is listening to.
     Theme::drawCard(g, sourceCard.toFloat());
-    Theme::drawCaption(g, "QUELLE", sourceCard.reduced(18, 0).removeFromTop(48));
+    Theme::drawCaption(g, "PEGEL", sourceCard.reduced(18, 0).removeFromTop(40));
+}
+
+void MainComponent::updateLibraryActions()
+{
+    namBrowser.setActive(activeLibrary == &namBrowser);
+    irBrowser.setActive(activeLibrary == &irBrowser);
+    libraryImport.setButtonText(activeLibrary->typeName() + " importieren");
+    const auto selected = activeLibrary->hasSelection();
+    libraryRename.setEnabled(selected);
+    libraryTags.setEnabled(selected);
+    libraryDelete.setEnabled(selected);
+    libraryRelink.setEnabled(activeLibrary->selectionIsMissing());
 }
 
 void MainComponent::resized()
@@ -2131,7 +2461,7 @@ void MainComponent::resized()
     if (diagnosticsPanel.isVisible())
         diagnosticsPanel.setBounds(area.reduced(16, 10).removeFromBottom(juce::jmin(260, area.getHeight() - 20)).removeFromRight(juce::jmin(640, area.getWidth() - 32)));
 
-    soundBar = chainCard = ampCard = sourceCard = knobZone = selectorArrow = rigCaption = {};
+    soundBar = chainCard = ampCard = sourceCard = knobZone = selectorArrow = {};
     knobDividers.clear();
     if (view == View::arrangement)
     {
@@ -2142,6 +2472,19 @@ void MainComponent::resized()
     if (view == View::library)
     {
         auto content = area.reduced(16, 14);
+        libraryActionRow = content.removeFromBottom(30);
+        {
+            auto row = libraryActionRow;
+            libraryImport.setBounds(row.removeFromLeft(150));
+            libraryDelete.setBounds(row.removeFromRight(96));
+            row.removeFromRight(14);
+            libraryRelink.setBounds(row.removeFromRight(128));
+            row.removeFromRight(6);
+            libraryTags.setBounds(row.removeFromRight(72));
+            row.removeFromRight(6);
+            libraryRename.setBounds(row.removeFromRight(108));
+        }
+        content.removeFromBottom(12);
         namBrowser.setBounds(content.removeFromLeft((content.getWidth() - 12) / 2));
         content.removeFromLeft(12);
         irBrowser.setBounds(content);
@@ -2152,7 +2495,6 @@ void MainComponent::resized()
     const auto transform = juce::AffineTransform::scale(rigScale);
     for (auto* component : rigComponents())
         component->setTransform(transform);
-    wavBrowser.setTransform(transform);
     layoutRig((area.toFloat() / rigScale).toNearestInt());
 }
 
@@ -2164,19 +2506,7 @@ void MainComponent::layoutRig(juce::Rectangle<int> area)
 
     soundBar = content.removeFromTop(52);
     {
-        auto row = soundBar.reduced(16, 11);
-        auto rig = row.removeFromRight(juce::jlimit(300, 480, row.getWidth() * 2 / 5));
-        row.removeFromRight(15);
-        soundDivider = row.getRight();
-        row.removeFromRight(1);
-        rig.removeFromLeft(14);
-        rigDetailsButton.setBounds(rig.removeFromRight(32));
-        rig.removeFromRight(6);
-        loadRigButton.setBounds(rig.removeFromRight(68));
-        rig.removeFromRight(8);
-        rigCaption = rig.removeFromLeft(34);
-        rigSelector.setBounds(rig);
-        presetBrowser.setBounds(row.withTrimmedRight(14));
+        presetBrowser.setBounds(soundBar.reduced(16, 11));
     }
     content.removeFromTop(gap);
 
@@ -2189,21 +2519,23 @@ void MainComponent::layoutRig(juce::Rectangle<int> area)
         chainCard = content.removeFromTop(38 + viewHeight + 12);
         chainViewport.setBounds(chainCard.reduced(16, 0).withTrimmedTop(38).withHeight(viewHeight));
         chainStrip.setSize(stripWidth, stripHeight);
+        chainHelp.setBounds(chainCard.reduced(16, 0).removeFromTop(38).removeFromRight(24).withSizeKeepingCentre(22, 22));
     }
     content.removeFromTop(gap);
 
     effectParameters.setBounds(content.removeFromRight(juce::jlimit(320, 440, content.getWidth() * 34 / 100)));
     content.removeFromRight(gap);
 
-    // The amp takes the larger share; the source keeps room for the WAV list or the level history.
-    ampCard = content.removeFromTop(juce::jlimit(240, 460, juce::jmin(content.getHeight() - gap - 176, content.getHeight() * 62 / 100)));
+    // The amp takes the larger share; the level history keeps the rest.
+    ampCard = content.removeFromTop(juce::jlimit(240, 480, juce::jmin(content.getHeight() - gap - 150, content.getHeight() * 66 / 100)));
     {
         auto card = ampCard.reduced(18, 0);
         auto header = card.removeFromTop(44);
-        selectIr.setBounds(header.removeFromRight(62).withSizeKeepingCentre(62, 26));
-        header.removeFromRight(6);
-        selectNam.setBounds(header.removeFromRight(74).withSizeKeepingCentre(74, 26));
+        juce::ignoreUnused(header);
         auto selectors = card.removeFromTop(34);
+        // Amp > configuration, then the cabinet: everything that makes the basic sound in one row.
+        irSelector.setBounds(selectors.removeFromRight(juce::jlimit(150, 260, selectors.getWidth() * 28 / 100)));
+        selectors.removeFromRight(12);
         const auto half = (selectors.getWidth() - 28) / 2;
         ampSelector.setBounds(selectors.removeFromLeft(half));
         selectorArrow = selectors.removeFromLeft(28);
@@ -2224,37 +2556,13 @@ void MainComponent::layoutRig(juce::Rectangle<int> area)
     sourceCard = content;
     {
         auto card = sourceCard.reduced(18, 0);
-        auto header = card.removeFromTop(48).withSizeKeepingCentre(card.getWidth(), 28);
-        header.removeFromLeft(70); // the caption
-        liveMode.setBounds(header.removeFromLeft(60));
-        wavMode.setBounds(header.removeFromLeft(60));
-        record.setBounds(header.removeFromRight(88));
-        const auto wav = audioEngine.getSourceMode() == AudioEngine::SourceMode::wav;
-        for (auto* c : std::initializer_list<juce::Component*> { &chooseWavFolder, &openWav, &playWav, &pauseWav, &stopWav, &loopWav, &wavTimeline })
-            c->setVisible(wav);
-        liveHint.setVisible(! wav);
-        levelHistory.setVisible(! wav);
-        header.removeFromLeft(16);
-        header.removeFromRight(16);
-        // Live: what the rig is listening to, beside the switch.
-        liveHint.setBounds(header.withTrimmedLeft(-4).expanded(0, 6));
-        playWav.setBounds(header.removeFromLeft(38));
-        pauseWav.setBounds(header.removeFromLeft(38));
-        stopWav.setBounds(header.removeFromLeft(38));
-        header.removeFromLeft(8);
-        loopWav.setBounds(header.removeFromLeft(38));
-        // File and folder keep their labels while there is room.
-        const auto roomy = header.getWidth() >= 300;
-        openWav.setButtonText(roomy ? "Datei" : "");
-        chooseWavFolder.setButtonText(roomy ? "Ordner" : "");
-        openWav.setBounds(header.removeFromRight(roomy ? 80 : 36));
-        header.removeFromRight(6);
-        chooseWavFolder.setBounds(header.removeFromRight(roomy ? 88 : 36));
+        auto header = card.removeFromTop(40);
+        header.removeFromLeft(64); // the caption
+        liveHint.setBounds(header);
         card.removeFromBottom(14);
+        liveHint.setVisible(true);
+        levelHistory.setVisible(true);
         levelHistory.setBounds(card);
-        wavTimeline.setBounds(card.removeFromTop(22));
-        card.removeFromTop(8);
-        wavBrowser.setBounds(card);
     }
 }
 

@@ -157,6 +157,9 @@ public:
         expect(knownInterface("Lautsprecher (2- iRig HD X)") == KnownInterface::irigHdX);
         expect(knownInterface("IK Multimedia iRig HDX ASIO") == KnownInterface::irigHdX);
         expect(knownInterface("iRig HD 2") == KnownInterface::generic);
+        expectEquals(vendorDriverPage("Lautsprecher (iRig HD X)").driver, juce::String("iRig ASIO Driver"));
+        expect(vendorDriverPage("Lautsprecher (iRig HD X)").url.contains("faq/?id=1340"));
+        expect(vendorDriverPage("iRig HD 2").driver.isEmpty() && vendorDriverPage("iRig HD 2").found());
         expect(knownInterface("Scarlett 2i2 USB") == KnownInterface::generic);
 
         beginTest("Loopback: the delay is found to the sample, quiet, inverted and noisy");

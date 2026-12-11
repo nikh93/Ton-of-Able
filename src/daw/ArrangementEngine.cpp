@@ -127,7 +127,7 @@ int collectTrackEvents(const ArrangementEngine::TrackRender& track, double sampl
         if (clip.pattern >= 0 && clip.pattern < static_cast<int>(track.patterns->size())
             && clip.start < position + length && clip.start + clip.length > position)
             count += collectPatternEvents((*track.patterns)[static_cast<size_t>(clip.pattern)], samplesPerStep, clip.start, clip.start + clip.length,
-                                          clip.offset, position, length, out + count, maxEvents - count);
+                                          clip.offset, position, length, out + count, maxEvents - count, track.humanise);
     return count;
 }
 
@@ -229,6 +229,7 @@ std::shared_ptr<const ArrangementEngine::Snapshot> ArrangementEngine::buildSnaps
             {
                 auto patterns = std::make_shared<const std::vector<DrumPattern>>(track.patterns);
                 render.patterns = patterns.get();
+                render.humanise = track.humanise;
                 snapshot->retainedPatterns.push_back(std::move(patterns));
             }
             if (track.instrument->instrument != nullptr)

@@ -9,9 +9,6 @@ legt einen Startmenue-Eintrag an, auf Wunsch ein Desktop-Symbol, verknuepft
 .tonproj-Projekte und kann die Supermassive-Presets einrichten.
 Deinstallieren: Windows-Einstellungen > Apps > JamFoundry. Einstellungen,
 Projekte und der Modellordner unter Dokumente\JamFoundry bleiben erhalten.
-Bis v0.3.0 hiess das Programm "Ton of Able": Der Installer aktualisiert eine
-solche Installation, alte Projekte lassen sich weiter oeffnen, und ein
-vorhandener Ordner Dokumente\Ton of Able wird weiter benutzt.
 
 Der Installer ist nicht signiert. Windows SmartScreen meldet deshalb
 "Der Computer wurde durch Windows geschuetzt": "Weitere Informationen" und
@@ -132,6 +129,6 @@ Lizenzen
 Siehe Ordner "licenses" und resources\defaults\README.md.
 NAM-Modelle aus NAM_models: GPL-3.0. TONE3000-Modelle (Dateien "T3K ..."):
 nur fuer den privaten Gebrauch, nicht weitergeben.
-Rubber Band: GPL. FFmpeg: LGPL. BYOD: siehe licenses. Dragonfly Reverb: GPL-3.
+Rubber Band: GPL. setBfree (Hammond-Orgel): GPL. FFmpeg: LGPL. BYOD: siehe licenses. Dragonfly Reverb: GPL-3.
 Valhalla Supermassive, Freq Echo und Space Modulator sind Freeware von
 Valhalla DSP, LLC.

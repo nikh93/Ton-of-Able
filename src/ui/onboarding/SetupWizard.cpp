@@ -624,8 +624,12 @@ void SetupWizard::buildTips()
     if (! target->ownAsio && ! target->bluetooth)
     {
         if (target->vendor.found())
-            tips.push_back({ de("Den Original-ASIO-Treiber von ") + target->vendor.vendor + de(" installieren – das bringt meist am meisten. Danach „Erneut messen“."),
-                             de("Treiber von ") + target->vendor.vendor, open(target->vendor.url) });
+            tips.push_back(target->vendor.driver.isNotEmpty()
+                ? Tip { de("Den „") + target->vendor.driver + de("“ von ") + target->vendor.vendor
+                            + de(" installieren – kostenlos im IK-Konto, sobald das Gerät registriert ist. Danach „Erneut messen“."),
+                        target->vendor.driver, open(target->vendor.url) }
+                : Tip { de("Den Original-ASIO-Treiber von ") + target->vendor.vendor + de(" installieren – das bringt meist am meisten. Danach „Erneut messen“."),
+                        de("Treiber von ") + target->vendor.vendor, open(target->vendor.url) });
         else
             tips.push_back({ de("Hat dein Interface einen eigenen ASIO-Treiber? Von der Support-Seite des Herstellers installieren, dann „Erneut messen“."), {}, {} });
         if (! wrapperInstalled && engine.deviceManager().getCurrentAudioDeviceType() != "ASIO")

@@ -58,14 +58,38 @@ struct Progression
 [[nodiscard]] std::vector<juce::StringArray> parseBars(const juce::String& text);
 /** Writes a section onto the lead sheet: its bars are cleared, then the progression is repeated over them. */
 void apply(ArrangementState&, const ChordSection&);
+/** Replaces the song's parts and keeps the lead sheet in step: a part with a progression that
+    moved, changed or went away leaves its old bars empty, and what is new or changed is written.
+    Parts that stay as they are keep the chords typed over them by hand. */
+void setSections(ArrangementState&, std::vector<ChordSection>);
 
-/** Auto mode: a key (tonic and mode each random unless given) and sections that fill bars from
-    firstBar with phrases of four bars, each closing with a fitting cadence
-    (half cadence in the middle, a full cadence at the end), A A' B A form. */
+/** The course of a song's dynamics (ChordSection::level): all generated tracks follow it.
+    arc - a quiet intro, the verse, a pre-chorus that rises, the chorus on top, a bridge that
+          drops and builds again, the last chorus all out, an outro that falls;
+    build - one long rise from the first bar to the last;
+    wave - quiet verses against loud choruses;
+    none - no dynamics: every part is played as its kind is. */
+enum class Dynamics { none, arc, build, wave };
+/** Gives the parts their levels, by what they are in the song (grooves::partRoles). */
+void setDynamics(std::vector<ChordSection>&, Dynamics);
+
+/** Auto mode: a key (tonic and mode each random unless given) and a song in parts that fills
+    bars from firstBar - by length a verse and a chorus, then an intro, a pre-chorus, a bridge,
+    a second verse, an outro. The verse goes round one progression, the chorus round another
+    that starts elsewhere; the pre-chorus leaves the tonic and ends open, the bridge goes to
+    chords not heard before, and what leads into a louder part ends on the chord that wants
+    to go on. The song ends with a full cadence on the tonic. */
 struct AutoResult
 {
     Key key;
     std::vector<ChordSection> sections;
 };
+struct AutoOptions
+{
+    std::optional<int> tonic;
+    std::optional<Mode> mode;
+    Dynamics dynamics = Dynamics::arc;
+};
+[[nodiscard]] AutoResult autoFill(int firstBar, int bars, juce::Random&, const AutoOptions&);
 [[nodiscard]] AutoResult autoFill(int firstBar, int bars, juce::Random&, std::optional<int> tonic = std::nullopt, std::optional<Mode> mode = std::nullopt);
 } // namespace daw::harmony

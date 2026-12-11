@@ -124,6 +124,13 @@ struct ChordSection
     int bars = 4;
     juce::String text;   // e.g. "Am | F | C G/H | Dm7 G"
     juce::String key;    // shown only, e.g. "A Äolisch"
+    // The song's dynamics over this part: how loud and dense everything that is
+    // generated plays, 0 (hardly anything) ... 1 (all out), at the part's start
+    // and at its end (a rise or a fall in between). Below 0: none given.
+    float level = -1.0f;
+    float levelEnd = -1.0f;
+    [[nodiscard]] bool hasLevel() const noexcept { return level >= 0.0f; }
+    [[nodiscard]] float endLevel() const noexcept { return levelEnd >= 0.0f ? levelEnd : level; }
     bool operator==(const ChordSection&) const = default;
 };
 
@@ -144,11 +151,16 @@ struct DrumSection
 /** How a track accompanies the lead sheet ("Begleitung aus Akkorden"). */
 struct AccompanimentStyle
 {
-    enum class Layer { pad, bass, shimmer };
+    // pad, bass and shimmer are the atmospheric synth layers; guitar, rockBass
+    // and organ are the rock mode (power chords, a bass that plays with the kick drum, held organ chords).
+    enum class Layer { pad, bass, shimmer, guitar, rockBass, organ };
     Layer layer = Layer::pad;
     int range = 1;   // 0 low, 1 middle, 2 high
     int colour = 1;  // 0 as written, 1 subtle (add9), 2 rich (7, 9, 11, 13)
-    int rhythm = 1;  // shimmer: 0 quarters, 1 eighths, 2 sixteenths
+    int rhythm = 1;  // shimmer: 0 quarters, 1 eighths, 2 sixteenths; rock guitar and organ: 0 as in a verse, 1 by song part, 2 as in a chorus
+    int take = 0;    // rock guitar: doubled tracks play different takes (timing and dynamics differ)
+    int riff = 0;    // rock guitar: the rhythm it plays (accompaniment::riffNames)
+    [[nodiscard]] bool isRock() const noexcept { return layer == Layer::guitar || layer == Layer::rockBass || layer == Layer::organ; }
     bool operator==(const AccompanimentStyle&) const = default;
 };
 
@@ -161,6 +173,19 @@ struct Accompaniment
     bool linked = true;
     juce::String signature; // of the clips as generated
     bool operator==(const Accompaniment&) const = default;
+};
+
+/** A drum track that follows the song's parts (as an accompaniment follows the chords):
+    made in a style, and made anew whenever the parts, their dynamics or the tempo change -
+    until its sections or clips are edited by hand. */
+struct DrumFollow
+{
+    juce::String genre;      // a style of grooves::genres
+    int variant = 0;         // which of the style's grooves and fills were rolled
+    bool linked = true;
+    juce::String signature;  // of the sections and clips as generated
+    juce::String source;     // of the song they were generated from
+    bool operator==(const DrumFollow&) const = default;
 };
 
 /** One region of a source file placed on the timeline.
@@ -225,11 +250,13 @@ struct Track
     bool drums = false;              // drum track: pattern clips played by its instrument
     bool midi = false;               // MIDI track: MIDI clips played by its instrument
     std::vector<DrumPattern> patterns;
+    bool humanise = false;           // drum track: the patterns are played with small, repeatable variations of timing and force
     std::shared_ptr<InstrumentSlot> instrument = std::make_shared<InstrumentSlot>();
     int returnSlot = -1;             // >= 0: return track (send effect A-D), fed only by sends
     std::shared_ptr<const FrozenRender> frozen;
     std::optional<Accompaniment> accompaniment; // MIDI track generated from the chords
     std::vector<DrumSection> drumSections;      // drum tracks: the parts of the drum arrangement editor
+    std::optional<DrumFollow> drumFollow;       // drum tracks: generated from the song's parts
 
     [[nodiscard]] bool isReturn() const noexcept { return returnSlot >= 0; }
     /** Drum and MIDI tracks: an instrument makes the sound. */

@@ -37,6 +37,7 @@ void applyOpcode(SampleKit::Region& region, const juce::String& key, const juce:
     else if (key == "pan") region.pan = juce::jlimit(-100.0f, 100.0f, value.getFloatValue());
     else if (key == "volume") region.volumeDb = value.getFloatValue();
     else if (key == "group") region.group = value.getIntValue();
+    else if (key == "pitch_keycenter") region.pitchKeycenter = parseNote(value);
     else if (key == "off_by" || key == "offby") region.offBy = value.getIntValue();
 }
 

@@ -7,9 +7,11 @@
 
 #include <juce_audio_devices/juce_audio_devices.h>
 
+#include "Accompaniment.h"
 #include "Arrangement.h"
 #include "ArrangementEngine.h"
 #include "AudioCodecs.h"
+#include "Organ.h"
 #include "TimeStretcher.h"
 
 namespace daw
@@ -87,6 +89,10 @@ public:
     juce::Uuid addMidiTrack(const juce::String& name = {});
     /** Replaces the sound source of a drum or MIDI track (kit, synth or VST3 settings). */
     juce::Result setTrackInstrument(const juce::Uuid& trackId, const juce::ValueTree& settings);
+    /** New settings for a track's tonewheel organ: drawbars, percussion, vibrato and rotary speaker
+        change while it sounds, another overdrive replaces the instrument. A track with another
+        instrument gets an organ. */
+    juce::Result setOrganSettings(const juce::Uuid& trackId, const Organ::Settings&);
     /** Inserts a clip playing patternIndex for the given number of bars. */
     juce::Uuid insertPatternClip(const juce::Uuid& trackId, int patternIndex, juce::int64 start, int bars);
     /** Inserts an empty MIDI clip of the given number of bars on a MIDI track. */
@@ -96,16 +102,24 @@ public:
     /** Replaces the notes of a MIDI clip as one undo step. */
     void setClipNotes(const juce::Uuid& clipId, MidiNotes notes, const juce::String& description);
     // Accompaniment from the lead sheet: MIDI tracks whose clips follow the chords.
-    struct AccompanimentRequest
-    {
-        std::vector<AccompanimentStyle> layers;
-        bool swell = false;           // the pad fades in slowly on every chord
-        bool space = true;            // send the layers to an "Atmo-Hall" return track
-        juce::ValueTree spaceEffect;  // its effect settings (invalid: the return defaults)
-    };
+    using AccompanimentRequest = accompaniment::LayersRequest;
     /** Adds one track per layer (one undo step); returns their ids. */
     std::vector<juce::Uuid> createAccompaniment(const AccompanimentRequest&);
-    /** New style for an accompaniment track; regenerates and links it again. */
+    /** Rock mode: a band from the lead sheet - a rhythm guitar played twice
+        (two takes, hard left and right, each through its own amp), a picked
+        bass and a drum track that follows the parts of the song. */
+    using RockRequest = accompaniment::BandRequest;
+    /** Adds the tracks (one undo step); returns their ids. */
+    std::vector<juce::Uuid> createRockAccompaniment(const RockRequest&);
+    /** A jam track in one go and as one undo step: a chord progression for the lead sheet,
+        a tempo, and the tracks that play it - as much of it as wanted. */
+    using JamRequest = accompaniment::JamRequest;
+    /** Returns the ids of the new tracks. */
+    std::vector<juce::Uuid> createJamTrack(const JamRequest&, const juce::String& description = {});
+    /** Drum tracks: play the patterns with small variations of timing and force. */
+    void setDrumHumanise(const juce::Uuid& trackId, bool on);
+    /** New style for an accompaniment track; regenerates and links it again.
+        The linked rock guitars play one part: a new rhythm or riff goes to all of them. */
     void setAccompanimentStyle(const juce::Uuid& trackId, const AccompanimentStyle&);
     /** Generates the clips from the chords again (hand edits are replaced) and links the track. */
     void relinkAccompaniment(const juce::Uuid& trackId);

@@ -49,7 +49,7 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          cmake --build build --target NamTestProgram NamTestProgramTests TonTuner_VST3 --parallel 2>&1 | tee build.log || {
+          cmake --build build --target JamFoundry JamFoundryTests TonTuner_VST3 --parallel 2>&1 | tee build.log || {
             grep -E 'error|Error' build.log | head -15 | sed 's/^/::error title=Build::/'
             exit 1
           }
@@ -57,7 +57,7 @@ jobs:
       - name: Unit tests
         run: |
           set -o pipefail
-          xvfb-run -a build/NamTestProgramTests_artefacts/Release/NamTestProgramTests | tee tests.log
+          xvfb-run -a build/JamFoundryTests_artefacts/Release/JamFoundryTests | tee tests.log
           echo "::notice title=Unit tests (Linux)::$(grep 'test sections' tests.log | tail -1)"
           grep '^!!! ' tests.log | head -20 | sed 's/^/::error title=Test failure::/' || true
 
@@ -66,12 +66,13 @@ jobs:
           set -euo pipefail
           pkg="dist/JamFoundry"
           mkdir -p "$pkg/licenses" "$pkg/windows-plugins"
-          cp "build/NamTestProgram_artefacts/Release/JamFoundry" "$pkg/jamfoundry"
+          cp "build/JamFoundry_artefacts/Release/JamFoundry" "$pkg/jamfoundry"
           cp -r resources "$pkg/resources"
           cp packaging/LIESMICH.txt packaging/LIESMICH-Linux.txt "$pkg/"
           cp packaging/icon/app-icon.png "$pkg/jamfoundry.png"
           cp -r "build/TonTuner_artefacts/Release/VST3/Ton Tuner.vst3" "$pkg/"
           cp third_party/rubberband/COPYING "$pkg/licenses/RubberBand-GPL.txt"
+          cp third_party/setBfree/COPYING "$pkg/licenses/setBfree-GPL.txt"
           cp third_party/NeuralAmpModelerCore/LICENSE "$pkg/licenses/NeuralAmpModelerCore-MIT.txt"
           cp third_party/JUCE/LICENSE.md "$pkg/licenses/JUCE-LICENSE.md"
 

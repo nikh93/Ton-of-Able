@@ -142,9 +142,13 @@ VendorLink vendorDriverPage(const juce::String& deviceName)
         { { "ESI", "MAYA", "U22" }, "ESI", "https://www.esi-audio.de/" },
         { { "Mackie", "Onyx" }, "Mackie", "https://mackie.com/" },
     };
+    // The iRig HD X runs on IK's own "iRig ASIO Driver"; its page explains the
+    // download, which sits behind the owner's IK account.
+    if (knownInterface(deviceName) == KnownInterface::irigHdX)
+        return { "IK Multimedia", "https://www.ikmultimedia.com/faq/?id=1340", "iRig ASIO Driver" };
     for (const auto& entry : entries)
         if (containsAny(deviceName, entry.names))
-            return { entry.vendor, entry.url };
+            return { entry.vendor, entry.url, {} };
     return {};
 }
 

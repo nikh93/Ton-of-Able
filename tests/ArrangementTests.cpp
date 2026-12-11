@@ -162,29 +162,16 @@ public:
             expectEquals(loaded.tracks[0].inputChannel, 1);
         }
 
-        beginTest("Projects and folders from before the rename stay usable");
+        beginTest("Only trees of the project type are projects");
         {
             auto state = stateWithClip(makeRamp(1000), 123);
-            state.bpm = 97.5;
             const auto tree = toValueTree(state, {});
             expect(tree.hasType("JamFoundryProject"));
-            // A project saved as "Ton of Able" has the old root type and the same content.
-            juce::ValueTree old("TonOfAbleProject");
-            old.copyPropertiesAndChildrenFrom(tree, nullptr);
-            expect(apppaths::isProject(old));
-            const auto loaded = fromValueTree(old, {});
-            expectEquals(static_cast<int>(loaded.tracks.size()), 1);
-            expectWithinAbsoluteError(loaded.bpm, 97.5, 1.0e-9);
-            expect(! apppaths::isProject(juce::ValueTree("SomethingElse")));
-
-            const auto parent = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("AppPathsTests-" + juce::Uuid().toString());
-            parent.createDirectory();
-            expectEquals(apppaths::folderNameIn(parent), juce::String("JamFoundry"));
-            parent.getChildFile("Ton of Able").createDirectory();
-            expectEquals(apppaths::folderNameIn(parent), juce::String("Ton of Able"));
-            parent.getChildFile("JamFoundry").createDirectory();
-            expectEquals(apppaths::folderNameIn(parent), juce::String("JamFoundry"));
-            parent.deleteRecursively();
+            expect(apppaths::isProject(tree));
+            juce::ValueTree other("SomethingElse");
+            other.copyPropertiesAndChildrenFrom(tree, nullptr);
+            expect(! apppaths::isProject(other));
+            expectEquals(static_cast<int>(fromValueTree(other, {}).tracks.size()), 0);
         }
 
         beginTest("Tempo grid snapping and formatting");
@@ -795,8 +782,79 @@ public:
         }
         const auto fixed = autoFill(0, 16, random, 2, Mode::dorian);
         expect(fixed.key == Key { 2, Mode::dorian });
-        expectEquals(static_cast<int>(fixed.sections.size()), 4);
+        expectEquals(static_cast<int>(fixed.sections.size()), 2); // sixteen bars: a verse and a chorus
         expect(fixed.sections[0].text.startsWith("Dm"));
+
+        beginTest("Auto mode: a song in parts with dynamics, in every mode and length");
+        for (int mode = 0; mode < numModes; ++mode)
+            for (const auto tonic : { 0, 4, 9 })
+                for (const auto bars : { 8, 16, 24, 32, 48, 64, 84 })
+                {
+                    const auto song = autoFill(0, bars, random, AutoOptions { tonic, static_cast<Mode>(mode), Dynamics::arc });
+                    const auto where = keyName(song.key) + " " + juce::String(bars);
+                    int next = 0;
+                    const ChordSection* verse = nullptr;
+                    const ChordSection* chorus = nullptr;
+                    const ChordSection* pre = nullptr;
+                    for (const auto& section : song.sections)
+                    {
+                        expectEquals(section.firstBar, next, where);
+                        next += section.bars;
+                        expectEquals(static_cast<int>(parseBars(section.text).size()), section.bars, where);
+                        for (const auto& bar : parseBars(section.text))
+                            for (const auto& name : bar)
+                                expect(edit::isChordName(name) && accompaniment::parse(name).has_value(), where + ": " + name);
+                        expect(section.hasLevel() && section.level <= 1.0f && section.endLevel() <= 1.0f, where);
+                        if (verse == nullptr && section.name.startsWith(text("Strophe"))) verse = &section;
+                        if (chorus == nullptr && section.name.startsWith(text("Refrain"))) chorus = &section;
+                        if (pre == nullptr && section.name == "Pre-Chorus") pre = &section;
+                    }
+                    expectEquals(next, bars, where);
+                    ArrangementState filled;
+                    for (const auto& section : song.sections)
+                        apply(filled, section);
+                    const auto tones = accompaniment::parse(edit::chordAt(filled, bars - 0.1)->name);
+                    expect(tones.has_value() && tones->root == tonic, where);
+                    // The chorus is another progression than the verse, and louder; the pre-chorus rises towards it.
+                    expect(verse != nullptr && chorus != nullptr, where);
+                    if (verse != nullptr && chorus != nullptr)
+                    {
+                        expect(parseBars(verse->text)[0] != parseBars(chorus->text)[0] || parseBars(verse->text)[1] != parseBars(chorus->text)[1]
+                               || parseBars(verse->text)[2] != parseBars(chorus->text)[2], where + ": " + verse->text + " / " + chorus->text);
+                        expectGreaterThan(chorus->level, verse->level + 0.2f, where);
+                    }
+                    expect((pre != nullptr) == (bars >= 24), where);
+                    if (pre != nullptr)
+                        expectGreaterThan(pre->endLevel(), pre->level + 0.1f, where);
+                }
+        {
+            const auto song = autoFill(0, 64, random, AutoOptions { 9, Mode::aeolian, Dynamics::arc });
+            juce::StringArray names;
+            for (const auto& section : song.sections)
+                names.add(section.name);
+            expectEquals(names.joinIntoString(", "), text("Intro, Strophe 1, Pre-Chorus, Refrain 1, Strophe 2, Pre-Chorus, Refrain 2, Bridge, Refrain 3, Outro"));
+            expect(song.sections[0].level < song.sections[1].level);                  // a quiet intro
+            expect(song.sections[4].level > song.sections[1].level);                  // the second verse a little more
+            expect(song.sections[7].level < song.sections[6].level - 0.3f);           // the bridge drops ...
+            expect(song.sections[7].endLevel() > song.sections[7].level + 0.2f);      // ... and builds again
+            expectWithinAbsoluteError(song.sections[8].level, 1.0f, 0.001f);          // the last chorus all out
+            expect(song.sections[9].endLevel() < song.sections[9].level - 0.2f);      // the outro falls
+            // Other courses over the same song, and none.
+            auto parts = song.sections;
+            setDynamics(parts, Dynamics::build);
+            for (size_t index = 0; index < parts.size(); ++index)
+                expect(parts[index].endLevel() >= parts[index].level && (index == 0 || parts[index].level >= parts[index - 1].endLevel() - 0.001f));
+            expect(parts.front().level < 0.25f && parts.back().endLevel() > 0.95f);
+            setDynamics(parts, Dynamics::wave);
+            expect(parts[1].level < 0.4f && parts[3].level > 0.9f && parts[4].level < 0.4f);
+            setDynamics(parts, Dynamics::none);
+            for (const auto& part : parts)
+                expect(! part.hasLevel());
+            // Names that say nothing: the first kind is the verse, the second the chorus.
+            std::vector<ChordSection> plain { { "A", 0, 8, "Am", {} }, { "B", 8, 8, "F", {} }, { "A'", 16, 8, "Am", {} } };
+            setDynamics(plain, Dynamics::arc);
+            expect(plain[1].level > plain[0].level + 0.2f && plain[2].level < plain[1].level && plain[2].level > plain[0].level);
+        }
         for (int run = 0; run < 10; ++run)
         {
             expectEquals(autoFill(0, 8, random, 4, std::nullopt).key.tonic, 4);           // E, any mode

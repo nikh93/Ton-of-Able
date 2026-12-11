@@ -30,7 +30,7 @@ class ArrangementView::HeaderColumn final : public juce::Component
 public:
     explicit HeaderColumn(ArrangementView& v) : view(v)
     {
-        addTrackButton.setTooltip(text("Spur hinzufügen: Audio, Drums, Eingang oder Return (Ctrl+T = Audiospur)"));
+        addTrackButton.setTooltip(text("Spur hinzufügen: Audio, Drums, Eingang oder Return (Strg+T = Audiospur)"));
         addTrackButton.onClick = [this] { view.showAddTrackMenu(addTrackButton); };
         addAndMakeVisible(addTrackButton);
     }
@@ -84,7 +84,7 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
     addAndMakeVisible(timeline);
     addAndMakeVisible(exportRange);
     addAndMakeVisible(chordBar);
-    chordBar.onAccompaniment = [this] { openAccompaniment({}); };
+    chordBar.onAccompaniment = [this] { openJamTrack(); };
     chordBar.onOpenEditor = [this](int bar) { openProgressionEditor(bar); };
     for (auto* bar : { &horizontal, &vertical })
     {
@@ -104,18 +104,18 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
     play.setTooltip("Abspielen / Stoppen (Leertaste)");
     stopButton.setTooltip(text("Stopp – zweimal: zurück zum Anfang"));
     record.setTooltip(text("Aufnahme auf allen scharfen Spuren (F9). Ohne scharfe Spur wird die ausgewählte Spur verwendet."));
-    loop.setTooltip(text("Loop an/aus (Ctrl+L). Einschalten nimmt die ausgewählten Clips, sonst den bisherigen Bereich (wenn sichtbar), sonst 4 Takte ab dem Takt der Abspielposition. Im Lineal oben ziehen: Bereich neu, Mitte verschiebt, Enden ändern die Grenzen."));
+    loop.setTooltip(text("Loop an/aus (Strg+L). Einschalten nimmt die ausgewählten Clips, sonst den bisherigen Bereich (wenn sichtbar), sonst 4 Takte ab dem Takt der Abspielposition. Im Lineal oben ziehen: Bereich neu, Mitte verschiebt, Enden ändern die Grenzen."));
     metronome.setTooltip("Metronom (Klick)");
     countIn.setTooltip(text("Ein Takt Vorzähler vor der Aufnahme"));
-    undo.setTooltip(text("Rückgängig (Ctrl+Z)"));
-    redo.setTooltip("Wiederholen (Ctrl+Y / Ctrl+Shift+Z)");
-    pointerTool.setTooltip(text("Zeiger (V): verschieben, Kanten ziehen = kürzen, Ctrl+Kante = Time-Stretch, Ctrl+Ziehen = kopieren, Ecken oben = Fades, Alt = ohne Raster"));
+    undo.setTooltip(text("Rückgängig (Strg+Z)"));
+    redo.setTooltip("Wiederholen (Strg+Y / Strg+Umschalt+Z)");
+    pointerTool.setTooltip(text("Zeiger (V): verschieben, Kanten ziehen = kürzen, Strg+Kante = Time-Stretch, Strg+Ziehen = kopieren, Ecken oben = Fades, Alt = ohne Raster"));
     splitTool.setTooltip(text("Schere (C): Klick teilt den Clip"));
     stretchTool.setTooltip(text("Stretch (T): Kanten ziehen = Time-Stretch mit Rubber Band"));
-    zoomIn.setTooltip("Hineinzoomen (Ctrl+Mausrad / Ctrl++)");
-    zoomOut.setTooltip("Herauszoomen (Ctrl+Mausrad / Ctrl+-)");
+    zoomIn.setTooltip("Hineinzoomen (Strg+Mausrad / Strg++)");
+    zoomOut.setTooltip("Herauszoomen (Strg+Mausrad / Strg+-)");
     zoomFit.setTooltip(text("Ganzes Projekt zeigen"));
-    importButton.setTooltip(text("Audio oder Video importieren (Ctrl+I) – auch per Drag & Drop auf die Timeline"));
+    importButton.setTooltip(text("Audio oder Video importieren (Strg+I) – auch per Drag & Drop auf die Timeline"));
     exportButton.setTooltip(text("Mix, Stems oder einzelne Spuren exportieren – im Bereich des Export-Balkens unten"));
     projectButton.setTooltip(text("Projekt: Neu, Öffnen, Speichern, Speichern unter …"));
 
@@ -214,11 +214,37 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
         addAndMakeVisible(*label);
     }
 
-    bpm.setEditable(false, true, false);
+    bpm.setEditable(true, true, false);
+    bpm.setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
+    bpm.setColour(juce::Label::outlineColourId, Theme::outline());
+    bpm.setColour(juce::Label::backgroundColourId, Theme::well());
+    bpm.onDragStart = [this] { tempoDragOrigin = std::round(controller.state().bpm); controller.beginGesture(); };
+    bpm.onDragSteps = [this](int steps)
+    {
+        controller.updateGesture([&](daw::ArrangementState& state) { state.bpm = juce::jlimit(20.0, 300.0, tempoDragOrigin + steps); });
+        stateChanged();
+    };
+    bpm.onDragEnd = [this]
+    {
+        // One undo step for the whole drag, through the normal tempo change.
+        const auto target = controller.state().bpm;
+        const auto beats = controller.state().beatsPerBar;
+        const auto unit = controller.state().beatUnit;
+        controller.cancelGesture();
+        if (std::abs(target - controller.state().bpm) > 0.001)
+            controller.setTempo(target, beats, unit);
+        stateChanged();
+    };
+    bpm.onWheel = [this](int direction)
+    {
+        const auto& state = controller.state();
+        controller.setTempo(std::round(state.bpm) + direction, state.beatsPerBar, state.beatUnit);
+        stateChanged();
+    };
     bpm.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 17.0f, juce::Font::bold));
     bpm.setColour(juce::Label::textColourId, Theme::text());
     bpm.setJustificationType(juce::Justification::centred);
-    bpm.setTooltip(text("Tempo – Doppelklick zum Ändern"));
+    bpm.setTooltip(text("Tempo: klicken und tippen, nach oben/unten ziehen oder Mausrad"));
     bpm.onTextChange = [this]
     {
         const auto value = bpm.getText().getDoubleValue();
@@ -265,6 +291,7 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
     addAndMakeVisible(master);
 
 
+    timeline.addNewTrackItems = [this](juce::PopupMenu& menu) { addNewTrackItems(menu); };
     timeline.onViewChanged = [this] { layoutHeaders(); updateScrollBars(); };
     timeline.onOpenDrums = [this](const juce::Uuid& id, int pattern) { openDrumMachine(id, pattern); };
     timeline.onOpenDrumArrangement = [this](const juce::Uuid& id, int bar) { openDrumArrangement(id, bar); };
@@ -329,16 +356,23 @@ void ArrangementView::openPianoRoll(const juce::Uuid& clipId)
     pianoWindows[clipId] = std::move(window);
 }
 
-void ArrangementView::openAccompaniment(const juce::Uuid& trackId)
+void ArrangementView::openJamTrack(int onlyBlock, const juce::Uuid& editTrack)
 {
-    auto panel = std::make_unique<AccompanimentPanel>(controller, trackId, createSpaceEffect);
+    auto panel = std::make_unique<JamTrackPanel>(controller, createSpaceEffect, createGuitarSound);
+    const auto editing = controller.state().findTrack(editTrack) != nullptr;
+    if (editing)
+        panel->editTrack(editTrack);
+    else if (onlyBlock >= 0)
+        panel->showOnly(static_cast<JamTrackPanel::Block>(onlyBlock));
     panel->onDone = [this] { juce::MessageManager::callAsync([safe = juce::Component::SafePointer<ArrangementView>(this)] { if (safe != nullptr) safe->accompanimentWindow.reset(); }); };
     const auto size = panel->getBounds();
+    // The window follows the panel, which grows when a block's options are opened.
     auto window = std::make_unique<FxWindow>(std::move(panel));
-    window->setName(daw::text("Begleitung aus Akkorden"));
-    window->setResizeLimits(size.getWidth(), size.getHeight(), size.getWidth(), size.getHeight());
+    window->setName(daw::text(editing ? "Stil ändern" : "Jam-Track erstellen"));
+    window->setResizeLimits(200, 200, 4000, 4000); // not by hand, but free to follow the panel
     window->setResizable(false, false);
     window->centreWithSize(size.getWidth(), size.getHeight());
+    window->setTopLeftPosition(window->getX(), std::max(40, window->getY() - 120));
     window->setVisible(true);
     window->toFront(true);
     accompanimentWindow = std::move(window);
@@ -347,6 +381,7 @@ void ArrangementView::openAccompaniment(const juce::Uuid& trackId)
 void ArrangementView::openProgressionEditor(int bar)
 {
     auto editor = std::make_unique<ChordProgressionEditor>(controller, bar);
+    editor->onReroll = [this] { openJamTrack(JamTrackPanel::chords); };
     editor->onClose = [this] { juce::MessageManager::callAsync([safe = juce::Component::SafePointer<ArrangementView>(this)] { if (safe != nullptr) safe->progressionWindow.reset(); }); };
     const auto size = editor->getBounds();
     auto window = std::make_unique<FxWindow>(std::move(editor));
@@ -364,6 +399,7 @@ void ArrangementView::openDrumArrangement(const juce::Uuid& trackId, int bar)
     if (track == nullptr || ! track->drums)
         return;
     auto editor = std::make_unique<DrumArrangementEditor>(controller, trackId, bar);
+    editor->onReroll = [this, trackId] { openJamTrack(-1, trackId); };
     editor->onClose = [this] { juce::MessageManager::callAsync([safe = juce::Component::SafePointer<ArrangementView>(this)] { if (safe != nullptr) safe->drumArrangementWindow.reset(); }); };
     const auto size = editor->getBounds();
     auto window = std::make_unique<FxWindow>(std::move(editor));
@@ -389,7 +425,7 @@ void ArrangementView::openDrumMachine(const juce::Uuid& trackId, int pattern)
         }
     auto window = std::make_unique<FxWindow>(createDrumEditor(trackId, pattern));
     window->setName(daw::text("Drumcomputer"));
-    window->setResizeLimits(900, 480, 1800, 1200);
+    window->setResizeLimits(1080, 480, 1800, 1200);
     window->setVisible(true);
     window->toFront(true);
     drumWindows[trackId] = std::move(window);
@@ -466,7 +502,7 @@ void ArrangementView::stateChanged()
         master.setValue(controller.engine().masterGainDb(), juce::dontSendNotification);
     undo.setEnabled(controller.canUndo());
     redo.setEnabled(controller.canRedo());
-    undo.setTooltip(controller.canUndo() ? text("Rückgängig: ") + controller.undoDescription() + " (Ctrl+Z)" : text("Rückgängig (Ctrl+Z)"));
+    undo.setTooltip(controller.canUndo() ? text("Rückgängig: ") + controller.undoDescription() + " (Strg+Z)" : text("Rückgängig (Strg+Z)"));
     {
         auto name = controller.projectFile().getFileNameWithoutExtension();
         if (name.isEmpty())
@@ -501,7 +537,7 @@ void ArrangementView::rebuildHeaders()
                 header->onOpenFx = [this](const juce::Uuid& id) { openTrackFx(id); };
                 header->onOpenDrums = [this](const juce::Uuid& id) { openDrumMachine(id, 0); };
                 header->onInstrumentMenu = [this](const juce::Uuid& id, juce::Component& target) { if (showInstrumentMenu) showInstrumentMenu(id, target); };
-                header->onEditAccompaniment = [this](const juce::Uuid& id) { openAccompaniment(id); };
+                header->onEditAccompaniment = [this](const juce::Uuid& id) { openJamTrack(-1, id); };
                 header->onOpenDrumArrangement = [this](const juce::Uuid& id) { openDrumArrangement(id, 0); };
                 headerColumn->addAndMakeVisible(*header);
                 next.push_back(std::move(header));
@@ -576,6 +612,11 @@ void ArrangementView::timerCallback()
         timeline.repaint();
         updateScrollBars();
     }
+    // The export range of a loaded project or after undo: its bar shows only for a range of its own.
+    if (const auto has = controller.state().hasExportRange(); has != (exportScope != ExportScope::song))
+        exportScope = has ? ExportScope::custom : ExportScope::song;
+    if (exportRange.isVisible() != (exportScope == ExportScope::custom))
+        resized();
     exportRange.update();
     chordBar.update();
     // Export progress replaces Import/Export while it runs.
@@ -684,8 +725,10 @@ void ArrangementView::resized()
     exportBar.setBounds(importButton.getBounds().withLeft(importButton.getX() - 120).reduced(0, 3));
 
     horizontal.setBounds(area.removeFromBottom(12).withTrimmedLeft(headerWidth).withTrimmedRight(12));
-    exportRange.setBounds(area.removeFromBottom(24).withTrimmedRight(12));
-    chordBar.setBounds(area.removeFromTop(28).withTrimmedRight(12));
+    exportRange.setVisible(exportScope == ExportScope::custom);
+    if (exportRange.isVisible())
+        exportRange.setBounds(area.removeFromBottom(24).withTrimmedRight(12));
+    chordBar.setBounds(area.removeFromTop(ChordTrackBar::preferredHeight).withTrimmedRight(12));
     vertical.setBounds(area.removeFromRight(12).withTrimmedTop(TimelineComponent::rulerHeight));
     headerColumn->setBounds(area.removeFromLeft(headerWidth));
     timeline.setBounds(area);
@@ -787,10 +830,31 @@ void ArrangementView::showExportMenu()
 
     juce::PopupMenu menu;
     const auto& state = controller.state();
-    const auto [from, to] = state.exportRange();
+    const auto hasLoop = state.loopEnd > state.loopStart;
     menu.addSectionHeader(text("Format: ") + daw::codecs::infoFor(exportFormat).name);
-    menu.addSectionHeader((state.hasExportRange() ? text("Bereich: ") : text("Bereich: ganzer Song, ")) + controller.grid().formatPosition(from)
-                          + text(" – ") + controller.grid().formatPosition(to) + text(" (Balken unten)"));
+    menu.addSectionHeader(text("Bereich"));
+    menu.addItem(text("Ganzer Song"), true, exportScope == ExportScope::song, [this]
+    {
+        exportScope = ExportScope::song;
+        controller.setExportRange(0, 0);
+        resized();
+    });
+    menu.addItem(hasLoop ? text("Loop-Bereich  ") + controller.grid().formatPosition(state.loopStart) + text(" – ") + controller.grid().formatPosition(state.loopEnd)
+                         : text("Loop-Bereich (kein Loop gesetzt)"),
+                 hasLoop, exportScope == ExportScope::loop, [this]
+    {
+        exportScope = ExportScope::loop;
+        controller.setExportRange(controller.state().loopStart, controller.state().loopEnd);
+        resized();
+    });
+    menu.addItem(text("Eigener Bereich – Balken unter den Spuren"), true, exportScope == ExportScope::custom, [this]
+    {
+        exportScope = ExportScope::custom;
+        if (! controller.state().hasExportRange()) // starts as the whole song, then the ends are dragged
+            controller.setExportRange(0, std::max<juce::int64>(1, controller.state().endSample()));
+        resized();
+    });
+    menu.addSeparator();
     menu.addItem(text("Mix exportieren …"), [this] { exportTo(false); });
     menu.addItem(text("Alle Spuren einzeln (Stems) …"), [this] { exportTo(true); });
     if (const auto track = timeline.selectedTrack(); track >= 0 && track < static_cast<int>(controller.state().tracks.size()))
@@ -803,6 +867,9 @@ void ArrangementView::showExportMenu()
 
 void ArrangementView::exportTo(bool stems, const juce::Uuid& singleTrack)
 {
+    // "Loop-Bereich" means the loop as it is now.
+    if (exportScope == ExportScope::loop && controller.state().loopEnd > controller.state().loopStart)
+        controller.setExportRange(controller.state().loopStart, controller.state().loopEnd);
     const auto& info = daw::codecs::infoFor(exportFormat);
     const auto directory = lastExportDirectory.isDirectory() ? lastExportDirectory : controller.projectFile().getParentDirectory();
     auto suggestion = controller.projectFile().getFileNameWithoutExtension();
@@ -840,13 +907,10 @@ void ArrangementView::showProjectMenu()
         controller.newProject();
         status(text("Neues Projekt – wird beim ersten Speichern bzw. bei der ersten Aufnahme angelegt."));
     });
-    menu.addItem(text("Projekt öffnen …\tCtrl+O"), [this] { openProject(); });
-    menu.addItem("Speichern\tCtrl+S", [this] { saveProject(false); });
-    menu.addItem(text("Speichern unter …\tCtrl+Shift+S"), [this] { saveProject(true); });
+    menu.addItem(text("Projekt öffnen …\tStrg+O"), [this] { openProject(); });
+    menu.addItem("Speichern\tStrg+S", [this] { saveProject(false); });
+    menu.addItem(text("Speichern unter …\tStrg+Umschalt+S"), [this] { saveProject(true); });
     menu.addSeparator();
-    menu.addItem(text("Aufnahme-Latenz feinjustieren …"), [this] { editLatencyOffset(); });
-    const auto ffmpeg = daw::codecs::findFfmpeg();
-    menu.addItem(ffmpeg.existsAsFile() ? text("FFmpeg: ") + ffmpeg.getFullPathName() : text("FFmpeg auswählen … (für AAC, Opus, Video usw.)"), [this] { chooseFfmpeg(); });
     menu.addItem(text("Projektordner öffnen"), [this] { controller.projectFile().getParentDirectory().startAsProcess(); });
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&projectButton));
 }
@@ -854,8 +918,16 @@ void ArrangementView::showProjectMenu()
 void ArrangementView::showAddTrackMenu(juce::Component& target)
 {
     juce::PopupMenu menu;
+    menu.addItem(text("Jam-Track erstellen … (Akkorde, Schlagzeug, Band)"), [this] { openJamTrack(); });
+    menu.addSeparator();
     menu.addSectionHeader(text("Neue Spur"));
-    menu.addItem(text("Audiospur mit NAM-Rig (bearbeitet)\tCtrl+T"), [this] { controller.addTrack({}, -1); });
+    addNewTrackItems(menu);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target));
+}
+
+void ArrangementView::addNewTrackItems(juce::PopupMenu& menu)
+{
+    menu.addItem(text("Audiospur mit Live-Rig (bearbeitet)\tStrg+T"), [this] { controller.addTrack({}, -1); });
     for (const auto& input : controller.availableInputs())
         if (input.channel >= 0)
             menu.addItem(text("Audiospur mit ") + input.name + text(" (trocken)"), [this, channel = input.channel] { controller.addTrack({}, channel); });
@@ -864,7 +936,6 @@ void ArrangementView::showAddTrackMenu(juce::Component& target)
     menu.addSeparator();
     menu.addItem(text("Return-Spur (Send-Effekt: Hall, Delay …)"), daw::edit::makeReturnTrack(controller.state()).has_value(), false,
                  [this] { controller.addReturnTrack(); });
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target));
 }
 
 void ArrangementView::openProject()
@@ -914,42 +985,4 @@ void ArrangementView::saveProject(bool forceChooser)
         });
 }
 
-void ArrangementView::chooseFfmpeg()
-{
-   #if JUCE_WINDOWS
-    const juce::String pattern = "ffmpeg.exe";
-   #else
-    const juce::String pattern = "ffmpeg*";
-   #endif
-    chooser = std::make_shared<juce::FileChooser>(text("FFmpeg-Programm auswählen"), juce::File(), pattern);
-    chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-        [safe = juce::Component::SafePointer<ArrangementView>(this)](const juce::FileChooser& fileChooser)
-        {
-            if (safe == nullptr)
-                return;
-            const auto file = fileChooser.getResult();
-            safe->chooser.reset();
-            if (! file.existsAsFile())
-                return;
-            daw::codecs::setFfmpegOverride(file);
-            safe->status("FFmpeg: " + file.getFullPathName());
-        });
-}
-
-void ArrangementView::editLatencyOffset()
-{
-    auto* window = new juce::AlertWindow(text("Aufnahme-Latenz"),
-        text("Die Treiberlatenz wird automatisch ausgeglichen. Liegen Aufnahmen trotzdem zu spät (+) oder zu früh (–), hier in Millisekunden korrigieren."),
-        juce::MessageBoxIconType::NoIcon, this);
-    window->addTextEditor("ms", juce::String(controller.manualLatencyMs(), 2), "Zusatz-Offset (ms)");
-    window->addButton("OK", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    window->addButton("Abbrechen", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    window->enterModalState(true, juce::ModalCallbackFunction::create([safe = juce::Component::SafePointer<ArrangementView>(this), window](int result)
-    {
-        if (safe == nullptr || result != 1)
-            return;
-        safe->controller.setManualLatencyMs(juce::jlimit(-500.0, 500.0, window->getTextEditorContents("ms").getDoubleValue()));
-        safe->controller.markDirty();
-    }), true);
-}
 } // namespace nam::ui

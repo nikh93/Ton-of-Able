@@ -35,8 +35,17 @@ arrangement view. The interface is in German.
 - Per-track effect chains as insert (editable later) or printed while recording
 - **Send effects** on up to four return tracks, **track freezing** (and "freeze and flatten")
 - **MIDI tracks with a piano roll**: draw, move, resize and quantise notes, edit velocities;
-  played by a built-in synth (pad, keys, bass, lead) or any VST3 instrument such as Vital;
-  armed MIDI tracks play and record the MIDI keyboards
+  played by a built-in synth (pad, keys, bass, lead), a sampled DI electric guitar or picked
+  bass, a tonewheel organ with drawbar editor, overdrive and rotary speaker (the setBfree engine), or any VST3 instrument such as Vital; armed MIDI tracks play and record the MIDI keyboards
+- **One "Jam-Track" dialog** for as much as wanted - only a rolled chord progression, chords
+  and drums, or the whole band - with the details of each part one click away
+- **Rolled songs with dynamics**: the chord generator builds a song in parts (intro, verse,
+  pre-chorus, chorus, bridge, outro) with a curve from quiet to all out that every generated
+  track follows - drums that build up, guitars and bass that hold back or lead into a louder part
+- **Jam tracks from the chords**: atmospheric synth layers, or a rock band - a rhythm guitar
+  played twice (palm mutes in the verse, open strumming in the chorus) through two amp
+  models hard left and right, a picked bass that plays with the kick drum, drums that follow
+  the parts of the song and, if wanted, a rock organ whose rotary speaker speeds up for the chorus
 - Drum machine: step sequencer with pattern clips, played by bundled **sampled acoustic kits**
   (SM Drums in stereo with up to 16 velocity layers and round robins, AVL Black Pearl and
   Red Zeppelin), an electronic synth kit or any General MIDI VST3 drum instrument such as
@@ -67,10 +76,6 @@ Reverb ship as Linux plugins; Valhalla Supermassive and other Windows VST3 plugi
 the bundled [yabridge](https://github.com/robbert-vdh/yabridge) once Wine (Staging) is installed.
 See [packaging/LIESMICH-Linux.txt](packaging/LIESMICH-Linux.txt).
 
-**Updating from "Ton of Able":** up to v0.3.0 the app had that name. The installer updates such
-an installation in place, old projects open unchanged, and folders that already exist under the
-old name (settings, `Documents\Ton of Able`) stay in use.
-
 ## Quick start
 
 On first start a setup assistant picks your audio interface, tries the available drivers and buffer sizes with a Fender Twin loaded, keeps the fastest setting that runs without dropouts, measures the real round-trip latency through a cable and checks the guitar level. Run it again any time from the audio settings (**Einrichtungsassistent …**) or with `--setup`; `--setup-demo` walks through it with simulated devices.
@@ -89,7 +94,7 @@ On first start a setup assistant picks your audio interface, tries the available
 
 - [Arrangement, recording, mixing, freeze, sends, compressor, wah, shortcuts](docs/Arrangement.md)
 - [NAM pedals](docs/NAM-Pedals.md) · [Signal chain, VST3 and routing](docs/VST3-Rack.md) · [Complete rigs](docs/CompleteRigs.md) · [Drive voicing](docs/Drive-Voicing.md)
-- [Architecture](docs/architecture.md) · [Tests](tests/README.md)
+- [Real-time rules of the rig path](docs/architecture.md) · [UI design](docs/UI-Design.md) · [Tests](tests/README.md)
 - Bundled models and IRs: [resources/defaults/README.md](resources/defaults/README.md),
   [resources/DEFAULT_ASSETS.md](resources/DEFAULT_ASSETS.md)
 - Development log (German): [PhasenDoku.txt](PhasenDoku.txt)
@@ -97,7 +102,7 @@ On first start a setup assistant picks your audio interface, tries the available
 ## Build
 
 Requirements: Windows 10/11, CMake 3.24+, Visual Studio 2022 (Desktop development with C++).
-JUCE, NeuralAmpModelerCore and Rubber Band are git submodules.
+JUCE, NeuralAmpModelerCore, Rubber Band and setBfree are git submodules.
 
 ```powershell
 git submodule update --init --recursive
@@ -106,8 +111,11 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The app is written to `build/NamTestProgram_artefacts/Release/JamFoundry.exe`. It uses the static
+The app is written to `build/JamFoundry_artefacts/Release/JamFoundry.exe`. It uses the static
 MSVC runtime, so no Visual C++ Redistributable is needed.
+
+With Ninja and the MSVC build tools, `tools\win\build.cmd` and `tools\win\test.cmd` configure,
+build and test in one step (RelWithDebInfo, logs in `build/`).
 
 On Linux (Ubuntu 22.04 or newer):
 
@@ -127,8 +135,8 @@ for a tag such as `v0.2.0` attaches both to the release.
 
 ## Licences
 
-JamFoundry links the Rubber Band Library (GPL-2.0-or-later), so builds are distributed under
-the GPL. Further components: JUCE, NeuralAmpModelerCore (MIT), FFmpeg (LGPL build), BYOD
+JamFoundry links the Rubber Band Library and the sound core of the setBfree tonewheel organ
+(both GPL-2.0-or-later), so builds are distributed under the GPL. Further components: JUCE, NeuralAmpModelerCore (MIT), FFmpeg (LGPL build), BYOD
 and Valhalla Supermassive (see `licenses` in the package). The NAM_models captures are GPL-3.0.
 The TONE3000 models and IRs are bundled for personal use only; check each tone's licence before
 publishing builds — see [resources/defaults/README.md](resources/defaults/README.md).

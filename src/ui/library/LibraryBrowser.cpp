@@ -41,10 +41,41 @@ LibraryBrowser::LibraryBrowser(LibraryManager& library, juce::String title)
     importButton.setColour(juce::TextButton::buttonColourId, AmberTheme::amber());
     importButton.setColour(juce::TextButton::textColourOffId, AmberTheme::onText());
     deleteButton.setColour(juce::TextButton::textColourOffId, AmberTheme::danger());
+    list.addMouseListener(this, true);
+    search.addMouseListener(this, false);
     refresh();
 }
 
 LibraryBrowser::~LibraryBrowser() = default;
+
+void LibraryBrowser::setActionsVisible(bool shouldShow)
+{
+    actionsVisible = shouldShow;
+    for (auto* button : { &importButton, &renameButton, &tagsButton, &missingButton, &deleteButton })
+        button->setVisible(shouldShow);
+    resized();
+}
+
+void LibraryBrowser::setActive(bool shouldBeActive)
+{
+    if (active != shouldBeActive)
+    {
+        active = shouldBeActive;
+        repaint();
+    }
+}
+
+void LibraryBrowser::mouseDown(const juce::MouseEvent&)
+{
+    if (onActivity)
+        onActivity();
+}
+
+juce::String LibraryBrowser::getTooltipForRow(int row)
+{
+    const auto* item = itemAtRow(row);
+    return item != nullptr ? item->linkedFile.getFullPathName() : juce::String();
+}
 
 void LibraryBrowser::setCallbacks(Callbacks newCallbacks) { callbacks = std::move(newCallbacks); }
 
@@ -86,6 +117,7 @@ void LibraryBrowser::syncSelection()
 void LibraryBrowser::updateButtons()
 {
     const auto hasSelection = selectedItem() != nullptr;
+    if (onSelectionStateChanged) onSelectionStateChanged();
     renameButton.setEnabled(hasSelection);
     tagsButton.setEnabled(hasSelection);
     deleteButton.setEnabled(hasSelection);
@@ -126,6 +158,11 @@ void LibraryBrowser::resized()
     const auto searchWidth = juce::jmin(300, header.getWidth() / 2);
     search.setBounds(header.removeFromRight(searchWidth).withSizeKeepingCentre(searchWidth, 30));
     bounds.removeFromBottom(14);
+    if (! actionsVisible)
+    {
+        list.setBounds(bounds.reduced(4));
+        return;
+    }
     auto controls = bounds.removeFromBottom(buttonHeight);
     importButton.setBounds(controls.removeFromLeft(118));
     deleteButton.setBounds(controls.removeFromRight(96));
@@ -144,6 +181,12 @@ void LibraryBrowser::paint(juce::Graphics& g)
     AmberTheme::drawCard(g, getLocalBounds().toFloat(), AmberTheme::cardRadius, false);
     auto header = getLocalBounds().reduced(18, 0).removeFromTop(52);
     AmberTheme::drawCaption(g, heading, header);
+    if (active && ! actionsVisible)
+    {
+        // The list the shared buttons act on.
+        g.setColour(AmberTheme::amber());
+        g.fillRoundedRectangle(static_cast<float>(header.getX()) - 8.0f, static_cast<float>(header.getCentreY()) - 7.0f, 3.0f, 14.0f, 1.5f);
+    }
     const auto headingWidth = juce::roundToInt(juce::GlyphArrangement::getStringWidth(AmberTheme::captionFont(), heading)) + 12;
     g.setColour(AmberTheme::faintText());
     g.setFont(AmberTheme::font(12.5f));
@@ -188,8 +231,10 @@ void LibraryBrowser::paintListBoxItem(int row, juce::Graphics& g, int width, int
     g.drawText(item.displayName, textArea.removeFromTop(20), juce::Justification::centredLeft, true);
     g.setColour(AmberTheme::faintText().brighter(0.2f));
     g.setFont(AmberTheme::font(12.0f));
-    auto subtext = item.isMissing() ? juce::String(juce::CharPointer_UTF8("Datei fehlt \xe2\x80\x93 bitte neu verkn\xc3\xbcpfen")) : item.linkedFile.getFullPathName();
-    if (!item.tags.isEmpty()) subtext = item.tags.joinIntoString(", ") + juce::String(juce::CharPointer_UTF8("  \xc2\xb7  ")) + subtext;
+    // The path is the row's tooltip; the line shows what one searches by.
+    auto subtext = item.isMissing() ? juce::String(juce::CharPointer_UTF8("Datei fehlt \xe2\x80\x93 bitte neu verkn\xc3\xbcpfen")) : juce::String();
+    if (!item.tags.isEmpty()) subtext = item.tags.joinIntoString(", ") + (subtext.isEmpty() ? juce::String() : juce::String(juce::CharPointer_UTF8("  \xc2\xb7  ")) + subtext);
+    if (subtext.isEmpty()) subtext = item.linkedFile.getFileName();
     g.drawText(subtext, textArea, juce::Justification::centredLeft, true);
 }
 
@@ -198,6 +243,7 @@ void LibraryBrowser::selectedRowsChanged(int row)
     const auto* item = itemAtRow(row);
     selectedId = item != nullptr ? item->id : juce::Uuid{};
     updateButtons();
+    if (onActivity) onActivity();
     if (const auto* chosen = selectedItem(); chosen != nullptr && callbacks.onSelect) callbacks.onSelect(*chosen);
 }
 
@@ -213,7 +259,9 @@ juce::String LibraryBrowser::extensionWildcard() const
     return manager.itemType() == "nam" ? "*.nam" : "*.wav";
 }
 
-void LibraryBrowser::importFile()
+void LibraryBrowser::importFile() { showImportMenu(importButton); }
+
+void LibraryBrowser::showImportMenu(juce::Component& target)
 {
     if (! callbacks.onImportFiles)
     {
@@ -228,7 +276,7 @@ void LibraryBrowser::importFile()
         menu.addSeparator();
         callbacks.extendImportMenu(menu);
     }
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&importButton));
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target));
 }
 
 void LibraryBrowser::chooseImport(bool folders)

@@ -9,16 +9,18 @@ namespace nam::ui
 {
 /** The drum counterpart of the chord progression editor, for one drum track:
     sections (a groove over a range of bars with fills and a crash), a library
-    of grooves and fills by style shown as step grids, and an auto mode that
-    picks a style (or the chosen one) and arranges verses, choruses, fills and
-    an ending. "In Drum-Spur schreiben" applies everything as one undo step. */
-class DrumArrangementEditor final : public juce::Component
+    of grooves and fills by style shown as step grids. Every change shows on
+    the drum track right away (one undo step each); new drums for the whole
+    song are made in "Jam-Track erstellen". */
+class DrumArrangementEditor final : public juce::Component, private juce::Timer
 {
 public:
     DrumArrangementEditor(daw::ArrangementController&, const juce::Uuid& trackId, int clickedBar);
     ~DrumArrangementEditor() override;
 
     std::function<void()> onClose;
+    /** "Neu würfeln …": the drum block of "Jam-Track erstellen". */
+    std::function<void()> onReroll;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -36,9 +38,9 @@ private:
     void refreshPatternChoices();
     void refreshLibrary();
     void takeFromLibrary(bool asFill);
-    void runAuto();
-    void updateFollow();
-    void write();
+    /** Writes the sections to the drum track, if they differ from it. */
+    void commit();
+    void timerCallback() override;
 
     daw::ArrangementController& controller;
     juce::Uuid trackId;
@@ -46,20 +48,18 @@ private:
     std::vector<daw::DrumPattern> added;   // library patterns not yet on the track
     int selected = -1;
     bool updating = false;
-    double suggestedBpm = 0.0;
+    bool typing = false; // a name typed and not yet in the project
 
-    juce::Label sectionsTitle, libraryTitle, autoTitle, nameLabel, fromLabel, barsLabel, grooveLabel, fillLabel, everyLabel,
-        styleLabel, kindLabel, autoStyleLabel, autoBarsLabel, autoResult, info;
+    juce::Label sectionsTitle, libraryTitle, nameLabel, fromLabel, barsLabel, grooveLabel, fillLabel, everyLabel,
+        styleLabel, kindLabel, info;
     std::unique_ptr<SectionList> sectionModel;
     std::unique_ptr<LibraryList> libraryModel;
     juce::ListBox sectionBox, libraryBox;
-    juce::TextButton addButton, duplicateButton, removeButton, asGroove, asFill, autoButton, writeButton, closeButton;
+    juce::TextButton addButton, duplicateButton, removeButton, asGroove, asFill, autoButton, closeButton;
     juce::TextEditor nameEditor;
     juce::Slider fromSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft },
-                 barsSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft },
-                 autoBars { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
-    juce::ComboBox grooveBox, fillBox, everyBox, styleBox, kindBox, autoStyle;
-    juce::ToggleButton crashToggle, tempoToggle, followChords;
-    juce::Random random;
+                 barsSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
+    juce::ComboBox grooveBox, fillBox, everyBox, styleBox, kindBox;
+    juce::ToggleButton crashToggle;
 };
 } // namespace nam::ui

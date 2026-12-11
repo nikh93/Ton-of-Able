@@ -11,15 +11,17 @@ namespace nam::ui
     progression over a range of bars, repeated), a library of progressions
     per key in all church modes and harmonic/melodic minor (shown as scale
     degrees and chords), and an auto mode that picks a key and fills the bars
-    with phrases and cadences. "In Akkordleiste schreiben" applies everything
-    as one undo step. */
-class ChordProgressionEditor final : public juce::Component
+    with phrases and cadences. Every change shows in the lead sheet right away
+    (one undo step each); a new song is rolled in "Jam-Track erstellen". */
+class ChordProgressionEditor final : public juce::Component, private juce::Timer
 {
 public:
     ChordProgressionEditor(daw::ArrangementController&, int clickedBar);
     ~ChordProgressionEditor() override;
 
     std::function<void()> onClose;
+    /** "Neu würfeln …": the chord block of "Jam-Track erstellen". */
+    std::function<void()> onReroll;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -35,27 +37,25 @@ private:
     void storeSection();
     void addSection(int firstBar, int bars, const juce::String& text);
     void takeFromLibrary();
-    void runAuto();
-    void writeToLeadSheet();
+    /** Writes the parts to the project, if they differ from it. */
+    void commit();
+    void timerCallback() override;
     void refreshLibrary();
 
     daw::ArrangementController& controller;
     std::vector<daw::ChordSection> sections;
     int selected = -1;
     bool updating = false;
+    bool typing = false; // text typed and not yet in the project
 
-    juce::Label sectionsTitle, libraryTitle, nameLabel, fromLabel, barsLabel, textLabel, hint, keyLabel, modeLabel, lengthLabel,
-        autoTitle, autoBarsLabel, autoResult, preview;
+    juce::Label sectionsTitle, libraryTitle, nameLabel, fromLabel, barsLabel, textLabel, hint, keyLabel, modeLabel, lengthLabel, preview;
     std::unique_ptr<SectionList> sectionModel;
     std::unique_ptr<LibraryList> libraryModel;
     juce::ListBox sectionBox, libraryBox;
-    juce::TextButton addButton, duplicateButton, removeButton, takeButton, autoButton, writeButton, closeButton;
+    juce::TextButton addButton, duplicateButton, removeButton, takeButton, autoButton, closeButton;
     juce::TextEditor nameEditor, textEditor;
     juce::Slider fromSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft },
-                 barsSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft },
-                 autoBars { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
-    juce::ComboBox tonicBox, modeBox, lengthBox, autoTonic, autoMode;
-    juce::Label autoKeyLabel;
-    juce::Random random;
+                 barsSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
+    juce::ComboBox tonicBox, modeBox, lengthBox;
 };
 } // namespace nam::ui

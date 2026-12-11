@@ -69,7 +69,7 @@ private:
     juce::ComboBox length;
     juce::Label swingLabel { {}, "Swing" };
     juce::Slider swing { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
-    juce::TextButton audition, clear { "Leeren" };
+    juce::TextButton audition, clear { "Leeren" }, humanise;
     juce::ComboBox bars;
     juce::TextButton insert;
     juce::Array<juce::PluginDescription> instrumentList;

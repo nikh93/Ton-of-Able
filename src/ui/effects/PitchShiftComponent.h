@@ -23,6 +23,8 @@ public:
 
     PitchShiftComponent();
     void setSettings(const Settings&);
+    /** Hides the own on/off switch where the block's LED in the signal chain switches. */
+    void setPowerVisible(bool shouldShow) { power.setVisible(shouldShow); resized(); }
     [[nodiscard]] Settings settings() const noexcept { return current; }
 
     std::function<void(const Settings&)> onChange;

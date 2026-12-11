@@ -127,11 +127,9 @@ DrumArrangementEditor::DrumArrangementEditor(daw::ArrangementController& c, cons
     const auto* track = controller.state().findTrack(trackId);
     title(sectionsTitle, text("ABSCHNITTE · ") + (track != nullptr ? track->name.toUpperCase() : juce::String()));
     title(libraryTitle, text("GROOVE-BIBLIOTHEK"));
-    title(autoTitle, text("AUTO-MODUS"));
     for (auto [label, name] : { std::pair { &nameLabel, "Name" }, std::pair { &fromLabel, "Ab Takt" }, std::pair { &barsLabel, "Takte" },
                                 std::pair { &grooveLabel, "Groove" }, std::pair { &fillLabel, "Fill" }, std::pair { &everyLabel, "Wann" },
-                                std::pair { &styleLabel, "Stil" }, std::pair { &kindLabel, "Zeige" }, std::pair { &autoStyleLabel, "Stil" },
-                                std::pair { &autoBarsLabel, "Takte" } })
+                                std::pair { &styleLabel, "Stil" }, std::pair { &kindLabel, "Zeige" } })
     {
         label->setText(text(name), juce::dontSendNotification);
         label->setColour(juce::Label::textColourId, Theme::subduedText());
@@ -142,8 +140,6 @@ DrumArrangementEditor::DrumArrangementEditor(daw::ArrangementController& c, cons
     info.setMinimumHorizontalScale(1.0f);
     info.setJustificationType(juce::Justification::topLeft);
     addAndMakeVisible(info);
-    autoResult.setColour(juce::Label::textColourId, Theme::amberBright());
-    addAndMakeVisible(autoResult);
 
     sectionBox.setModel(sectionModel.get());
     sectionBox.setRowHeight(26);
@@ -185,6 +181,7 @@ DrumArrangementEditor::DrumArrangementEditor(daw::ArrangementController& c, cons
         sectionBox.updateContent();
         sectionBox.selectRow(static_cast<int>(sections.size()) - 1);
         selectSection(static_cast<int>(sections.size()) - 1);
+        commit();
     });
     button(removeButton, text("Löschen"), [this]
     {
@@ -193,24 +190,26 @@ DrumArrangementEditor::DrumArrangementEditor(daw::ArrangementController& c, cons
         sections.erase(sections.begin() + selected);
         sectionBox.updateContent();
         selectSection(std::min(selected, static_cast<int>(sections.size()) - 1));
+        commit();
     });
     button(asGroove, text("← Als Groove"), [this] { takeFromLibrary(false); });
     button(asFill, text("← Als Fill"), [this] { takeFromLibrary(true); });
-    button(autoButton, text("Würfeln"), [this] { runAuto(); });
-    button(writeButton, text("In Drum-Spur schreiben"), [this] { write(); }, true);
-    button(closeButton, text("Schließen"), [this] { if (onClose) onClose(); });
+    button(autoButton, text("Neu würfeln …"), [this] { commit(); if (onReroll) onReroll(); });
+    button(closeButton, text("Schließen"), [this] { commit(); if (onClose) onClose(); });
     asGroove.setTooltip(text("Den gewählten Groove für den markierten Abschnitt verwenden (Doppelklick: je nach Art Groove oder Fill)."));
     asFill.setTooltip(text("Das gewählte Pattern als Fill des markierten Abschnitts verwenden."));
-    autoButton.setTooltip(text("Wählt einen Stil (fest oder zufällig) und arrangiert die Takte: Strophe, Strophe, Refrain, Refrain … "
-                               "mit Fills am Phrasenende, Crash zu Beginn neuer Teile und einem Schlusstakt."));
+    autoButton.setTooltip(text("Öffnet „Jam-Track erstellen“ beim Baustein Schlagzeug: Stil wählen, und die Drum-Spur wird neu eingespielt – "
+                               "nach den Songteilen und ihrer Dynamik, mit Fills, Crashs und Schluss."));
 
     nameEditor.setColour(juce::TextEditor::backgroundColourId, Theme::well());
     nameEditor.setColour(juce::TextEditor::textColourId, Theme::text());
     nameEditor.setColour(juce::TextEditor::outlineColourId, Theme::outline());
     nameEditor.setColour(juce::TextEditor::focusedOutlineColourId, Theme::amber());
-    nameEditor.onTextChange = [this] { storeSection(); };
+    nameEditor.onTextChange = [this] { typing = true; storeSection(); };
+    nameEditor.onReturnKey = [this] { commit(); };
+    nameEditor.onFocusLost = [this] { commit(); };
     addAndMakeVisible(nameEditor);
-    for (auto* slider : { &fromSlider, &barsSlider, &autoBars })
+    for (auto* slider : { &fromSlider, &barsSlider })
     {
         slider->setTextBoxStyle(juce::Slider::TextBoxLeft, false, 52, 22);
         slider->setColour(juce::Slider::textBoxTextColourId, Theme::text());
@@ -218,10 +217,8 @@ DrumArrangementEditor::DrumArrangementEditor(daw::ArrangementController& c, cons
     }
     fromSlider.setRange(1, 999, 1);
     barsSlider.setRange(1, 256, 1);
-    autoBars.setRange(2, 256, 1);
-    autoBars.setValue(32, juce::dontSendNotification);
-    fromSlider.onValueChange = [this] { storeSection(); };
-    barsSlider.onValueChange = [this] { storeSection(); };
+    fromSlider.onValueChange = [this] { storeSection(); commit(); };
+    barsSlider.onValueChange = [this] { storeSection(); commit(); };
 
     everyBox.addItem(text("Kein Fill"), 1);
     everyBox.addItem(text("Nur im letzten Takt"), 2);
@@ -230,21 +227,12 @@ DrumArrangementEditor::DrumArrangementEditor(daw::ArrangementController& c, cons
     everyBox.addItem(text("Alle 8 Takte"), 5);
     for (auto* box : { &grooveBox, &fillBox, &everyBox })
     {
-        box->onChange = [this] { storeSection(); };
+        box->onChange = [this] { storeSection(); commit(); };
         addAndMakeVisible(*box);
     }
     crashToggle.setButtonText(text("Crash am Anfang"));
-    crashToggle.onClick = [this] { storeSection(); };
-    tempoToggle.setButtonText(text("Tempo passend setzen"));
-    tempoToggle.setTooltip(text("Beim Schreiben das Song-Tempo auf ein typisches Tempo des gewürfelten Stils setzen."));
-    const auto& chordParts = controller.state().chordSections;
-    followChords.setButtonText(text("Akkord-Abschnitte folgen (") + juce::String(static_cast<int>(chordParts.size())) + ")");
-    followChords.setTooltip(text("Der Auto-Modus übernimmt die Abschnitte aus dem Akkordfolgen-Editor: gleiche Grenzen und Namen, "
-                                 "gleichartige Teile (A, A', A'' oder Strophe 1, Strophe 2) bekommen denselben Groove, B/Refrain einen eigenen."));
-    followChords.setToggleState(! chordParts.empty(), juce::dontSendNotification);
-    followChords.setEnabled(! chordParts.empty());
-    followChords.onClick = [this] { updateFollow(); };
-    for (auto* toggle : { &crashToggle, &tempoToggle, &followChords })
+    crashToggle.onClick = [this] { storeSection(); commit(); };
+    for (auto* toggle : { &crashToggle })
     {
         toggle->setColour(juce::ToggleButton::textColourId, Theme::text());
         toggle->setColour(juce::ToggleButton::tickColourId, Theme::amber());
@@ -252,14 +240,9 @@ DrumArrangementEditor::DrumArrangementEditor(daw::ArrangementController& c, cons
     }
 
     styleBox.addItem(text("Alle Stile"), 100);
-    autoStyle.addItem(text("Zufällig"), 100);
     for (int index = 0; index < grooves::genres().size(); ++index)
-    {
         styleBox.addItem(grooves::genres()[index], index + 1);
-        autoStyle.addItem(grooves::genres()[index], index + 1);
-    }
     styleBox.setSelectedId(1, juce::dontSendNotification);
-    autoStyle.setSelectedId(100, juce::dontSendNotification);
     kindBox.addItemList({ text("Grooves"), text("Fills"), text("Grooves und Fills") }, 1);
     kindBox.setSelectedId(3, juce::dontSendNotification);
     for (auto* box : { &styleBox, &kindBox })
@@ -267,7 +250,6 @@ DrumArrangementEditor::DrumArrangementEditor(daw::ArrangementController& c, cons
         box->onChange = [this] { refreshLibrary(); };
         addAndMakeVisible(*box);
     }
-    addAndMakeVisible(autoStyle);
 
     const auto steps = grooves::stepsPerBar(controller.state());
     info.setText(text("Taktart ") + juce::String(controller.state().beatsPerBar) + "/" + juce::String(controller.state().beatUnit) + text(": die Bibliothek zeigt passende Patterns (")
@@ -286,13 +268,21 @@ DrumArrangementEditor::DrumArrangementEditor(daw::ArrangementController& c, cons
         selectSection(found);
     }
     else
-        addSection(std::max(0, clickedBar), 8);
-    updateFollow();
-    setSize(1180, 700);
+    {
+        // Nothing is added just for looking: "+ Abschnitt" or a groove of the library makes a section.
+        sectionBox.updateContent();
+        if (! sections.empty())
+            sectionBox.selectRow(0);
+        selectSection(sections.empty() ? -1 : 0);
+    }
+    setSize(1180, 660);
+    startTimerHz(4);
 }
 
 DrumArrangementEditor::~DrumArrangementEditor()
 {
+    stopTimer();
+    commit();
     sectionBox.setModel(nullptr);
     libraryBox.setModel(nullptr);
 }
@@ -370,6 +360,42 @@ void DrumArrangementEditor::addSection(int firstBar, int bars)
     sectionBox.updateContent();
     sectionBox.selectRow(static_cast<int>(sections.size()) - 1);
     selectSection(static_cast<int>(sections.size()) - 1);
+    commit();
+}
+
+void DrumArrangementEditor::commit()
+{
+    typing = false;
+    const auto* track = controller.state().findTrack(trackId);
+    if (track == nullptr || sections == track->drumSections)
+        return;
+    const auto copy = sections;
+    const auto patterns = added;
+    const auto id = trackId;
+    controller.perform(text("Drum-Arrangement"), [&](daw::ArrangementState& state)
+    {
+        const auto index = state.trackIndex(id);
+        if (index < 0)
+            return;
+        for (const auto& pattern : patterns)
+            grooves::ensurePattern(state.tracks[static_cast<size_t>(index)], pattern);
+        grooves::setSections(state, index, copy);
+    });
+}
+
+void DrumArrangementEditor::timerCallback()
+{
+    // The jam track dialog and undo change the sections too.
+    const auto* track = controller.state().findTrack(trackId);
+    if (track == nullptr || typing || controller.isInGesture() || sections == track->drumSections)
+        return;
+    sections = track->drumSections;
+    sectionBox.updateContent();
+    sectionBox.repaint();
+    refreshPatternChoices();
+    selectSection(sections.empty() ? -1 : juce::jlimit(0, static_cast<int>(sections.size()) - 1, selected));
+    if (selected >= 0)
+        sectionBox.selectRow(selected, true);
 }
 
 void DrumArrangementEditor::selectSection(int index)
@@ -441,108 +467,21 @@ void DrumArrangementEditor::takeFromLibrary(bool asFillPattern)
     }
     refreshPatternChoices();
     sectionBox.repaintRow(selected);
-}
-
-void DrumArrangementEditor::updateFollow()
-{
-    const auto& parts = controller.state().chordSections;
-    const auto following = followChords.getToggleState() && ! parts.empty();
-    autoBars.setEnabled(! following);
-    if (following)
-    {
-        int first = parts.front().firstBar, end = first;
-        for (const auto& part : parts)
-        {
-            first = std::min(first, part.firstBar);
-            end = std::max(end, part.firstBar + part.bars);
-        }
-        autoBars.setValue(end - first, juce::dontSendNotification);
-    }
-}
-
-void DrumArrangementEditor::runAuto()
-{
-    const auto& parts = controller.state().chordSections;
-    const auto following = followChords.getToggleState() && ! parts.empty();
-    auto first = selected >= 0 ? sections[static_cast<size_t>(selected)].firstBar : 0;
-    auto bars = static_cast<int>(autoBars.getValue());
-    const auto wanted = autoStyle.getSelectedId() == 100 ? juce::String() : grooves::genres()[autoStyle.getSelectedId() - 1];
-    const auto steps = grooves::stepsPerBar(controller.state());
-    const auto result = following ? grooves::autoFill(parts, steps, random, wanted) : grooves::autoFill(first, bars, steps, random, wanted);
-    if (following && ! result.sections.empty())
-    {
-        first = result.sections.front().firstBar;
-        bars = result.sections.back().firstBar + result.sections.back().bars - first;
-    }
-    if (result.sections.empty())
-    {
-        autoResult.setText(text("Für diese Taktart gibt es keine passenden Grooves."), juce::dontSendNotification);
-        return;
-    }
-    for (const auto& pattern : result.patterns)
-        if (patternNamed(pattern.name) == nullptr)
-            added.push_back(pattern);
-    sections.erase(std::remove_if(sections.begin(), sections.end(), [&](const daw::DrumSection& s) { return s.firstBar < first + bars && s.firstBar + s.bars > first; }),
-                   sections.end());
-    sections.insert(sections.end(), result.sections.begin(), result.sections.end());
-    std::stable_sort(sections.begin(), sections.end(), [](const daw::DrumSection& a, const daw::DrumSection& b) { return a.firstBar < b.firstBar; });
-    suggestedBpm = result.bpm;
-    autoResult.setText(text("Gewürfelt: ") + result.genre + text(" · ") + juce::String(bars) + text(" Takte ab Takt ") + juce::String(first + 1)
-                       + (following ? text(" · folgt den Akkord-Abschnitten") : juce::String())
-                       + text(" · passendes Tempo ") + juce::String(static_cast<int>(result.bpm)) + text(" BPM"), juce::dontSendNotification);
-    {
-        const juce::ScopedValueSetter<bool> guard(updating, true);
-        styleBox.setSelectedId(grooves::genres().indexOf(result.genre) + 1, juce::dontSendNotification);
-    }
-    refreshLibrary();
-    refreshPatternChoices();
-    sectionBox.updateContent();
-    for (size_t index = 0; index < sections.size(); ++index)
-        if (sections[index].firstBar == first)
-        {
-            sectionBox.selectRow(static_cast<int>(index));
-            selectSection(static_cast<int>(index));
-            break;
-        }
-    repaint();
-}
-
-void DrumArrangementEditor::write()
-{
-    const auto copy = sections;
-    const auto patterns = added;
-    const auto bpm = tempoToggle.getToggleState() ? suggestedBpm : 0.0;
-    const auto id = trackId;
-    controller.perform(text("Drum-Arrangement"), [&](daw::ArrangementState& state)
-    {
-        const auto index = state.trackIndex(id);
-        if (index < 0)
-            return;
-        if (bpm > 0.0)
-            state.bpm = bpm;
-        auto& track = state.tracks[static_cast<size_t>(index)];
-        for (const auto& pattern : patterns)
-            grooves::ensurePattern(track, pattern);
-        track.drumSections = copy;
-        for (const auto& section : copy)
-            grooves::apply(state, index, section);
-    });
-    if (onClose)
-        onClose();
+    commit();
 }
 
 void DrumArrangementEditor::paint(juce::Graphics& g)
 {
     g.fillAll(Theme::surface());
     g.setColour(Theme::outline());
-    g.drawVerticalLine(getWidth() / 2 - 4, 12.0f, static_cast<float>(getHeight() - 116));
-    g.drawHorizontalLine(getHeight() - 110, 12.0f, static_cast<float>(getWidth() - 12));
+    g.drawVerticalLine(getWidth() / 2 - 4, 12.0f, static_cast<float>(getHeight() - 66));
+    g.drawHorizontalLine(getHeight() - 60, 12.0f, static_cast<float>(getWidth() - 12));
 }
 
 void DrumArrangementEditor::resized()
 {
     auto area = getLocalBounds().reduced(16);
-    auto bottom = area.removeFromBottom(94);
+    auto bottom = area.removeFromBottom(44);
     area.removeFromBottom(12);
     auto left = area.removeFromLeft(area.getWidth() / 2 - 12);
     area.removeFromLeft(24);
@@ -598,22 +537,8 @@ void DrumArrangementEditor::resized()
     right.removeFromBottom(6);
     libraryBox.setBounds(right);
 
-    bottom.removeFromTop(6);
-    autoTitle.setBounds(bottom.removeFromTop(22));
-    row = bottom.removeFromTop(30);
-    autoStyleLabel.setBounds(row.removeFromLeft(36));
-    autoStyle.setBounds(row.removeFromLeft(140).reduced(0, 2));
-    row.removeFromLeft(12);
-    autoBarsLabel.setBounds(row.removeFromLeft(44));
-    autoBars.setBounds(row.removeFromLeft(110));
-    row.removeFromLeft(12);
-    autoButton.setBounds(row.removeFromLeft(100));
-    row.removeFromLeft(12);
-    followChords.setBounds(row.removeFromLeft(220));
-    tempoToggle.setBounds(row.removeFromLeft(170));
-    closeButton.setBounds(row.removeFromRight(100));
-    row.removeFromRight(8);
-    writeButton.setBounds(row.removeFromRight(180));
-    autoResult.setBounds(bottom.removeFromTop(24).withTrimmedLeft(36));
+    bottom.removeFromTop(12);
+    autoButton.setBounds(bottom.removeFromLeft(150));
+    closeButton.setBounds(bottom.removeFromRight(110));
 }
 } // namespace nam::ui

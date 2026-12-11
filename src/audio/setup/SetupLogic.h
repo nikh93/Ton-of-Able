@@ -30,6 +30,7 @@ KnownInterface knownInterface(const juce::String& deviceName);
 struct VendorLink
 {
     juce::String vendor, url;
+    juce::String driver; // the driver's name when the link leads to that one driver
     [[nodiscard]] bool found() const { return url.isNotEmpty(); }
 };
 
