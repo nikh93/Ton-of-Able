@@ -417,9 +417,9 @@ void TimelineComponent::paint(juce::Graphics& g)
                 {
                     const auto area = juce::Rectangle<float>(x0, static_cast<float>(laneTop(static_cast<int>(index)) + 3), x1 - x0, static_cast<float>(laneHeight - 6));
                     g.setColour(Theme::danger().withAlpha(0.35f));
-                    g.fillRoundedRectangle(area, 4.0f);
+                    AmberTheme::fillRounded(g, area, 4.0f);
                     g.setColour(Theme::danger());
-                    g.drawRoundedRectangle(area, 4.0f, 1.2f);
+                    AmberTheme::strokeRounded(g, area, 4.0f, 1.2f);
                     g.setColour(juce::Colours::white);
                     g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
                     g.drawText(controller.isRecordingFree() ? text("REC · freies Tempo") : juce::String("REC"),
@@ -465,7 +465,7 @@ void TimelineComponent::paint(juce::Graphics& g)
             const auto bubble = juce::Rectangle<float>(hoverX + 14.0f, mouseDownPosition.y - 24.0f, width, 20.0f)
                                     .constrainedWithin(getLocalBounds().toFloat().withTrimmedTop(static_cast<float>(rulerHeight)));
             g.setColour(Theme::amber());
-            g.fillRoundedRectangle(bubble, 5.0f);
+            AmberTheme::fillRounded(g, bubble, 5.0f);
             g.setColour(Theme::onText());
             g.drawText(label, bubble, juce::Justification::centred, false);
         }
@@ -577,15 +577,15 @@ void TimelineComponent::paintLoopLane(juce::Graphics& g)
     if (on)
     {
         g.setColour(lit ? Theme::amberBright() : Theme::amber());
-        g.fillRoundedRectangle(bar, 3.5f);
+        AmberTheme::fillRounded(g, bar, 3.5f);
     }
     else
     {
         // Switched off: the range stays as an outline, ready to be switched on again.
         g.setColour(Theme::control().brighter(lit ? 0.25f : 0.05f));
-        g.fillRoundedRectangle(bar, 3.5f);
+        AmberTheme::fillRounded(g, bar, 3.5f);
         g.setColour(Theme::subduedText().withAlpha(lit ? 0.9f : 0.55f));
-        g.drawRoundedRectangle(bar.reduced(0.5f), 3.5f, 1.0f);
+        AmberTheme::strokeRounded(g, bar.reduced(0.5f), 3.5f, 1.0f);
     }
     // Grips at both ends: drag them to change start or end alone.
     if (bar.getWidth() > 18.0f)
@@ -616,10 +616,10 @@ void TimelineComponent::paintClip(juce::Graphics& g, const daw::Clip& clip, int 
     const auto selected = isSelected(clip.id);
     const auto colour = owner.colour;
     g.setColour(colour.withMultipliedBrightness(0.32f).withAlpha(0.95f));
-    g.fillRoundedRectangle(bounds, 4.0f);
+    AmberTheme::fillRounded(g, bounds, 4.0f);
     auto header = bounds.withHeight(std::min(16.0f, bounds.getHeight()));
     g.setColour(colour.withAlpha(selected ? 0.95f : 0.7f));
-    g.fillRoundedRectangle(header, 4.0f);
+    AmberTheme::fillRounded(g, header, 4.0f);
 
     if (clip.isPattern() && bounds.getHeight() > 24.0f)
         paintPattern(g, clip, owner, bounds.withTrimmedTop(header.getHeight()).reduced(0.0f, 2.0f));
@@ -691,7 +691,7 @@ void TimelineComponent::paintClip(juce::Graphics& g, const daw::Clip& clip, int 
         const auto badge = takeBadge(bounds);
         labelArea.setRight(badge.getX() - 4.0f);
         g.setColour(juce::Colour(0xff1a140f).withAlpha(0.85f));
-        g.fillRoundedRectangle(badge, 3.0f);
+        AmberTheme::fillRounded(g, badge, 3.0f);
         g.setColour(colour.brighter(0.6f));
         g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
         g.drawText(text("TAKE ") + juce::String(clip.activeTake + 1) + "/" + juce::String(static_cast<int>(clip.takes.size())) + text(" ▾"),
@@ -707,7 +707,7 @@ void TimelineComponent::paintClip(juce::Graphics& g, const daw::Clip& clip, int 
         const auto handle = repeatHandle(bounds);
         const auto active = (hoverRepeat && hoverClip == clip.id) || (drag == Drag::repeat && dragClip == clip.id);
         g.setColour(active ? Theme::amber() : juce::Colour(0xff1a140f).withAlpha(0.8f));
-        g.fillRoundedRectangle(handle, 3.5f);
+        AmberTheme::fillRounded(g, handle, 3.5f);
         drawIcon(g, Icon::loop, handle.reduced(1.0f), active ? Theme::onText() : colour.brighter(0.8f));
         if (active && drag == Drag::none)
         {
@@ -719,7 +719,7 @@ void TimelineComponent::paintClip(juce::Graphics& g, const daw::Clip& clip, int 
             {
                 const auto bubble = juce::Rectangle<float>(handle.getX() - width - 4.0f, handle.getY(), width, handle.getHeight());
                 g.setColour(juce::Colour(0xff1a140f).withAlpha(0.9f));
-                g.fillRoundedRectangle(bubble, 3.5f);
+                AmberTheme::fillRounded(g, bubble, 3.5f);
                 g.setColour(Theme::amberBright());
                 g.drawText(label, bubble, juce::Justification::centred, false);
             }
@@ -727,7 +727,7 @@ void TimelineComponent::paintClip(juce::Graphics& g, const daw::Clip& clip, int 
     }
 
     g.setColour(selected ? Theme::amberBright() : juce::Colours::black.withAlpha(0.6f));
-    g.drawRoundedRectangle(bounds.reduced(0.5f), 4.0f, selected ? 1.8f : 1.0f);
+    AmberTheme::strokeRounded(g, bounds.reduced(0.5f), 4.0f, selected ? 1.8f : 1.0f);
 }
 
 void TimelineComponent::paintMidi(juce::Graphics& g, const daw::Clip& clip, const daw::Track& owner, juce::Rectangle<float> area)

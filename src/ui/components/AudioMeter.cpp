@@ -73,7 +73,7 @@ void AudioMeter::paint(juce::Graphics& g)
             const auto fraction = static_cast<float>(index + 1) / static_cast<float>(count);
             const auto on = index < lit || (index == peakSegment && peakSegment > 0);
             g.setColour(on ? segmentColour(fraction).withAlpha(index < lit ? 1.0f : 0.7f) : juce::Colours::white.withAlpha(0.055f));
-            g.fillRoundedRectangle(inner.getX(), inner.getBottom() - static_cast<float>(index + 1) * step + 1.0f, inner.getWidth(), step - 2.0f, 1.0f);
+            AmberTheme::fillRounded(g, juce::Rectangle<float>(inner.getX(), inner.getBottom() - static_cast<float>(index + 1) * step + 1.0f, inner.getWidth(), step - 2.0f), 1.0f);
         }
         return;
     }
@@ -95,7 +95,7 @@ void AudioMeter::paint(juce::Graphics& g)
         const auto fraction = static_cast<float>(index + 1) / static_cast<float>(count);
         const auto on = index < lit || (index == peakSegment && peakSegment > 0);
         g.setColour(on ? segmentColour(fraction).withAlpha(index < lit ? 1.0f : 0.7f) : juce::Colours::white.withAlpha(0.055f));
-        g.fillRoundedRectangle(inner.getX() + static_cast<float>(index) * step + 1.0f, inner.getY(), step - 2.0f, inner.getHeight(), 1.0f);
+        AmberTheme::fillRounded(g, juce::Rectangle<float>(inner.getX() + static_cast<float>(index) * step + 1.0f, inner.getY(), step - 2.0f, inner.getHeight()), 1.0f);
     }
 }
 void AudioMeter::resized() {}
@@ -217,7 +217,7 @@ void LevelHistory::paint(juce::Graphics& g)
         g.setColour(AmberTheme::subduedText());
         g.drawText(name, legend.removeFromRight(width), juce::Justification::centredRight, false);
         g.setColour(colour);
-        g.fillRoundedRectangle(legend.removeFromRight(12.0f).withSizeKeepingCentre(10.0f, 3.0f), 1.5f);
+        AmberTheme::fillRounded(g, legend.removeFromRight(12.0f).withSizeKeepingCentre(10.0f, 3.0f), 1.5f);
         legend.removeFromRight(14.0f);
     };
     entry(outputLabel, AmberTheme::amber());

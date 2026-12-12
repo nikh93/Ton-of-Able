@@ -1,4 +1,5 @@
 #include "Icons.h"
+#include "AmberTheme.h"
 
 namespace nam::ui
 {
@@ -19,10 +20,10 @@ IconPaths makePaths(Icon icon)
     {
         case Icon::none: break;
         case Icon::play: f.addTriangle(7.0f, 4.5f, 7.0f, 19.5f, 19.5f, 12.0f); break;
-        case Icon::stop: f.addRoundedRectangle(6.0f, 6.0f, 12.0f, 12.0f, 1.5f); break;
+        case Icon::stop: f.addPath(AmberTheme::roundedShape(juce::Rectangle<float>(6.0f, 6.0f, 12.0f, 12.0f), 1.5f)); break;
         case Icon::record: f.addEllipse(5.5f, 5.5f, 13.0f, 13.0f); break;
         case Icon::toStart:
-            f.addRoundedRectangle(5.0f, 5.5f, 2.6f, 13.0f, 0.8f);
+            f.addPath(AmberTheme::roundedShape(juce::Rectangle<float>(5.0f, 5.5f, 2.6f, 13.0f), 0.8f));
             f.addTriangle(19.0f, 5.5f, 19.0f, 18.5f, 9.0f, 12.0f);
             break;
         case Icon::loop:
@@ -52,7 +53,7 @@ IconPaths makePaths(Icon icon)
             for (int index = 0; index < 4; ++index)
             {
                 const auto height = 5.0f + static_cast<float>(index) * 3.5f;
-                f.addRoundedRectangle(4.0f + static_cast<float>(index) * 4.5f, 20.0f - height, 2.8f, height, 1.0f);
+                f.addPath(AmberTheme::roundedShape(juce::Rectangle<float>(4.0f + static_cast<float>(index) * 4.5f, 20.0f - height, 2.8f, height), 1.0f));
             }
             break;
         case Icon::pointer:
@@ -105,7 +106,7 @@ IconPaths makePaths(Icon icon)
                 s.lineTo(corner);
                 s.lineTo(corner.x, corner.y + dy);
             }
-            f.addRoundedRectangle(8.5f, 9.5f, 7.0f, 5.0f, 1.0f);
+            f.addPath(AmberTheme::roundedShape(juce::Rectangle<float>(8.5f, 9.5f, 7.0f, 5.0f), 1.0f));
             break;
         case Icon::undo:
         case Icon::redo:
@@ -158,7 +159,7 @@ IconPaths makePaths(Icon icon)
             s.closeSubPath();
             break;
         case Icon::keyboard:
-            s.addRoundedRectangle(2.5f, 6.0f, 19.0f, 12.0f, 2.0f);
+            s.addPath(AmberTheme::roundedShape(juce::Rectangle<float>(2.5f, 6.0f, 19.0f, 12.0f), 2.0f));
             for (int index = 0; index < 4; ++index)
             {
                 f.addRectangle(5.0f + static_cast<float>(index) * 4.0f, 8.8f, 2.0f, 2.0f);
@@ -180,8 +181,8 @@ IconPaths makePaths(Icon icon)
             s.lineTo(5.0f, 12.0f);
             s.cubicTo(5.0f, 3.0f, 19.0f, 3.0f, 19.0f, 12.0f);
             s.lineTo(19.0f, 15.0f);
-            f.addRoundedRectangle(3.5f, 13.0f, 4.5f, 7.5f, 1.5f);
-            f.addRoundedRectangle(16.0f, 13.0f, 4.5f, 7.5f, 1.5f);
+            f.addPath(AmberTheme::roundedShape(juce::Rectangle<float>(3.5f, 13.0f, 4.5f, 7.5f), 1.5f));
+            f.addPath(AmberTheme::roundedShape(juce::Rectangle<float>(16.0f, 13.0f, 4.5f, 7.5f), 1.5f));
             break;
         case Icon::sliders:
             for (int index = 0; index < 3; ++index)
@@ -190,7 +191,7 @@ IconPaths makePaths(Icon icon)
                 s.startNewSubPath(x, 4.0f);
                 s.lineTo(x, 20.0f);
                 const auto knob = index == 1 ? 7.0f : (index == 0 ? 13.0f : 10.0f);
-                f.addRoundedRectangle(x - 2.5f, knob, 5.0f, 4.0f, 1.0f);
+                f.addPath(AmberTheme::roundedShape(juce::Rectangle<float>(x - 2.5f, knob, 5.0f, 4.0f), 1.0f));
             }
             break;
         case Icon::gear:
@@ -212,8 +213,8 @@ IconPaths makePaths(Icon icon)
             f.addEllipse(10.8f, 6.6f, 2.4f, 2.4f);
             break;
         case Icon::pause:
-            f.addRoundedRectangle(6.5f, 5.5f, 4.0f, 13.0f, 1.0f);
-            f.addRoundedRectangle(13.5f, 5.5f, 4.0f, 13.0f, 1.0f);
+            f.addPath(AmberTheme::roundedShape(juce::Rectangle<float>(6.5f, 5.5f, 4.0f, 13.0f), 1.0f));
+            f.addPath(AmberTheme::roundedShape(juce::Rectangle<float>(13.5f, 5.5f, 4.0f, 13.0f), 1.0f));
             break;
         case Icon::save:
             s.startNewSubPath(4.5f, 4.5f);
@@ -235,7 +236,7 @@ IconPaths makePaths(Icon icon)
             break;
         case Icon::amp:
             // An amp head: cabinet with a handle, the panel line and three knobs.
-            s.addRoundedRectangle(3.0f, 7.0f, 18.0f, 12.0f, 2.0f);
+            s.addPath(AmberTheme::roundedShape(juce::Rectangle<float>(3.0f, 7.0f, 18.0f, 12.0f), 2.0f));
             s.startNewSubPath(9.0f, 7.0f);
             s.lineTo(9.0f, 5.0f);
             s.lineTo(15.0f, 5.0f);

@@ -124,7 +124,7 @@ void AmpImagePanel::paint(juce::Graphics& g)
     const auto area = getLocalBounds().toFloat();
     const auto radius = juce::jmap(reveal, 5.0f, 11.0f);
     juce::Path shape;
-    shape.addRoundedRectangle(area, radius);
+    shape.addPath(AmberTheme::roundedShape(area, radius));
     {
         juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(shape);
@@ -141,7 +141,7 @@ void AmpImagePanel::paint(juce::Graphics& g)
     }
     const auto inviting = hovered && ! isOpen();
     g.setColour(inviting ? Theme::amber() : juce::Colours::white.withAlpha(0.12f));
-    g.drawRoundedRectangle(area.reduced(0.5f), radius, inviting ? 1.4f : 1.0f);
+    AmberTheme::strokeRounded(g, area.reduced(0.5f), radius, inviting ? 1.4f : 1.0f);
 }
 
 void AmpImagePanel::drawSlot(juce::Graphics& g, Slot& slot, juce::Rectangle<float> area, float reveal, float alpha)

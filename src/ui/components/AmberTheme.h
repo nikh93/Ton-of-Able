@@ -81,6 +81,17 @@ public:
     /** Corner radii shared by cards and controls. */
     static constexpr float cardRadius = 12.0f;
     static constexpr float controlRadius = 7.0f;
+    /** How far a corner blends into its edges: 0 is a plain circular arc, 0.6 a
+        continuous-curvature (G2) corner that starts 1.6 radii before the corner. */
+    static constexpr float cornerSmoothing = 0.6f;
+
+    /** A rounded rectangle with continuous-curvature corners. Corners passed as
+        false stay square; radius and smoothing shrink to fit small rectangles. */
+    static juce::Path roundedShape(juce::Rectangle<float>, float radius, bool topLeft = true, bool topRight = true,
+                                   bool bottomLeft = true, bool bottomRight = true);
+    /** Fill and outline of roundedShape, in place of fill/drawRoundedRectangle. */
+    static void fillRounded(juce::Graphics&, juce::Rectangle<float>, float radius);
+    static void strokeRounded(juce::Graphics&, juce::Rectangle<float>, float radius, float thickness = 1.0f);
 
     /** Regular and semibold UI text. */
     static juce::Font font(float height, bool bold = false);

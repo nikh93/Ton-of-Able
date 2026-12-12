@@ -54,9 +54,9 @@ void DiagnosticsPanel::paint(juce::Graphics& graphics)
     // Floats above the view: an opaque raised card with a clear frame.
     const auto bounds = getLocalBounds().toFloat();
     graphics.setGradientFill({ AmberTheme::surfaceRaised().brighter(0.03f), 0.0f, 0.0f, AmberTheme::surface(), 0.0f, bounds.getBottom(), false });
-    graphics.fillRoundedRectangle(bounds, AmberTheme::cardRadius);
+    AmberTheme::fillRounded(graphics, bounds, AmberTheme::cardRadius);
     graphics.setColour(juce::Colours::white.withAlpha(0.16f));
-    graphics.drawRoundedRectangle(bounds.reduced(0.5f), AmberTheme::cardRadius, 1.0f);
+    AmberTheme::strokeRounded(graphics, bounds.reduced(0.5f), AmberTheme::cardRadius, 1.0f);
     AmberTheme::drawCaption(graphics, "DIAGNOSE", getLocalBounds().reduced(16, 0).removeFromTop(38));
 }
 

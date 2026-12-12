@@ -254,9 +254,9 @@ void PianoRollComponent::paint(juce::Graphics& g)
             const auto selected = selection.count(static_cast<int>(index)) > 0;
             const auto shade = 0.45f + 0.55f * static_cast<float>(note.velocity) / 127.0f;
             g.setColour((selected ? Theme::amberBright() : colour).withMultipliedBrightness(shade));
-            g.fillRoundedRectangle(bounds, 2.5f);
+            AmberTheme::fillRounded(g, bounds, 2.5f);
             g.setColour(selected ? juce::Colours::white : juce::Colours::black.withAlpha(0.5f));
-            g.drawRoundedRectangle(bounds, 2.5f, selected ? 1.5f : 1.0f);
+            AmberTheme::strokeRounded(g, bounds, 2.5f, selected ? 1.5f : 1.0f);
             if (bounds.getWidth() > 34.0f && rowHeight >= 11.0f)
             {
                 g.setColour(juce::Colours::black.withAlpha(0.75f));

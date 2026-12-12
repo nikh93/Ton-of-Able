@@ -41,9 +41,9 @@ void WavFileBrowser::paintListBoxItem(int row, juce::Graphics& g, int width, int
     if (selected)
     {
         g.setColour(AmberTheme::amber().withAlpha(0.18f));
-        g.fillRoundedRectangle(box, 6.0f);
+        AmberTheme::fillRounded(g, box, 6.0f);
         g.setColour(AmberTheme::amber());
-        g.fillRoundedRectangle(box.getX() + 1.0f, box.getY() + 6.0f, 3.0f, box.getHeight() - 12.0f, 1.5f);
+        AmberTheme::fillRounded(g, juce::Rectangle<float>(box.getX() + 1.0f, box.getY() + 6.0f, 3.0f, box.getHeight() - 12.0f), 1.5f);
     }
     g.setColour(selected ? AmberTheme::amberBright() : AmberTheme::text());
     g.setFont(AmberTheme::font(13.5f));

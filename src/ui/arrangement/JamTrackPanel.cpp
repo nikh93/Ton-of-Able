@@ -45,7 +45,7 @@ public:
     void paint(juce::Graphics& g) override
     {
         g.setColour(Theme::well());
-        g.fillRoundedRectangle(getLocalBounds().toFloat(), 5.0f);
+        AmberTheme::fillRounded(g, getLocalBounds().toFloat(), 5.0f);
         if (sections.empty())
             return;
         auto area = getLocalBounds().reduced(10, 7);
@@ -218,9 +218,9 @@ public:
     {
         const auto area = getLocalBounds().toFloat().reduced(0.5f);
         g.setColour(opened ? Theme::surfaceRaised() : Theme::surfaceRaised().withAlpha(0.55f));
-        g.fillRoundedRectangle(area, 7.0f);
+        AmberTheme::fillRounded(g, area, 7.0f);
         g.setColour(opened ? Theme::amber().withAlpha(0.45f) : Theme::outline());
-        g.drawRoundedRectangle(area, 7.0f, 1.0f);
+        AmberTheme::strokeRounded(g, area, 7.0f, 1.0f);
     }
 
     void resized() override

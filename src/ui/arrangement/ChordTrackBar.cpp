@@ -150,7 +150,7 @@ void ChordTrackBar::paint(juce::Graphics& g)
             continue;
         const auto box = juce::Rectangle<float>(barToX(section.firstBar), 2.0f, barToX(section.firstBar + section.bars) - barToX(section.firstBar), top - 3.0f).reduced(1.0f, 0.0f);
         g.setColour(Theme::positive().withAlpha(0.10f));
-        g.fillRoundedRectangle(box, 3.0f);
+        AmberTheme::fillRounded(g, box, 3.0f);
         if (section.hasLevel())
         {
             const auto yOf = [&box](float level) { return box.getBottom() - juce::jlimit(0.0f, 1.0f, level) * box.getHeight(); };
@@ -164,7 +164,7 @@ void ChordTrackBar::paint(juce::Graphics& g)
             g.fillPath(area);
         }
         g.setColour(Theme::positive().withAlpha(0.6f));
-        g.drawRoundedRectangle(box, 3.0f, 1.0f);
+        AmberTheme::strokeRounded(g, box, 3.0f, 1.0f);
         auto inner = box.reduced(6.0f, 0.0f).toNearestInt();
         const auto dynamics = dynamicsName(section);
         g.setFont(juce::FontOptions(11.0f));
@@ -189,7 +189,7 @@ void ChordTrackBar::paint(juce::Graphics& g)
         const auto cell = juce::Rectangle<float>(barToX(chord.bar), top + 3.0f, barToX(chord.end()) - barToX(chord.bar), height - 6.0f).reduced(1.0f, 0.0f);
         const auto valid = daw::edit::isChordName(chord.name);
         g.setColour(valid ? Theme::amber().withAlpha(0.22f) : Theme::danger().withAlpha(0.25f));
-        g.fillRoundedRectangle(cell, 3.0f);
+        AmberTheme::fillRounded(g, cell, 3.0f);
         g.setColour(valid ? Theme::amberBright() : Theme::danger());
         g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
         g.drawText(chord.name, cell.reduced(6.0f, 0.0f).toNearestInt(), juce::Justification::centredLeft, true);

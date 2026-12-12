@@ -1,4 +1,5 @@
 #include "LibraryBrowser.h"
+#include "ui/components/AmberTheme.h"
 
 namespace nam::ui
 {
@@ -185,7 +186,7 @@ void LibraryBrowser::paint(juce::Graphics& g)
     {
         // The list the shared buttons act on.
         g.setColour(AmberTheme::amber());
-        g.fillRoundedRectangle(static_cast<float>(header.getX()) - 8.0f, static_cast<float>(header.getCentreY()) - 7.0f, 3.0f, 14.0f, 1.5f);
+        AmberTheme::fillRounded(g, juce::Rectangle<float>(static_cast<float>(header.getX()) - 8.0f, static_cast<float>(header.getCentreY()) - 7.0f, 3.0f, 14.0f), 1.5f);
     }
     const auto headingWidth = juce::roundToInt(juce::GlyphArrangement::getStringWidth(AmberTheme::captionFont(), heading)) + 12;
     g.setColour(AmberTheme::faintText());
@@ -216,14 +217,14 @@ void LibraryBrowser::paintListBoxItem(int row, juce::Graphics& g, int width, int
     if (selected)
     {
         g.setColour(AmberTheme::amber().withAlpha(0.16f));
-        g.fillRoundedRectangle(box, 7.0f);
+        AmberTheme::fillRounded(g, box, 7.0f);
         g.setColour(AmberTheme::amber());
-        g.fillRoundedRectangle(box.getX() + 1.0f, box.getY() + 9.0f, 3.0f, box.getHeight() - 18.0f, 1.5f);
+        AmberTheme::fillRounded(g, juce::Rectangle<float>(box.getX() + 1.0f, box.getY() + 9.0f, 3.0f, box.getHeight() - 18.0f), 1.5f);
     }
     else if (row % 2 == 1)
     {
         g.setColour(juce::Colours::white.withAlpha(0.018f));
-        g.fillRoundedRectangle(box, 7.0f);
+        AmberTheme::fillRounded(g, box, 7.0f);
     }
     auto textArea = juce::Rectangle<int>(14, 5, width - 26, height - 10);
     g.setColour(item.isMissing() ? AmberTheme::danger() : selected ? AmberTheme::amberBright() : AmberTheme::text());

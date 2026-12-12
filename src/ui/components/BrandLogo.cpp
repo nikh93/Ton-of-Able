@@ -51,7 +51,7 @@ juce::Path barShapes(const std::array<float, BrandLogo::barCount>& amounts)
     {
         const auto height = barHeights[i] * juce::jmax(0.0f, amounts[i]);
         if (height > 1.0f)
-            bars.addRoundedRectangle(338.0f + 66.0f * static_cast<float>(i), 275.0f - height, 46.0f, height, juce::jmin(15.0f, height * 0.5f));
+            bars.addPath(AmberTheme::roundedShape(juce::Rectangle<float>(338.0f + 66.0f * static_cast<float>(i), 275.0f - height, 46.0f, height), juce::jmin(15.0f, height * 0.5f)));
     }
     bars.applyTransform(anvilPlacement());
     return bars;

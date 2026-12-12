@@ -211,7 +211,7 @@ void GlassEffectSurface::paint(juce::Graphics& g)
     if (active)
     {
         g.setColour(AmberTheme::amber());
-        g.fillRoundedRectangle(r.getX() + 1.0f, r.getY() + 13.0f, 3.0f, static_cast<float>(headerHeight) - 26.0f, 1.5f);
+        AmberTheme::fillRounded(g, juce::Rectangle<float>(r.getX() + 1.0f, r.getY() + 13.0f, 3.0f, static_cast<float>(headerHeight) - 26.0f), 1.5f);
     }
 }
 
@@ -220,7 +220,7 @@ void GlassHeaderLook::drawButtonBackground(juce::Graphics& g, juce::Button& b, c
     if (hover || down)
     {
         g.setColour(juce::Colours::white.withAlpha(down ? .07f : .035f));
-        g.fillRoundedRectangle(b.getLocalBounds().toFloat().reduced(3.0f, 5.0f), 7.0f);
+        AmberTheme::fillRounded(g, b.getLocalBounds().toFloat().reduced(3.0f, 5.0f), 7.0f);
     }
 }
 
@@ -272,9 +272,9 @@ void GlassHeaderLook::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b,
         g.setGradientFill({ AmberTheme::amber().brighter(0.1f), 0.0f, track.getY(), AmberTheme::amber().darker(0.15f), 0.0f, track.getBottom(), false });
     else
         g.setColour(AmberTheme::well());
-    g.fillRoundedRectangle(track, 9.5f);
+    AmberTheme::fillRounded(g, track, 9.5f);
     g.setColour(on ? AmberTheme::amberBright().withAlpha(0.7f) : juce::Colours::white.withAlpha(hover ? 0.32f : 0.16f));
-    g.drawRoundedRectangle(track.reduced(0.5f), 9.5f, 1.0f);
+    AmberTheme::strokeRounded(g, track.reduced(0.5f), 9.5f, 1.0f);
     const auto knob = juce::Rectangle<float>(13.0f, 13.0f).withCentre({ on ? track.getRight() - 9.5f : track.getX() + 9.5f, track.getCentreY() });
     g.setColour(juce::Colours::black.withAlpha(0.35f));
     g.fillEllipse(knob.translated(0.0f, 1.0f));

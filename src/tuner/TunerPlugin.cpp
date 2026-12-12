@@ -10,6 +10,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "PitchDetector.h"
+#include "ui/components/AmberTheme.h"
 
 namespace
 {
@@ -139,7 +140,7 @@ public:
         auto area = getLocalBounds().reduced(14);
         auto display = area.removeFromTop(170).toFloat();
         g.setColour(panel);
-        g.fillRoundedRectangle(display, 8.0f);
+        nam::ui::AmberTheme::fillRounded(g, display, 8.0f);
 
         const auto active = held > 0;
         const auto good = active && std::abs(cents) < 3.0;
@@ -171,7 +172,7 @@ public:
         {
             const auto x = centre + static_cast<float>(juce::jlimit(-50.0, 50.0, cents)) / 50.0f * scale.getWidth() * 0.5f;
             g.setColour(colour);
-            g.fillRoundedRectangle(juce::Rectangle<float>(x - 3.0f, scale.getY() - 4.0f, 6.0f, scale.getHeight() + 8.0f), 3.0f);
+            nam::ui::AmberTheme::fillRounded(g, juce::Rectangle<float>(x - 3.0f, scale.getY() - 4.0f, 6.0f, scale.getHeight() + 8.0f), 3.0f);
         }
     }
 
