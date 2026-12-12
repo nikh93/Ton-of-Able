@@ -61,10 +61,12 @@ public:
             report.writeTo(juce::File(args[2]));
             quit(); return;
         }
-        // The setup assistant on simulated devices: to try it (--setup-demo) or for its pictures (--setup-preview=folder).
+        // The setup assistant on simulated devices: to try it (--setup-demo), for pictures of its steps
+        // (--setup-preview=folder) or of the closing animation after "Einrichtung überspringen" (--intro-preview=folder).
         const auto setupPreview = commandLine.startsWith("--setup-preview=");
+        const auto introPreview = commandLine.startsWith("--intro-preview=");
         const auto setupDemo = args.size() == 1 && args[0] == "--setup-demo";
-        if (setupPreview || setupDemo)
+        if (setupPreview || introPreview || setupDemo)
             setup::simulation::enable();
         mainWindow = std::make_unique<MainWindow>(getApplicationName());
         if (args.size() == 1 && args[0].endsWithIgnoreCase(".tonproj"))
@@ -80,12 +82,17 @@ public:
                     quit();
             });
         }
-        if (setupPreview)
+        if (setupPreview || introPreview)
         {
             auto folder = juce::File(commandLine.fromFirstOccurrenceOf("=", false, false).unquoted());
-            juce::Timer::callAfterDelay(1800, [this, folder] {
+            juce::Timer::callAfterDelay(1800, [this, folder, introPreview] {
                 if (auto* c = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
-                    c->exportSetupPreviews(folder, [] { quit(); });
+                {
+                    if (introPreview)
+                        c->exportIntroPreviews(folder, [] { quit(); });
+                    else
+                        c->exportSetupPreviews(folder, [] { quit(); });
+                }
                 else
                     quit();
             });

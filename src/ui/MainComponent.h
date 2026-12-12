@@ -65,8 +65,12 @@ public:
     /** An ordinary start: the logo is forged in two seconds and flies to its place. */
     void playStartIntro();
     /** --setup-preview: runs the assistant on simulated devices and writes a picture of every step
-        and of the closing animation into the folder, then calls done. */
+        into the folder, then calls done. The closing animation is --intro-preview's. */
     void exportSetupPreviews(const juce::File&, std::function<void()> done);
+    /** --intro-preview: opens the assistant as on a first start, presses "Einrichtung überspringen",
+        writes the closing animation at its key moments, lets it end and writes the app as it is
+        then (intro-end.png), then calls done. */
+    void exportIntroPreviews(const juce::File&, std::function<void()> done);
 
     // juce::ApplicationCommandTarget: every keyboard shortcut is a command (see ui/shortcuts).
     juce::ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
