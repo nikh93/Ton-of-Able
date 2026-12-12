@@ -12,6 +12,7 @@ Ton of Able has a new name: JamFoundry. Apart from that, this version is mostly 
 - **Updates from within the app.** A new page in the settings shows what has changed since your version and installs the newest one with one click. Settings, projects, models, presets and plugins stay untouched. This works from 0.4.0 on; to get here from 0.3.0, download it once more by hand.
 - **Setup assistant.** Tries the drivers and buffer sizes of your interface, keeps the fastest setting that runs without dropouts, measures the round-trip latency through a cable and checks the guitar level.
 - **TONE3000 plugin.** The official NAM plugin with access to the TONE3000 library is now bundled.
+- **Amp pictures.** The selected amp is shown as a picture that unfolds in the rig. Pictures come from TONE3000 and are kept locally.
 - Fixes for switching audio drivers and for recording.
 
 ## What it does
