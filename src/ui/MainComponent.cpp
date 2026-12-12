@@ -29,9 +29,15 @@ struct SettingsActions
     std::function<void()> openModelFolder, chooseModelFolder, rescanModelFolder, adoptModels, chooseFfmpeg;
     std::function<double()> latencyOffset;
     std::function<void(double)> setLatencyOffset;
+    // Amp pictures. tone3000State: 0 signing in is not available, 1 signed out, 2 signed in, 3 waiting for the browser.
+    std::function<juce::String()> ampImageSummary;
+    std::function<bool()> ampImagesAuto;
+    std::function<void(bool)> setAmpImagesAuto;
+    std::function<void()> retryAmpImages, openAmpImageFolder, toggleTone3000;
+    std::function<int()> tone3000State;
 };
 
-/** Model folder, FFmpeg and the recording offset: the settings that used to sit in three menus. */
+/** Model folder, FFmpeg, the recording offset and the amp pictures: the settings that used to sit in three menus. */
 class GeneralSettingsPage final : public juce::Component, private juce::Timer
 {
 public:
@@ -49,14 +55,26 @@ public:
         button(adopt, "Verknüpfte Modelle hierher kopieren", actions.adoptModels);
         button(pickFfmpeg, "Auswählen …", actions.chooseFfmpeg);
         adopt.setTooltip(uiText("Kopiert Modelle und IRs, die außerhalb liegen, in den Modellordner. Mitgelieferte Dateien bleiben, wo sie sind."));
-        for (auto* label : { &folderPath, &ffmpegPath })
+        button(retryImages, "Nicht gefundene erneut suchen", actions.retryAmpImages);
+        button(openImages, "Ordner öffnen", actions.openAmpImageFolder);
+        button(account, "", actions.toggleTone3000);
+        retryImages.setTooltip(uiText("Vergisst, für welche Amps kein Bild gefunden wurde, und sucht für alle Amps ohne Bild noch einmal."));
+        autoImages.setButtonText(uiText("Bilder der Amps beim Start automatisch von TONE3000 laden"));
+        autoImages.onClick = [this]
+        {
+            if (actions.setAmpImagesAuto)
+                actions.setAmpImagesAuto(autoImages.getToggleState());
+            refresh();
+        };
+        addAndMakeVisible(autoImages);
+        for (auto* label : { &folderPath, &ffmpegPath, &imagesSummary })
         {
             label->setFont(Theme::font(13.5f));
             label->setColour(juce::Label::textColourId, Theme::text());
             label->setMinimumHorizontalScale(0.7f);
             addAndMakeVisible(*label);
         }
-        for (auto* label : { &folderHelp, &ffmpegHelp, &latencyHelp })
+        for (auto* label : { &folderHelp, &ffmpegHelp, &latencyHelp, &imagesHelp })
         {
             label->setFont(Theme::font(12.5f));
             label->setColour(juce::Label::textColourId, Theme::subduedText());
@@ -86,11 +104,26 @@ public:
         }
         if (actions.latencyOffset && ! latency.isMouseOverOrDragging(true) && ! latency.hasKeyboardFocus(true))
             latency.setValue(actions.latencyOffset(), juce::dontSendNotification);
+        if (actions.ampImagesAuto) autoImages.setToggleState(actions.ampImagesAuto(), juce::dontSendNotification);
+        if (actions.ampImageSummary) imagesSummary.setText(actions.ampImageSummary(), juce::dontSendNotification);
+        const auto accountState = actions.tone3000State ? actions.tone3000State() : 0;
+        account.setVisible(accountState != 0);
+        account.setButtonText(uiText(accountState == 2 ? "TONE3000 trennen" : accountState == 3 ? "Anmeldung abbrechen" : "Mit TONE3000 verbinden …"));
+        imagesHelp.setText(uiText("Die Bilder kommen von den TONE3000-Seiten der Amps, werden einmal geladen und auf diesem Rechner gespeichert. "
+                                  "Findet sich keins, merkt sich JamFoundry das und sucht nicht erneut. Im Rig klappt ein Klick auf das kleine Bild neben „AMP“ es auf; "
+                                  "ein Rechtsklick darauf wählt ein eigenes Bild.")
+                           + uiText(accountState == 0 ? "" : accountState == 2 ? " Eigene Modelle werden über die TONE3000-Suche gefunden."
+                                                                                : " Für eigene Modelle sucht JamFoundry bei TONE3000 – das geht nur angemeldet."),
+                           juce::dontSendNotification);
     }
+
+    /** Everything fits into this height; in a smaller window the page scrolls. */
+    static constexpr int idealHeight = 14 + 168 + 12 + 132 + 12 + 132 + 12 + 204 + 14;
 
     void paint(juce::Graphics& g) override
     {
-        for (const auto& [area, caption] : { std::pair { folderCard, "MODELLORDNER" }, std::pair { ffmpegCard, "FFMPEG" }, std::pair { latencyCard, "AUFNAHME-LATENZ" } })
+        for (const auto& [area, caption] : { std::pair { folderCard, "MODELLORDNER" }, std::pair { ffmpegCard, "FFMPEG" },
+                                             std::pair { latencyCard, "AUFNAHME-LATENZ" }, std::pair { imagesCard, "AMP-BILDER" } })
         {
             Theme::drawCard(g, area.toFloat());
             Theme::drawCaption(g, caption, area.reduced(16, 0).removeFromTop(36));
@@ -105,6 +138,21 @@ public:
         ffmpegCard = area.removeFromTop(132);
         area.removeFromTop(12);
         latencyCard = area.removeFromTop(132);
+        area.removeFromTop(12);
+        imagesCard = area.removeFromTop(204);
+        {
+            auto card = imagesCard.reduced(16, 0).withTrimmedTop(36);
+            autoImages.setBounds(card.removeFromTop(26));
+            card.removeFromTop(2);
+            imagesSummary.setBounds(card.removeFromTop(24));
+            card.removeFromTop(2);
+            imagesHelp.setBounds(card.removeFromTop(58));
+            card.removeFromTop(6);
+            auto row = card.removeFromTop(30);
+            retryImages.setBounds(row.removeFromLeft(230)); row.removeFromLeft(6);
+            openImages.setBounds(row.removeFromLeft(120));
+            account.setBounds(row.removeFromRight(juce::jmin(220, row.getWidth())));
+        }
         {
             auto card = folderCard.reduced(16, 0).withTrimmedTop(36);
             folderPath.setBounds(card.removeFromTop(26));
@@ -137,10 +185,28 @@ private:
     void timerCallback() override { if (isShowing()) refresh(); }
 
     SettingsActions actions;
-    juce::Rectangle<int> folderCard, ffmpegCard, latencyCard;
-    juce::Label folderPath, ffmpegPath, folderHelp, ffmpegHelp, latencyHelp;
-    juce::TextButton openFolder, changeFolder, rescanFolder, adopt, pickFfmpeg;
+    juce::Rectangle<int> folderCard, ffmpegCard, latencyCard, imagesCard;
+    juce::Label folderPath, ffmpegPath, folderHelp, ffmpegHelp, latencyHelp, imagesSummary, imagesHelp;
+    juce::TextButton openFolder, changeFolder, rescanFolder, adopt, pickFfmpeg, retryImages, openImages, account;
+    juce::ToggleButton autoImages;
     juce::Slider latency;
+};
+
+/** Lets a settings page scroll when the window is lower than the page. */
+struct ScrollingSettingsPage final : juce::Viewport
+{
+    explicit ScrollingSettingsPage(juce::Component& content, int idealHeight) : page(content), height(idealHeight)
+    {
+        setViewedComponent(&page, false);
+        setScrollBarsShown(true, false);
+    }
+    void resized() override
+    {
+        juce::Viewport::resized();
+        page.setSize(getMaximumVisibleWidth(), juce::jmax(height, getHeight()));
+    }
+    juce::Component& page;
+    int height;
 };
 
 // One settings window for everything global: audio device, folders and programs, plugins.
@@ -159,10 +225,11 @@ public:
         setUsingNativeTitleBar(true);
         audio = std::make_unique<AudioContent>(manager, logFile, std::move(runAssistant));
         general = std::make_unique<GeneralSettingsPage>(std::move(actions));
+        generalScroll = std::make_unique<ScrollingSettingsPage>(*general, GeneralSettingsPage::idealHeight);
         tabs.setTabBarDepth(36);
         tabs.setOutline(0);
         tabs.addTab("Audio", Theme::surface(), audio.get(), false);
-        tabs.addTab(uiText("Ordner & Programme"), Theme::surface(), general.get(), false);
+        tabs.addTab(uiText("Ordner & Programme"), Theme::surface(), generalScroll.get(), false);
         tabs.addTab("Plugins", Theme::surface(), &plugins, false);
         // The window keeps its own size; the device panel grows inside a scroll area
         // instead of resizing the window from within whenever devices change.
@@ -225,6 +292,7 @@ private:
     juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
     std::unique_ptr<AudioContent> audio;
     std::unique_ptr<GeneralSettingsPage> general;
+    std::unique_ptr<ScrollingSettingsPage> generalScroll;
     std::function<void()> onClosed;
 };
 // A track's own chain remembers which assets it has loaded, so knob edits
@@ -406,6 +474,15 @@ MainComponent::MainComponent()
     inputMeter.setLabel("IN"); outputMeter.setLabel("OUT"); addAndMakeVisible(inputMeter); addAndMakeVisible(outputMeter);
     levelHistory.setLabels("Eingang", "Ausgang");
     addChildComponent(levelHistory);
+    // The amp's picture: above the amp card's controls, which it passes while it unfolds.
+    ampImagePanel.onToggle = [this] { setAmpImageShown(! ampImageShown); };
+    ampImagePanel.onMenu = [this] { showAmpImageMenu(); };
+    ampImagePanel.onOpenPage = [this]
+    {
+        if (const auto* record = ampImages.find(currentAmpIdentity().key); record != nullptr && record->pageUrl.startsWith("https://www.tone3000.com/"))
+            juce::URL(record->pageUrl).launchInDefaultBrowser();
+    };
+    addAndMakeVisible(ampImagePanel);
     settingsButton.onClick = [this] { showSettings(1); };
     shortcutsButton.onClick = [this] { showShortcuts(); };
     namEnabled.setToggleState(true, juce::dontSendNotification); irEnabled.setToggleState(true, juce::dontSendNotification);
@@ -545,6 +622,25 @@ MainComponent::MainComponent()
     wahMouseTimer.startTimerHz(60);
     startTimerHz(4);
     updateAudioChip();
+    {
+        const auto uiState = audioEngine.appSettings().loadUiState();
+        ampImagesAuto = uiState.getProperty("ampImagesAuto", true);
+        ampImageShown = uiState.getProperty("ampImageShown", false);
+        ampImageReveal = ampImageShown ? 1.0f : 0.0f;
+        ampImages.load();
+        tone3000Session = tone3000::Session::fromJson(juce::JSON::parse(tone3000SessionFile().loadFileAsString()));
+        ampImageFetcher.setAccount(tone3000::clientId(), tone3000Session);
+        ampImageFetcher.onResult = [this](const AmpImageFetcher::Result& result) { handleAmpImageResult(result); };
+        ampImageFetcher.onSessionChanged = [this](const tone3000::Session& session) { setTone3000Session(session); };
+        tone3000SignIn.onChange = [this] { tone3000SignInChanged(); };
+        refreshAmpImage();
+        // Missing pictures are fetched once the app is up; nothing waits for them.
+        juce::Timer::callAfterDelay(1500, [self = juce::Component::SafePointer<MainComponent>(this)]
+        {
+            if (self != nullptr)
+                self->startAmpImageLookup();
+        });
+    }
     setSize(1280, 800);
     if (pluginCatalog.plugins.isEmpty())
         scanPlugins({}, {});
@@ -554,6 +650,8 @@ MainComponent::~MainComponent()
 {
     intro.reset();
     setupWizard.reset();
+    tone3000Prompt.reset();
+    tone3000SignIn.cancel();
     stopTimer();
     wahMouseTimer.stopTimer();
     shortcutWindow.reset();
@@ -568,6 +666,8 @@ MainComponent::~MainComponent()
     uiState.removeChild(uiState.getChildWithName("vst3Rack"),nullptr); // migrated into the chain
     arrangementView.autosave();
     uiState.setProperty("modelFolder", modelFolderRoot.getFullPathName(), nullptr);
+    uiState.setProperty("ampImagesAuto", ampImagesAuto, nullptr);
+    uiState.setProperty("ampImageShown", ampImageShown, nullptr);
     saveKeyMappings(uiState);
     uiState.removeChild(uiState.getChildWithName("arrangementView"),nullptr);
     auto arrangementState = arrangementView.saveState();
@@ -709,6 +809,7 @@ void MainComponent::timerCallback()
     latency.setColour(juce::Label::textColourId, latencyMs < 0.0 || performance.realtimeLoad > 0.85 ? Theme::amber() : Theme::subduedText());
     updateChainStrip();
     updateAudioChip();
+    refreshAmpImage();
     // The hint names the rig's input, which re-amping replaces during playback.
     const auto* reamp = arrangementController.state().reampTrack();
     liveHint.setText(reamp != nullptr
@@ -808,6 +909,40 @@ void MainComponent::showSettings(int page)
             arrangementController.setManualLatencyMs(juce::jlimit(-500.0, 500.0, ms));
             arrangementController.markDirty();
         };
+        actions.ampImageSummary = [this] { return ampImageSummary(); };
+        actions.ampImagesAuto = [this] { return ampImagesAuto; };
+        actions.setAmpImagesAuto = [this](bool on)
+        {
+            ampImagesAuto = on;
+            if (on)
+                startAmpImageLookup();
+            refreshAmpImage();
+        };
+        actions.retryAmpImages = [this] { retryAmpImages(); };
+        actions.openAmpImageFolder = [this] { ampImages.folder().createDirectory(); ampImages.folder().startAsProcess(); };
+        actions.tone3000State = [this]
+        {
+            if (tone3000::clientId().isEmpty()) return 0;
+            const auto state = tone3000SignIn.state();
+            if (state == Tone3000SignIn::State::starting || state == Tone3000SignIn::State::waitingForUser) return 3;
+            return tone3000Session.signedIn() ? 2 : 1;
+        };
+        actions.toggleTone3000 = [this]
+        {
+            const auto state = tone3000SignIn.state();
+            if (state == Tone3000SignIn::State::starting || state == Tone3000SignIn::State::waitingForUser)
+            {
+                tone3000SignIn.cancel();
+                tone3000Prompt.reset();
+            }
+            else if (tone3000Session.signedIn())
+            {
+                setTone3000Session({});
+                status.setText(uiText("Von TONE3000 getrennt."), juce::dontSendNotification);
+            }
+            else
+                connectTone3000();
+        };
         settingsWindow.reset(new SettingsDialog(audioEngine.deviceManager(), audioEngine.diagnosticLog().file(), std::move(actions), *pluginManager, [this]
         {
             settingsWindow->setVisible(false);
@@ -817,7 +952,7 @@ void MainComponent::showSettings(int page)
             settingsWindow->setVisible(false);
             startSetup(false);
         }));
-        settingsWindow->centreWithSize(820, 620);
+        settingsWindow->centreWithSize(820, 760);
     }
     else
         audioEngine.diagnosticLog().log(Logger::Level::info, "[UI] settings shown again");
@@ -862,6 +997,7 @@ void MainComponent::applySoundState(const SoundState& state)
     wahEnabled.setToggleState(!state.autoWahBypassed, juce::dontSendNotification); chorusEnabled.setToggleState(!state.chorusBypassed, juce::dontSendNotification); delayEnabled.setToggleState(!state.delayBypassed, juce::dontSendNotification); reverbEnabled.setToggleState(!state.reverbBypassed, juce::dontSendNotification);
     if (const auto id = juce::Uuid(state.namId); !id.isNull()) if (const auto* item = namLibrary.find(id); item != nullptr && !item->isMissing()) audioEngine.loadNamAsync(item->linkedFile);
     if (const auto id = juce::Uuid(state.irId); !id.isNull()) if (const auto* item = irLibrary.find(id); item != nullptr && !item->isMissing()) audioEngine.loadIr(item->linkedFile);
+    refreshAmpImage();
 }
 
 void MainComponent::configureMainControls()
@@ -945,6 +1081,7 @@ void MainComponent::refreshModelSelectors()
     fillModelSelectors();
     showAmpSelection(currentSound);
     showLibrarySelection(currentSound);
+    startAmpImageLookup(); // new models may have come in
 }
 
 void MainComponent::showAmpSelection(const SoundState& state)
@@ -1393,7 +1530,7 @@ std::vector<juce::Component*> MainComponent::rigComponents()
 {
     return { &ampSelector, &configurationSelector,
              &inputGain, &bass, &mid, &treble, &outputGain, &inputMeter, &outputMeter, &chainViewport,
-             &chainHelp, &irSelector, &presetBrowser, &effectParameters, &liveHint, &levelHistory };
+             &chainHelp, &irSelector, &presetBrowser, &effectParameters, &liveHint, &levelHistory, &ampImagePanel };
 }
 
 void MainComponent::configureArrangement()
@@ -2189,11 +2326,25 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
         write(image, name);
     };
 
+    // The amp's picture is folded in the pictures of the rig, whatever the user has chosen.
+    const auto pictureShown = ampImageShown;
+    setAmpImageShown(false, false);
     for (auto size : { juce::Point<int>(1020, 821), juce::Point<int>(1280, 860), juce::Point<int>(1800, 1040), juce::Point<int>(2560, 1380) })
     {
         setSize(size.x, size.y);
         const auto prefix = juce::String(size.x) + "-";
         setView(View::rig);
+        // The amp's picture on its way and open (folded: every other picture of the rig).
+        for (const auto percent : { 25, 50, 75 })
+        {
+            ampImageReveal = static_cast<float>(percent) / 100.0f;
+            layoutAmpCard();
+            ampImagePanel.finishFade();
+            snapshot(prefix + "amp-image-unfolding-" + juce::String(percent));
+        }
+        setAmpImageShown(true, false);
+        snapshot(prefix + "amp-image-open");
+        setAmpImageShown(false, false);
         for (int card : { 0, 1, 2, 3, 4, 5, 6 })
         {
             effectParameters.previewExpanded(card);
@@ -2232,6 +2383,7 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
     }
     setBounds(original);
     setView(View::rig);
+    setAmpImageShown(pictureShown, false);
 
     // Separate windows and call-outs.
     {
@@ -2398,11 +2550,22 @@ void MainComponent::paint(juce::Graphics& g)
 
     // Amp: model and configuration, the five main controls between the meters.
     Theme::drawCard(g, ampCard.toFloat());
-    Theme::drawCaption(g, "AMP", ampCard.reduced(18, 0).removeFromTop(44));
+    if (ampCaptionAlpha >= 1.0f)
+        Theme::drawCaption(g, "AMP", ampCaption);
+    else if (ampCaptionAlpha > 0.0f)
+    {
+        g.beginTransparencyLayer(ampCaptionAlpha);
+        Theme::drawCaption(g, "AMP", ampCaption);
+        g.endTransparencyLayer();
+    }
     nam::ui::drawIcon(g, nam::ui::Icon::chevronRight, selectorArrow.toFloat().withSizeKeepingCentre(16.0f, 16.0f), Theme::faintText());
-    g.setColour(juce::Colours::white.withAlpha(0.06f));
-    for (const auto x : knobDividers)
-        g.drawVerticalLine(x, static_cast<float>(knobZone.getY() + 18), static_cast<float>(knobZone.getBottom() - 18));
+    for (const auto& divider : ampDividers)
+    {
+        // Hairlines on whole pixels, so they stay crisp while they move.
+        const auto start = divider.line.getStart().roundToInt(), end = divider.line.getEnd().roundToInt();
+        g.setColour(juce::Colours::white.withAlpha(0.06f * divider.alpha));
+        g.fillRect(juce::Rectangle<int>(start, end).withSize(juce::jmax(1, end.x - start.x), juce::jmax(1, end.y - start.y)));
+    }
 
     // Effects: the panel paints its cards on this surface.
     Theme::drawCard(g, effectParameters.getBounds().toFloat());
@@ -2461,8 +2624,8 @@ void MainComponent::resized()
     if (diagnosticsPanel.isVisible())
         diagnosticsPanel.setBounds(area.reduced(16, 10).removeFromBottom(juce::jmin(260, area.getHeight() - 20)).removeFromRight(juce::jmin(640, area.getWidth() - 32)));
 
-    soundBar = chainCard = ampCard = sourceCard = knobZone = selectorArrow = {};
-    knobDividers.clear();
+    soundBar = chainCard = ampCard = sourceCard = ampCaption = selectorArrow = {};
+    ampDividers.clear();
     if (view == View::arrangement)
     {
         // The arrangement and the library use the whole window; the live rig keeps running.
@@ -2528,29 +2691,7 @@ void MainComponent::layoutRig(juce::Rectangle<int> area)
 
     // The amp takes the larger share; the level history keeps the rest.
     ampCard = content.removeFromTop(juce::jlimit(240, 480, juce::jmin(content.getHeight() - gap - 150, content.getHeight() * 66 / 100)));
-    {
-        auto card = ampCard.reduced(18, 0);
-        auto header = card.removeFromTop(44);
-        juce::ignoreUnused(header);
-        auto selectors = card.removeFromTop(34);
-        // Amp > configuration, then the cabinet: everything that makes the basic sound in one row.
-        irSelector.setBounds(selectors.removeFromRight(juce::jlimit(150, 260, selectors.getWidth() * 28 / 100)));
-        selectors.removeFromRight(12);
-        const auto half = (selectors.getWidth() - 28) / 2;
-        ampSelector.setBounds(selectors.removeFromLeft(half));
-        selectorArrow = selectors.removeFromLeft(28);
-        configurationSelector.setBounds(selectors);
-        card.removeFromTop(10);
-        card.removeFromBottom(12);
-        knobZone = card;
-        inputMeter.setBounds(card.removeFromLeft(40));
-        outputMeter.setBounds(card.removeFromRight(40));
-        card.reduce(10, 0);
-        const auto cell = card.getWidth() / 5;
-        knobDividers = { card.getX() + cell, card.getX() + 4 * cell };
-        for (auto* knob : { &inputGain, &bass, &mid, &treble, &outputGain })
-            knob->setBounds(card.removeFromLeft(cell).reduced(6, 0));
-    }
+    layoutAmpCard();
     content.removeFromTop(gap);
 
     sourceCard = content;
@@ -2563,6 +2704,527 @@ void MainComponent::layoutRig(juce::Rectangle<int> area)
         liveHint.setVisible(true);
         levelHistory.setVisible(true);
         levelHistory.setBounds(card);
+    }
+}
+
+//==============================================================================
+// The amp's picture.
+
+MainComponent::AmpCardLayout MainComponent::ampCardLayout(juce::Rectangle<int> cardBounds, bool pictureOpen)
+{
+    AmpCardLayout layout;
+    const auto whole = cardBounds.toFloat();
+    auto card = whole.reduced(18.0f, 0.0f);
+    if (pictureOpen)
+    {
+        // The picture takes the card's left side from top to bottom; everything else moves over.
+        const auto frame = whole.reduced(12.0f);
+        layout.picture = frame.withWidth(juce::jlimit(200.0f, juce::jmax(200.0f, whole.getWidth() * 0.4f), frame.getHeight() * 1.22f));
+        card.setLeft(layout.picture.getRight() + 16.0f);
+    }
+    const auto header = card.removeFromTop(44.0f);
+    layout.caption = header;
+    if (! pictureOpen)
+        layout.picture = juce::Rectangle<float>(34.0f, 24.0f).withPosition(header.getX() + 46.0f, header.getCentreY() - 12.0f);
+
+    // Amp > configuration, then the cabinet: one row, or the cabinet below when the picture leaves little room.
+    auto selectors = card.removeFromTop(34.0f);
+    if (card.getWidth() < 520.0f)
+    {
+        card.removeFromTop(6.0f);
+        layout.cabinet = card.removeFromTop(34.0f);
+    }
+    else
+    {
+        layout.cabinet = selectors.removeFromRight(juce::jlimit(150.0f, 260.0f, selectors.getWidth() * 0.28f));
+        selectors.removeFromRight(12.0f);
+    }
+    const auto half = (selectors.getWidth() - 28.0f) * 0.5f;
+    layout.amp = selectors.removeFromLeft(half);
+    layout.arrow = selectors.removeFromLeft(28.0f);
+    layout.configuration = selectors;
+
+    card.removeFromTop(10.0f);
+    card.removeFromBottom(12.0f);
+    layout.inputMeter = card.removeFromLeft(40.0f);
+    layout.outputMeter = card.removeFromRight(40.0f);
+    card.reduce(10.0f, 0.0f);
+    // Five knobs in a row need their width; with less, the tone controls go above the two levels.
+    layout.stacked = card.getWidth() / 5.0f < 84.0f && card.getHeight() >= 170.0f;
+    if (! layout.stacked)
+    {
+        const auto cell = card.getWidth() / 5.0f;
+        for (size_t index = 0; index < layout.knobs.size(); ++index)
+            layout.knobs[index] = card.withX(card.getX() + cell * static_cast<float>(index)).withWidth(cell).reduced(6.0f, 0.0f);
+        for (const auto x : { card.getX() + cell, card.getX() + 4.0f * cell })
+            layout.dividers.push_back({ x, card.getY() + 18.0f, x, card.getBottom() - 18.0f });
+    }
+    else
+    {
+        constexpr auto rowGap = 12.0f;
+        const auto top = card.removeFromTop((card.getHeight() - rowGap) * 0.5f);
+        card.removeFromTop(rowGap);
+        const auto third = top.getWidth() / 3.0f, halfWidth = card.getWidth() * 0.5f;
+        for (size_t index = 1; index <= 3; ++index)
+            layout.knobs[index] = top.withX(top.getX() + third * static_cast<float>(index - 1)).withWidth(third).reduced(4.0f, 0.0f);
+        layout.knobs[0] = card.withWidth(halfWidth).reduced(4.0f, 0.0f);
+        layout.knobs[4] = card.withTrimmedLeft(halfWidth).reduced(4.0f, 0.0f);
+        const auto line = top.getBottom() + rowGap * 0.5f;
+        layout.dividers.push_back({ top.getX() + 12.0f, line, top.getRight() - 12.0f, line });
+    }
+    return layout;
+}
+
+void MainComponent::layoutAmpCard()
+{
+    if (ampCard.isEmpty())
+        return;
+    const auto folded = ampCardLayout(ampCard, false), open = ampCardLayout(ampCard, true);
+    const auto t = ampImageReveal, unit = juce::jlimit(0.0f, 1.0f, t);
+    const auto smooth = [](float value)
+    {
+        value = juce::jlimit(0.0f, 1.0f, value);
+        return value * value * (3.0f - 2.0f * value);
+    };
+    const auto mix = [](float from, float to, float amount) { return from + (to - from) * amount; };
+    // Every edge can follow its own clock, so fields change their row without crossing each other.
+    const auto between = [&mix](const juce::Rectangle<float>& from, const juce::Rectangle<float>& to,
+                                float left, float top, float right, float bottom)
+    {
+        return juce::Rectangle<float>::leftTopRightBottom(mix(from.getX(), to.getX(), left), mix(from.getY(), to.getY(), top),
+                                                           mix(from.getRight(), to.getRight(), right), mix(from.getBottom(), to.getBottom(), bottom));
+    };
+
+    // Sideways everything follows the reveal. Where the open layout has other rows (cabinet below,
+    // knobs in two rows), the rows part first ("early") and the fields widen into them afterwards ("late").
+    const auto cabinetDrops = ! juce::approximatelyEqual(folded.cabinet.getY(), open.cabinet.getY());
+    const auto reflow = cabinetDrops || folded.stacked != open.stacked;
+    const auto early = reflow ? smooth(unit / 0.32f) : t;
+    const auto late = cabinetDrops ? smooth((unit - 0.4f) / 0.6f) : t;
+
+    ampSelector.setBounds(between(folded.amp, open.amp, t, t, t, t).toNearestInt());
+    selectorArrow = between(folded.arrow, open.arrow, t, t, t, t).toNearestInt();
+    configurationSelector.setBounds(between(folded.configuration, open.configuration, t, t, late, t).toNearestInt());
+    irSelector.setBounds(between(folded.cabinet, open.cabinet, late, early, t, early).toNearestInt());
+    inputMeter.setBounds(between(folded.inputMeter, open.inputMeter, t, early, t, t).toNearestInt());
+    outputMeter.setBounds(between(folded.outputMeter, open.outputMeter, t, early, t, t).toNearestInt());
+    size_t index = 0;
+    for (auto* knob : { &inputGain, &bass, &mid, &treble, &outputGain })
+    {
+        knob->setBounds(between(folded.knobs[index], open.knobs[index], t, early, t, early).toNearestInt());
+        ++index;
+    }
+
+    // The picture stays a thumbnail until the fields have made room beside it, then grows into
+    // that room: its right edge keeps the same distance to them all the way.
+    const auto contentLeft = mix(folded.amp.getX(), open.amp.getX(), t);
+    const auto gap = open.amp.getX() - open.picture.getRight();
+    const auto travel = open.amp.getX() - folded.amp.getX();
+    const auto roomAt = travel > 1.0f ? juce::jlimit(0.0f, 0.9f, (folded.picture.getRight() + gap - folded.amp.getX()) / travel) : 0.0f;
+    const auto grow = smooth((unit - roomAt) / (1.0f - roomAt));
+    auto picture = between(folded.picture, open.picture, grow, grow, grow, grow);
+    picture.setRight(juce::jmax(folded.picture.getRight(), contentLeft - gap));
+    ampImagePanel.setBounds(picture.toNearestInt());
+    ampImagePanel.setReveal(grow);
+
+    // The caption does not travel under the picture: it fades out at its old place and in at the new one.
+    ampCaption = (unit < 0.5f ? folded.caption : open.caption).toNearestInt();
+    ampCaptionAlpha = unit < 0.5f ? smooth(1.0f - unit / 0.3f) : smooth((unit - 0.7f) / 0.3f);
+
+    // Dividers of the same arrangement move along; different ones fade into each other.
+    ampDividers.clear();
+    if (folded.stacked == open.stacked && folded.dividers.size() == open.dividers.size())
+        for (size_t line = 0; line < folded.dividers.size(); ++line)
+        {
+            const auto point = [&](juce::Point<float> from, juce::Point<float> to)
+            {
+                return juce::Point<float>(mix(from.x, to.x, t), mix(from.y, to.y, early));
+            };
+            ampDividers.push_back({ { point(folded.dividers[line].getStart(), open.dividers[line].getStart()),
+                                      point(folded.dividers[line].getEnd(), open.dividers[line].getEnd()) }, 1.0f });
+        }
+    else
+    {
+        for (const auto& line : folded.dividers)
+            ampDividers.push_back({ line, smooth(1.0f - unit / 0.25f) });
+        for (const auto& line : open.dividers)
+            ampDividers.push_back({ line, smooth((unit - 0.6f) / 0.4f) });
+    }
+    repaint((ampCard.toFloat().expanded(28.0f) * rigScale).getSmallestIntegerContainer());
+}
+
+void MainComponent::setAmpImageShown(bool shown, bool animate)
+{
+    ampImageShown = shown;
+    ampImageLastFrame = 0.0;
+    if (animate && isShowing() && view == View::rig)
+    {
+        ampImageAnimating = true;
+        return;
+    }
+    ampImageAnimating = false;
+    ampImageReveal = shown ? 1.0f : 0.0f;
+    ampImageVelocity = 0.0f;
+    layoutAmpCard();
+}
+
+void MainComponent::animateAmpImage()
+{
+    if (! ampImageAnimating)
+        return;
+    const auto now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+    auto elapsed = ampImageLastFrame > 0.0 ? juce::jlimit(0.0, 0.05, now - ampImageLastFrame) : 1.0 / 60.0;
+    ampImageLastFrame = now;
+
+    // A spring just short of critical damping: it starts quickly, lands softly, and a click
+    // in mid-flight turns it around without a jump.
+    constexpr double stiffness = 210.0, damping = 25.0, step = 1.0 / 240.0;
+    const auto target = ampImageShown ? 1.0 : 0.0;
+    double position = ampImageReveal, velocity = ampImageVelocity;
+    for (; elapsed > 0.0; elapsed -= step)
+    {
+        const auto h = juce::jmin(step, elapsed);
+        velocity += (stiffness * (target - position) - damping * velocity) * h;
+        position += velocity * h;
+    }
+    if (std::abs(target - position) < 0.0015 && std::abs(velocity) < 0.02)
+    {
+        position = target;
+        velocity = 0.0;
+        ampImageAnimating = false;
+    }
+    ampImageReveal = static_cast<float>(position);
+    ampImageVelocity = static_cast<float>(velocity);
+    layoutAmpCard();
+}
+
+MainComponent::AmpIdentity MainComponent::ampIdentityFor(const juce::File& namFile) const
+{
+    if (namFile == juce::File())
+        return {};
+    // Every configuration of a bundled amp shows the same picture.
+    const auto defaults = defaultAssetsDirectory();
+    for (const auto& model : curatedAmpLibrary.models())
+        if (defaults.getChildFile(model.namFile) == namFile)
+            return { AmpImageStore::keyForAmp(model.ampId), (model.manufacturer + " " + model.ampName).trim(), curatedAmpLibrary.imagePage(model.ampId) };
+
+    AmpIdentity identity { AmpImageStore::keyForModelFile(namFile), namFile.getFileNameWithoutExtension(), {} };
+    for (const auto& item : namLibrary.items())
+        if (item.linkedFile == namFile)
+            identity.name = item.displayName;
+    for (const auto& rig : rigLibrary.rigs())
+        if (rig.ampFile == namFile && tone3000::isTonePageUrl(rig.source))
+            identity.pageUrl = rig.source;
+    return identity;
+}
+
+MainComponent::AmpIdentity MainComponent::currentAmpIdentity() const
+{
+    const auto* item = namLibrary.find(juce::Uuid(currentSound.namId));
+    return item != nullptr ? ampIdentityFor(item->linkedFile) : AmpIdentity {};
+}
+
+std::vector<MainComponent::AmpIdentity> MainComponent::allAmpIdentities() const
+{
+    std::vector<AmpIdentity> amps;
+    juce::StringArray keys;
+    for (const auto& item : namLibrary.items())
+    {
+        if (item.isMissing())
+            continue;
+        auto amp = ampIdentityFor(item.linkedFile);
+        if (amp.key.isNotEmpty() && ! keys.contains(amp.key))
+        {
+            keys.add(amp.key);
+            amps.push_back(std::move(amp));
+        }
+    }
+    return amps;
+}
+
+void MainComponent::startAmpImageLookup(bool evenIfSwitchedOff)
+{
+    if (! ampImagesAuto && ! evenIfSwitchedOff)
+        return;
+    // Without a known page only the search helps, and TONE3000 only lets signed-in users search.
+    const auto canSearch = tone3000::clientId().isNotEmpty() && tone3000Session.signedIn();
+    std::vector<AmpImageFetcher::Job> jobs;
+    for (const auto& amp : allAmpIdentities())
+        if (ampImages.find(amp.key) == nullptr && ! ampImagesUnreachable.contains(amp.key) && ! ampImageFetcher.isPending(amp.key)
+            && (canSearch || tone3000::isTonePageUrl(amp.pageUrl)))
+            jobs.push_back({ amp.key, amp.name, amp.pageUrl });
+    if (jobs.empty())
+        return;
+    audioEngine.diagnosticLog().log(Logger::Level::info, "[AmpImages] looking up " + juce::String(static_cast<int>(jobs.size())) + " amps on TONE3000");
+    ampImageFetcher.add(jobs);
+    refreshAmpImage();
+}
+
+void MainComponent::retryAmpImages()
+{
+    const auto forgotten = ampImages.forgetNotFound();
+    ampImagesUnreachable.clear();
+    startAmpImageLookup(true);
+    const auto pending = ampImageFetcher.pendingCount();
+    status.setText(pending > 0 ? uiText("Amp-Bilder: ") + juce::String(pending) + uiText(" Amps werden bei TONE3000 gesucht …")
+                               : forgotten > 0 ? uiText("Amp-Bilder: Für diese Amps ist keine TONE3000-Seite bekannt; die Suche braucht die Anmeldung.")
+                                               : uiText("Amp-Bilder: Es fehlt kein Bild, das gesucht werden könnte."),
+                   juce::dontSendNotification);
+    refreshAmpImage();
+}
+
+void MainComponent::handleAmpImageResult(const AmpImageFetcher::Result& result)
+{
+    const auto* existing = ampImages.find(result.key);
+    const auto keepOwn = existing != nullptr && existing->fromUser; // chosen by hand while the lookup ran
+    switch (result.outcome)
+    {
+        case AmpImageFetcher::Outcome::found:
+            if (! keepOwn)
+            {
+                AmpImageRecord record;
+                record.title = result.tone.title;
+                record.creator = result.tone.creator;
+                record.pageUrl = result.tone.pageUrl;
+                ampImages.setFound(result.key, result.jpeg, "jpg", std::move(record));
+            }
+            break;
+        case AmpImageFetcher::Outcome::notFound:
+            if (! keepOwn)
+                ampImages.setNotFound(result.key);
+            break;
+        case AmpImageFetcher::Outcome::unreachable:
+            ampImagesUnreachable.addIfNotAlreadyThere(result.key);
+            break;
+        case AmpImageFetcher::Outcome::needsAccount:
+            break;
+    }
+    audioEngine.diagnosticLog().log(Logger::Level::info, "[AmpImages] " + result.key + ": "
+        + (result.outcome == AmpImageFetcher::Outcome::found ? "found (" + result.tone.pageUrl + ")"
+           : result.outcome == AmpImageFetcher::Outcome::notFound ? "not found"
+           : result.outcome == AmpImageFetcher::Outcome::unreachable ? "TONE3000 not reachable" : "needs the TONE3000 sign-in"));
+    if (ampImageFetcher.pendingCount() == 0)
+        status.setText(uiText("Amp-Bilder: ") + ampImageSummary(), juce::dontSendNotification);
+    refreshAmpImage();
+}
+
+void MainComponent::refreshAmpImage()
+{
+    const auto amp = currentAmpIdentity();
+    const auto* record = ampImages.find(amp.key);
+    const auto found = record != nullptr && record->state == AmpImageRecord::State::found;
+    const auto canSignIn = tone3000::clientId().isNotEmpty();
+    const auto searchable = tone3000::isTonePageUrl(amp.pageUrl) || (canSignIn && tone3000Session.signedIn());
+    const juce::String lookup = found ? "found " + record->file + juce::String(record->checked)
+                              : ampImageFetcher.isPending(amp.key) ? "pending"
+                              : record != nullptr ? "notFound"
+                              : ampImagesUnreachable.contains(amp.key) ? "offline"
+                              : ! searchable ? (canSignIn ? "signIn" : "unknown")
+                              : ampImagesAuto ? "waiting" : "off";
+    const auto state = amp.key + "\n" + amp.name + "\n" + lookup;
+    if (state == shownAmpImageState)
+        return;
+    shownAmpImageState = state;
+
+    nam::ui::AmpImagePanel::Content content;
+    content.key = amp.key;
+    content.ampName = amp.name;
+    if (found)
+    {
+        content.image = juce::ImageFileFormat::loadFrom(ampImages.imageFile(amp.key));
+        content.pageTitle = record->title;
+        content.hasPage = record->pageUrl.startsWith("https://www.tone3000.com/");
+        content.credit = record->fromUser ? uiText("Eigenes Bild")
+                       : uiText("Bild: TONE3000") + (record->creator.isNotEmpty() ? uiText(" · ") + record->creator : juce::String());
+    }
+    if (! content.image.isValid())
+    {
+        const auto ownPicture = uiText("Rechtsklick: eigenes Bild wählen");
+        if (amp.key.isEmpty()) content.message = uiText("Kein Amp geladen");
+        else if (found) { content.message = uiText("Das Bild lässt sich nicht lesen"); content.hint = uiText("Rechtsklick: erneut suchen"); }
+        else if (lookup == "pending") { content.message = uiText("Bild wird bei TONE3000 gesucht …"); content.busy = true; }
+        else if (lookup == "notFound") { content.message = uiText("Kein Bild bei TONE3000 gefunden"); content.hint = ownPicture; }
+        else if (lookup == "offline") { content.message = uiText("TONE3000 ist nicht erreichbar"); content.hint = uiText("Beim nächsten Start wird es erneut versucht."); }
+        else if (lookup == "signIn") { content.message = uiText("Für dieses Modell hilft nur die TONE3000-Suche"); content.hint = uiText("Anmelden: Einstellungen › Ordner & Programme. Oder Rechtsklick: eigenes Bild wählen"); }
+        else if (lookup == "unknown") { content.message = uiText("Für dieses Modell ist kein Bild hinterlegt"); content.hint = ownPicture; }
+        else if (lookup == "off") { content.message = uiText("Automatisches Laden ist ausgeschaltet"); content.hint = uiText("Rechtsklick: jetzt bei TONE3000 suchen"); }
+        else { content.message = uiText("Bild wird gleich geladen …"); content.busy = true; }
+    }
+    ampImagePanel.setContent(std::move(content));
+}
+
+void MainComponent::showAmpImageMenu()
+{
+    const auto amp = currentAmpIdentity();
+    if (amp.key.isEmpty())
+        return;
+    const auto* record = ampImages.find(amp.key);
+    const auto found = record != nullptr && record->state == AmpImageRecord::State::found;
+    const auto page = found ? record->pageUrl : juce::String();
+    juce::PopupMenu menu;
+    menu.addItem(1, uiText("Seite bei TONE3000 öffnen"), page.startsWith("https://www.tone3000.com/"));
+    menu.addItem(2, uiText("Eigenes Bild wählen …"));
+    menu.addItem(3, uiText("Bei TONE3000 erneut suchen"), ! ampImageFetcher.isPending(amp.key));
+    menu.addItem(4, uiText("Bild entfernen"), found);
+    menu.addSeparator();
+    menu.addItem(5, uiText(ampImageShown ? "Bild einklappen" : "Bild aufklappen"));
+    menu.addItem(6, uiText("Einstellungen für Amp-Bilder …"));
+    menu.showMenuAsync(juce::PopupMenu::Options(), [self = juce::Component::SafePointer<MainComponent>(this), amp, page](int choice)
+    {
+        if (self == nullptr)
+            return;
+        switch (choice)
+        {
+            case 1: juce::URL(page).launchInDefaultBrowser(); break;
+            case 2: self->chooseAmpImage(); break;
+            case 3:
+            {
+                const auto canSearch = tone3000::clientId().isNotEmpty() && self->tone3000Session.signedIn();
+                if (! canSearch && ! tone3000::isTonePageUrl(amp.pageUrl))
+                {
+                    self->status.setText(uiText("Für dieses Modell ist keine TONE3000-Seite bekannt; die Suche braucht die Anmeldung (Einstellungen)."), juce::dontSendNotification);
+                    break;
+                }
+                self->ampImages.remove(amp.key);
+                self->ampImagesUnreachable.removeString(amp.key);
+                self->ampImageFetcher.add({ { amp.key, amp.name, amp.pageUrl } });
+                break;
+            }
+            case 4: self->ampImages.setNotFound(amp.key); break; // remembered, so the next start does not bring it back
+            case 5: self->setAmpImageShown(! self->ampImageShown); break;
+            case 6: self->showSettings(1); break;
+            default: break;
+        }
+        self->refreshAmpImage();
+    });
+}
+
+void MainComponent::chooseAmpImage()
+{
+    const auto amp = currentAmpIdentity();
+    if (amp.key.isEmpty())
+        return;
+    ampImageChooser = std::make_shared<juce::FileChooser>(uiText("Bild für ") + amp.name, juce::File::getSpecialLocation(juce::File::userPicturesDirectory),
+                                                          "*.jpg;*.jpeg;*.png;*.gif");
+    ampImageChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [self = juce::Component::SafePointer<MainComponent>(this), amp](const juce::FileChooser& chooser)
+        {
+            if (self == nullptr)
+                return;
+            const auto file = chooser.getResult();
+            self->ampImageChooser.reset();
+            if (! file.existsAsFile())
+                return;
+            juce::MemoryBlock data;
+            const auto prepared = file.getSize() < 64 * 1024 * 1024 && file.loadFileAsData(data) ? AmpImageFetcher::prepareImage(data) : std::nullopt;
+            if (! prepared)
+            {
+                self->status.setText(uiText("Das ist kein lesbares Bild (JPEG, PNG oder GIF): ") + file.getFileName(), juce::dontSendNotification);
+                return;
+            }
+            AmpImageRecord record;
+            record.fromUser = true;
+            record.title = file.getFileNameWithoutExtension();
+            self->ampImages.setFound(amp.key, *prepared, "jpg", std::move(record));
+            self->refreshAmpImage();
+            if (! self->ampImageShown)
+                self->setAmpImageShown(true);
+        });
+}
+
+juce::String MainComponent::ampImageSummary() const
+{
+    int total = 0, found = 0, notFound = 0, loading = 0, open = 0;
+    for (const auto& amp : allAmpIdentities())
+    {
+        ++total;
+        if (const auto* record = ampImages.find(amp.key))
+            ++(record->state == AmpImageRecord::State::found ? found : notFound);
+        else if (ampImageFetcher.isPending(amp.key))
+            ++loading;
+        else
+            ++open;
+    }
+    const auto separator = uiText(" · ");
+    auto text = juce::String(found) + " von " + juce::String(total) + " Amps haben ein Bild";
+    if (loading > 0) text += separator + juce::String(loading) + " werden gesucht";
+    if (notFound > 0) text += separator + juce::String(notFound) + " nicht gefunden";
+    if (open > 0) text += separator + juce::String(open) + uiText(" ohne bekannte TONE3000-Seite");
+    return text;
+}
+
+juce::File MainComponent::tone3000SessionFile()
+{
+    return audioEngine.appSettings().settingsFile().getSiblingFile("tone3000-session.json");
+}
+
+void MainComponent::setTone3000Session(const tone3000::Session& session)
+{
+    tone3000Session = session;
+    if (session.signedIn())
+        tone3000SessionFile().replaceWithText(juce::JSON::toString(session.toJson()));
+    else
+        tone3000SessionFile().deleteFile();
+    ampImageFetcher.setAccount(tone3000::clientId(), tone3000Session);
+    shownAmpImageState.clear();
+    refreshAmpImage();
+}
+
+void MainComponent::connectTone3000()
+{
+    const auto client = tone3000::clientId();
+    if (client.isEmpty())
+        return;
+    status.setText(uiText("TONE3000: Anmeldung wird vorbereitet …"), juce::dontSendNotification);
+    tone3000SignIn.start(client);
+}
+
+void MainComponent::tone3000SignInChanged()
+{
+    switch (tone3000SignIn.state())
+    {
+        case Tone3000SignIn::State::waitingForUser:
+        {
+            const auto code = tone3000SignIn.code();
+            juce::URL(code.verificationUriComplete).launchInDefaultBrowser();
+            tone3000Prompt = std::make_unique<juce::AlertWindow>(uiText("Mit TONE3000 verbinden"),
+                uiText("Im Browser öffnet sich ") + code.verificationUri + uiText(". Melde dich dort an und bestätige diesen Code:\n\n")
+                    + code.userCode + uiText("\n\nJamFoundry wartet, bis du bestätigt hast, und sucht dann die fehlenden Amp-Bilder."),
+                juce::MessageBoxIconType::InfoIcon, this);
+            tone3000Prompt->addButton("Abbrechen", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+            tone3000Prompt->enterModalState(true, juce::ModalCallbackFunction::create([self = juce::Component::SafePointer<MainComponent>(this)](int)
+            {
+                // Closed by the user: the sign-in is over. (Closed by the app: the state has moved on already.)
+                if (self != nullptr && self->tone3000SignIn.state() == Tone3000SignIn::State::waitingForUser)
+                {
+                    self->tone3000SignIn.cancel();
+                    self->status.setText(uiText("TONE3000: Anmeldung abgebrochen."), juce::dontSendNotification);
+                }
+            }), false);
+            break;
+        }
+        case Tone3000SignIn::State::signedIn:
+            tone3000Prompt.reset();
+            setTone3000Session(tone3000SignIn.session());
+            status.setText(uiText("Mit TONE3000 verbunden. Fehlende Amp-Bilder werden gesucht …"), juce::dontSendNotification);
+            // What was not found without the search gets its second chance now.
+            ampImages.forgetNotFound();
+            ampImagesUnreachable.clear();
+            startAmpImageLookup(true);
+            break;
+        case Tone3000SignIn::State::failed:
+        {
+            tone3000Prompt.reset();
+            const auto error = tone3000SignIn.error();
+            status.setText(uiText("TONE3000: ") + (error == "denied" ? uiText("Die Anmeldung wurde abgelehnt.")
+                                                   : error == "expired" ? uiText("Der Code ist abgelaufen. Bitte noch einmal verbinden.")
+                                                                        : uiText("Anmeldung fehlgeschlagen: ") + error),
+                           juce::dontSendNotification);
+            break;
+        }
+        case Tone3000SignIn::State::idle:
+        case Tone3000SignIn::State::starting:
+            break;
     }
 }
 

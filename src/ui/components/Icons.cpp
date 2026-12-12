@@ -233,6 +233,27 @@ IconPaths makePaths(Icon icon)
             s.lineTo(15.0f, 12.0f);
             s.lineTo(9.0f, 18.0f);
             break;
+        case Icon::amp:
+            // An amp head: cabinet with a handle, the panel line and three knobs.
+            s.addRoundedRectangle(3.0f, 7.0f, 18.0f, 12.0f, 2.0f);
+            s.startNewSubPath(9.0f, 7.0f);
+            s.lineTo(9.0f, 5.0f);
+            s.lineTo(15.0f, 5.0f);
+            s.lineTo(15.0f, 7.0f);
+            s.startNewSubPath(3.0f, 14.0f);
+            s.lineTo(21.0f, 14.0f);
+            for (const auto x : { 7.5f, 12.0f, 16.5f })
+                f.addEllipse(x - 1.1f, 15.4f, 2.2f, 2.2f);
+            break;
+        case Icon::collapse:
+            // Two corners pointing at each other: make it small again.
+            s.startNewSubPath(14.0f, 5.0f);
+            s.lineTo(14.0f, 10.0f);
+            s.lineTo(19.0f, 10.0f);
+            s.startNewSubPath(10.0f, 19.0f);
+            s.lineTo(10.0f, 14.0f);
+            s.lineTo(5.0f, 14.0f);
+            break;
     }
     return p;
 }

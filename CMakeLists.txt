@@ -19,6 +19,10 @@ endif()
 
 add_subdirectory(third_party/JUCE)
 
+# The app's publishable key for the TONE3000 API (tone3000.com, account settings). It only
+# identifies the app and may be public. Empty: the picture search for own models is not offered.
+set(JAMFOUNDRY_TONE3000_CLIENT_ID "" CACHE STRING "TONE3000 publishable key (client_id) of this app")
+
 # NeuralAmpModelerCore currently exposes source files and tools, rather than a
 # consumer library target. Keep this integration local and explicit so its API
 # can be updated independently of the app's DSP architecture.
@@ -109,6 +113,15 @@ juce_add_gui_app(JamFoundry
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon-small.png"
 )
 
+# JUCE switches its HTTPS client off on Linux unless libcurl is linked at build time (NEEDS_CURL).
+# The app loads libcurl when the first request is made instead, so it still starts without it:
+# take JUCE's "off" away here; the app's own definitions below switch it on.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    get_target_property(jamfoundry_definitions JamFoundry COMPILE_DEFINITIONS)
+    list(FILTER jamfoundry_definitions EXCLUDE REGEX "^JUCE_USE_CURL=")
+    set_target_properties(JamFoundry PROPERTIES COMPILE_DEFINITIONS "${jamfoundry_definitions}")
+endif()
+
 target_sources(JamFoundry PRIVATE
     src/Main.cpp
     src/audio/AudioEngine.cpp
@@ -152,6 +165,12 @@ target_sources(JamFoundry PRIVATE
     src/library/IRLibrary.h
     src/library/CuratedAmpLibrary.cpp
     src/library/RigLibrary.cpp
+    src/library/AmpImageStore.cpp
+    src/library/AmpImageStore.h
+    src/library/Tone3000.cpp
+    src/library/Tone3000.h
+    src/library/AmpImageFetcher.cpp
+    src/library/AmpImageFetcher.h
     src/library/CuratedAmpLibrary.h
     src/presets/PresetManager.cpp
     src/presets/PresetManager.h
@@ -196,6 +215,8 @@ target_sources(JamFoundry PRIVATE
     src/ui/rig/ChainBlocks.cpp
     src/ui/rig/ChainBlocks.h
     src/ui/rig/SignalChainStrip.cpp
+    src/ui/rig/AmpImagePanel.cpp
+    src/ui/rig/AmpImagePanel.h
     src/ui/rig/SignalChainStrip.h
     src/ui/shortcuts/Shortcuts.cpp
     src/ui/shortcuts/Shortcuts.h
@@ -252,7 +273,11 @@ target_compile_definitions(JamFoundry PRIVATE
     $<$<PLATFORM_ID:Linux>:JUCE_ALSA=1>
     $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
+    # Amp pictures come over HTTPS. Windows uses WinINet; Linux needs libcurl, loaded when the
+    # first request is made, so the app still starts where libcurl is missing.
+    $<IF:$<PLATFORM_ID:Linux>,JUCE_USE_CURL=1,JUCE_USE_CURL=0>
+    $<$<PLATFORM_ID:Linux>:JUCE_LOAD_CURL_SYMBOLS_LAZILY=1>
+    JAMFOUNDRY_TONE3000_CLIENT_ID="${JAMFOUNDRY_TONE3000_CLIENT_ID}"
     JUCE_MODAL_LOOPS_PERMITTED=1
     NAM_ENABLE_A2_FAST
     NAM_SAMPLE_FLOAT
@@ -304,6 +329,10 @@ if (JAMFOUNDRY_BUILD_TESTS)
         src/library/LibraryManager.cpp
         src/library/ModelFolder.cpp
         src/library/CuratedAmpLibrary.cpp
+        src/library/AmpImageStore.cpp
+        src/library/Tone3000.cpp
+        src/library/AmpImageFetcher.cpp
+        tests/AmpImageTests.cpp
         src/presets/PresetManager.cpp
         src/playback/FilePlayer.cpp
         src/playback/Recorder.cpp

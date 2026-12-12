@@ -23,6 +23,10 @@ arrangement view. The interface is in German.
   chains in the arrangement use the same editor. A plugin manager imports single `.vst3` files,
   adds search folders, hides plugins and lists the ones that failed to load. Bundled: the **Ton Tuner** tuner plugin (VST3, also for other hosts), BYOD, Valhalla Supermassive, Freq Echo and Space Modulator, Dragonfly Hall/Room/Plate Reverb and Early Reflections, and the official **TONE3000** NAM plugin (A2 captures straight from the TONE3000 library)
 - Presets with A/B, complete rigs
+- Optional **picture of the selected amp**: the small picture beside AMP unfolds into the amp card
+  and the controls rearrange around it. Pictures come from the amps' public TONE3000 pages, are
+  fetched once at start and kept on the computer; an amp without a picture is remembered and only
+  looked up again on request (Einstellungen → Amp-Bilder). A right-click sets an own picture
 - ASIO first, WASAPI exclusive as fallback; meters, latency and CPU diagnostics
 
 **Arrangement (multitrack)**
@@ -121,10 +125,16 @@ On Linux (Ubuntu 22.04 or newer):
 
 ```sh
 sudo apt install ninja-build libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev \
-  libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libgl1-mesa-dev
+  libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
+
+Amp pictures need no key for amps with a known TONE3000 page (all bundled ones that have a
+picture there). Searching TONE3000 for other models goes through its API and needs an app key from
+a TONE3000 account: configure with `-DJAMFOUNDRY_TONE3000_CLIENT_ID=<publishable key>` or set the
+environment variable of the same name; the settings then offer the one-time sign-in. On Linux the
+pictures are loaded with libcurl, which is opened at run time (`libcurl.so.4`).
 
 Every push runs [.github/workflows/release-windows.yml](.github/workflows/release-windows.yml):
 it builds with MSVC, runs the tests and packs the portable ZIP and the Inno Setup installer
