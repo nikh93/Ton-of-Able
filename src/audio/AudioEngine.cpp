@@ -354,6 +354,11 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
         const int previous;
     } scope(callbacksInFlight);
     crashlog::setAudioStage("callback entry");
+    // Signals that ring out (filters, envelopes, reverb tails) end in subnormal
+    // numbers, which the CPU computes many times slower: an amp model fed with
+    // them costs several times its normal load. Flush them to zero in everything
+    // this callback runs, hosted plugins included.
+    const juce::ScopedNoDenormals noDenormals;
 
     if (scope.previous > 0 && ! concurrentCallbackLogged.exchange(true))
         logger.logRealtime(Logger::Level::error, "[Device] two audio callbacks run at the same time (e.g. an old driver thread still active)");

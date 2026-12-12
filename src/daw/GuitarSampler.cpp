@@ -294,6 +294,7 @@ void GuitarSampler::render(const DrumEvent* events, int numEvents, float* left, 
         for (; next < numEvents && events[next].offset <= sample; ++next)
             apply(events[next]);
         float sum = 0.0f;
+        bool sounding = false;
         for (auto& voice : voices)
         {
             if (voice.sample == nullptr)
@@ -304,6 +305,7 @@ void GuitarSampler::render(const DrumEvent* events, int numEvents, float* left, 
                 voice.sample = nullptr;
                 continue;
             }
+            sounding = true;
             auto value = interpolate(source, voice.position);
             voice.position += voice.increment;
             if (voice.muted)
@@ -322,7 +324,13 @@ void GuitarSampler::render(const DrumEvent* events, int numEvents, float* left, 
                 voice.sample = nullptr;
         }
         if (filtered)
+        {
             sum = pickup.process(sum, pickup1, pickup2);
+            // After the last note the filter rings out into subnormal numbers and would
+            // stay there for good: an amp model behind it then costs several times as much.
+            if (! sounding && std::abs(sum) < 1.0e-12f)
+                sum = pickup1 = pickup2 = 0.0f;
+        }
         left[sample] = sum;
         right[sample] = sum;
     }

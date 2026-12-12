@@ -125,6 +125,15 @@ public:
                 render(*sampler, { { 0, allNotesOffNote, 0 } }, 4800);
             }
 
+            {
+                // After the last note the sampler is exactly silent: numbers too small to hear
+                // (subnormals) would make an amp model behind it cost several times as much.
+                render(*sampler, { { 0, static_cast<juce::uint8>(note), 110 } }, 9600);
+                render(*sampler, { { 0, allNotesOffNote, 0 } }, 96000);
+                const auto rest = render(*sampler, {}, 4800);
+                expect(std::all_of(rest.begin(), rest.end(), [](float value) { return value == 0.0f; }), "the sampler does not fall silent");
+            }
+
             // An open note rings, a palm-muted one is gone after a quarter of a second.
             const auto open = render(*sampler, { { 0, static_cast<juce::uint8>(note), 110 } }, 24000);
             render(*sampler, { { 0, allNotesOffNote, 0 } }, 4800);

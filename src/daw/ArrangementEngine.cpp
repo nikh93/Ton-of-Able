@@ -809,6 +809,7 @@ void ArrangementEngine::renderClick(juce::int64 position, float* outLeft, float*
 void ArrangementEngine::renderOffline(const Snapshot& snapshot, juce::int64 start, int numSamples, float* left, float* right,
                                       juce::AudioBuffer<float>& scratch, const OfflineRender& options)
 {
+    const juce::ScopedNoDenormals noDenormals; // as in the audio callback, so the render sounds the same and stays fast
     juce::FloatVectorOperations::clear(left, numSamples);
     juce::FloatVectorOperations::clear(right, numSamples);
     // 0/1 track, 2/3 instrument, 4 mono for the chains, then one stereo pair per return.

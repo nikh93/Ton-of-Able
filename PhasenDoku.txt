@@ -99,3 +99,12 @@ Phase 63 abgeschlossen – Kabelmessung weckt stumm geschaltete Ausgänge
 - Geprüft unter Windows: Build und Tests, --setup-preview; die Wirkung des Rauschens am echten iRig HD X mit einem eigenen Testskript (Messtöne kommen mit Rauschen voll an, ohne gar nicht).
 - Die Messung in der App am iRig HD X mit ASIO4ALL hat der Nutzer bestätigt.
 - Nicht geprüft: andere Interfaces.
+
+Phase 64 abgeschlossen – Knackser nach dem Stoppen einer Band behoben
+- Mit Band-Gitarren im Arrangement stieg die Rechenlast nach dem Stoppen (und in Pausen der Gitarren) auf ein Mehrfaches; auf schwächeren Rechnern knackte der Ton dann dauerhaft, auch bei größerem Puffer.
+- Ursache: Der Gitarren-Sampler lieferte nach dem letzten Ton endlos unhörbar kleine Zahlen, mit denen der Prozessor sehr langsam rechnet; das Amp-Modell dahinter kostete damit ein Mehrfaches.
+- Der Sampler ist nach dem Ausklingen jetzt wirklich still, und der gesamte Audiopfad (Rig, Spurketten, Plugins, Export und Einfrieren) rechnet solche Zahlen zu null.
+- Am Klang ändert sich nichts.
+- Grenzen: Jede Spur mit eigenem Amp rechnet weiter auf demselben Prozessorkern, auch stumm geschaltet und im Stillstand; viele Amp-Spuren können einen schwachen Rechner weiter überlasten – Einfrieren entlastet. Die Anzeige „Aussetzer“ zählt echte Überlastungen noch nicht.
+- Geprüft unter Linux: Build und Tests; Messung einer Band-Gitarrenspur mit Amp und Box vor und nach dem Stoppen, mit und ohne Korrektur.
+- Nicht geprüft: Windows-Build, der Rechner, auf dem das Problem auftrat.
