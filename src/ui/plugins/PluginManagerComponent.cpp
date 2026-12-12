@@ -277,11 +277,11 @@ void PluginManagerComponent::paintCell(juce::Graphics& g, int rowNumber, int col
     {
         const auto box = juce::Rectangle<float>(14.0f, 14.0f).withCentre(area.toFloat().getCentre());
         g.setColour(Theme::outline().withAlpha(0.4f));
-        g.drawRoundedRectangle(box, 3.0f, 1.2f);
+        AmberTheme::strokeRounded(g, box, 3.0f, 1.2f);
         if (! hidden)
         {
             g.setColour(Theme::amber());
-            g.fillRoundedRectangle(box.reduced(3.0f), 2.0f);
+            AmberTheme::fillRounded(g, box.reduced(3.0f), 2.0f);
         }
         return;
     }

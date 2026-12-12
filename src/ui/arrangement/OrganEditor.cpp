@@ -63,9 +63,9 @@ void DrawbarBank::set(int bar, int value)
 void DrawbarBank::paint(juce::Graphics& g)
 {
     g.setColour(Theme::well());
-    g.fillRoundedRectangle(0.0f, captionHeight, static_cast<float>(getWidth()), static_cast<float>(getHeight()) - captionHeight, 6.0f);
+    AmberTheme::fillRounded(g, juce::Rectangle<float>(0.0f, captionHeight, static_cast<float>(getWidth()), static_cast<float>(getHeight()) - captionHeight), 6.0f);
     g.setColour(Theme::outline());
-    g.drawRoundedRectangle(0.5f, captionHeight + 0.5f, static_cast<float>(getWidth()) - 1.0f, static_cast<float>(getHeight()) - captionHeight - 1.0f, 6.0f, 1.0f);
+    AmberTheme::strokeRounded(g, juce::Rectangle<float>(0.5f, captionHeight + 0.5f, static_cast<float>(getWidth()) - 1.0f, static_cast<float>(getHeight()) - captionHeight - 1.0f), 6.0f, 1.0f);
     for (int bar = 0; bar < 9; ++bar)
     {
         const auto area = column(bar);
@@ -92,9 +92,9 @@ void DrawbarBank::paint(juce::Graphics& g)
         }
         const auto colour = knobColour(bar);
         g.setColour(colour);
-        g.fillRoundedRectangle(knob, 4.0f);
+        AmberTheme::fillRounded(g, knob, 4.0f);
         g.setColour(dragged == bar ? Theme::amber() : juce::Colours::white.withAlpha(0.22f));
-        g.drawRoundedRectangle(knob.reduced(0.5f), 4.0f, dragged == bar ? 1.6f : 1.0f);
+        AmberTheme::strokeRounded(g, knob.reduced(0.5f), 4.0f, dragged == bar ? 1.6f : 1.0f);
         g.setColour(colour.getPerceivedBrightness() > 0.5f ? juce::Colour { 0xff1d1409 } : juce::Colour { 0xfff2eadf });
         g.setFont(Theme::font(13.0f, true));
         g.drawText(juce::String(value), knob, juce::Justification::centred);

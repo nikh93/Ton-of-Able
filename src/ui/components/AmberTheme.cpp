@@ -29,6 +29,71 @@ juce::Font AmberTheme::captionFont(float height)
     return font(height, true).withExtraKerningFactor(0.09f);
 }
 
+juce::Path AmberTheme::roundedShape(juce::Rectangle<float> r, float radius, bool topLeft, bool topRight, bool bottomLeft, bool bottomRight)
+{
+    juce::Path path;
+    const auto limit = std::min(r.getWidth(), r.getHeight()) * 0.5f;
+    radius = std::clamp(radius, 0.0f, limit);
+    if (radius <= 0.0f)
+    {
+        path.addRectangle(r);
+        return path;
+    }
+    // Figma's corner smoothing: the corner leaves the edge with a cubic, turns
+    // through a shorter circular arc and joins the next edge with a mirrored
+    // cubic, so the curvature rises from zero instead of jumping to 1/radius.
+    const auto smoothing = std::clamp(std::min(cornerSmoothing, limit / radius - 1.0f), 0.0f, 1.0f);
+    const auto p = (1.0f + smoothing) * radius;
+    const auto toRadians = juce::MathConstants<float>::pi / 180.0f;
+    const auto arcDegrees = 90.0f * (1.0f - smoothing);
+    const auto arcLength = std::sin(arcDegrees * 0.5f * toRadians) * radius * juce::MathConstants<float>::sqrt2;
+    const auto alpha = (90.0f - arcDegrees) * 0.5f;
+    const auto beta = 45.0f * smoothing;
+    const auto c = radius * std::tan(alpha * 0.5f * toRadians) * std::cos(beta * toRadians);
+    const auto d = c * std::tan(beta * toRadians);
+    const auto b = (p - arcLength - c - d) / 3.0f;
+    const auto a = 2.0f * b;
+    // The arc as one cubic: control arms of 4/3 tan(angle / 4) along its end tangents.
+    const auto arm = 4.0f / 3.0f * std::tan(arcDegrees * 0.25f * toRadians) * radius;
+    const auto tangentLength = std::hypot(c, d);
+    const auto tx = tangentLength > 0.0f ? c / tangentLength : 1.0f;
+    const auto ty = tangentLength > 0.0f ? d / tangentLength : 0.0f;
+
+    // Each corner in its own frame: u runs along the incoming edge, v along the outgoing one.
+    using P = juce::Point<float>;
+    const auto corner = [&](P at, P u, P v, bool round, bool first)
+    {
+        const auto local = [&](float x, float y) { return at - u * p + u * x + v * y; };
+        if (! round)
+        {
+            first ? path.startNewSubPath(at) : path.lineTo(at);
+            return;
+        }
+        first ? path.startNewSubPath(local(0.0f, 0.0f)) : path.lineTo(local(0.0f, 0.0f));
+        const auto arcStart = P(a + b + c, d);
+        const auto arcEnd = arcStart + P(arcLength, arcLength);
+        path.cubicTo(local(a, 0.0f), local(a + b, 0.0f), local(arcStart.x, arcStart.y));
+        path.cubicTo(local(arcStart.x + tx * arm, arcStart.y + ty * arm), local(arcEnd.x - ty * arm, arcEnd.y - tx * arm), local(arcEnd.x, arcEnd.y));
+        path.cubicTo(local(arcEnd.x + d, arcEnd.y + c), local(arcEnd.x + d, arcEnd.y + b + c), local(p, p));
+    };
+    corner(r.getTopRight(), { 1.0f, 0.0f }, { 0.0f, 1.0f }, topRight, true);
+    corner(r.getBottomRight(), { 0.0f, 1.0f }, { -1.0f, 0.0f }, bottomRight, false);
+    corner(r.getBottomLeft(), { -1.0f, 0.0f }, { 0.0f, -1.0f }, bottomLeft, false);
+    corner(r.getTopLeft(), { 0.0f, -1.0f }, { 1.0f, 0.0f }, topLeft, false);
+    path.closeSubPath();
+    return path;
+}
+
+void Theme::fillRounded(juce::Graphics& g, juce::Rectangle<float> r, float radius)
+{
+    g.fillPath(roundedShape(r, radius));
+}
+
+void Theme::strokeRounded(juce::Graphics& g, juce::Rectangle<float> r, float radius, float thickness)
+{
+    g.strokePath(roundedShape(r, radius), juce::PathStrokeType(thickness));
+}
+
 void AmberTheme::fillBackdrop(juce::Graphics& g, juce::Rectangle<int> area)
 {
     g.setGradientFill(vertical(juce::Colour(0xff171513), background(), area.toFloat()));
@@ -40,38 +105,38 @@ void AmberTheme::drawCard(juce::Graphics& g, juce::Rectangle<float> r, float rad
     if (shadow)
         juce::DropShadow(juce::Colours::black.withAlpha(0.42f), 18, { 0, 6 }).drawForRectangle(g, r.reduced(4.0f, 2.0f).toNearestInt());
     g.setGradientFill(vertical(surface().brighter(0.045f), surface().darker(0.06f), r));
-    g.fillRoundedRectangle(r, radius);
+    Theme::fillRounded(g, r, radius);
     // A faint light along the top edge gives the card its thickness.
     {
         juce::Graphics::ScopedSaveState state(g);
-        g.reduceClipRegion(r.withHeight(radius).toNearestInt());
+        g.reduceClipRegion(r.withHeight(radius * (1.0f + cornerSmoothing)).toNearestInt());
         g.setColour(juce::Colours::white.withAlpha(0.09f));
-        g.drawRoundedRectangle(r.reduced(0.5f), radius, 1.0f);
+        Theme::strokeRounded(g, r.reduced(0.5f), radius, 1.0f);
     }
     g.setColour(juce::Colours::white.withAlpha(0.055f));
-    g.drawRoundedRectangle(r.reduced(0.5f), radius, 1.0f);
+    Theme::strokeRounded(g, r.reduced(0.5f), radius, 1.0f);
 }
 
 void AmberTheme::drawInsetCard(juce::Graphics& g, juce::Rectangle<float> r, float radius, bool active)
 {
     g.setGradientFill(vertical(surfaceRaised().brighter(active ? 0.05f : 0.0f), surfaceRaised().darker(0.08f), r));
-    g.fillRoundedRectangle(r, radius);
+    Theme::fillRounded(g, r, radius);
     g.setColour(active ? amber().withAlpha(0.42f) : juce::Colours::white.withAlpha(0.065f));
-    g.drawRoundedRectangle(r.reduced(0.5f), radius, 1.0f);
+    Theme::strokeRounded(g, r.reduced(0.5f), radius, 1.0f);
 }
 
 void AmberTheme::drawWell(juce::Graphics& g, juce::Rectangle<float> r, float radius)
 {
     g.setColour(well());
-    g.fillRoundedRectangle(r, radius);
+    Theme::fillRounded(g, r, radius);
     // Dark above, light below: the area reads as sunk into the surface.
     g.setColour(juce::Colours::black.withAlpha(0.55f));
-    g.drawRoundedRectangle(r.reduced(0.5f), radius, 1.0f);
+    Theme::strokeRounded(g, r.reduced(0.5f), radius, 1.0f);
     {
         juce::Graphics::ScopedSaveState state(g);
-        g.reduceClipRegion(r.withTop(r.getBottom() - radius).toNearestInt());
+        g.reduceClipRegion(r.withTop(r.getBottom() - radius * (1.0f + cornerSmoothing)).toNearestInt());
         g.setColour(juce::Colours::white.withAlpha(0.07f));
-        g.drawRoundedRectangle(r.reduced(0.5f), radius, 1.0f);
+        Theme::strokeRounded(g, r.reduced(0.5f), radius, 1.0f);
     }
 }
 
@@ -133,10 +198,7 @@ juce::Path StudioLookAndFeel::controlShape(juce::Rectangle<float> r, float radiu
     const auto right = (connectedEdges & juce::Button::ConnectedOnRight) == 0;
     const auto top = (connectedEdges & juce::Button::ConnectedOnTop) == 0;
     const auto bottom = (connectedEdges & juce::Button::ConnectedOnBottom) == 0;
-    juce::Path path;
-    path.addRoundedRectangle(r.getX(), r.getY(), r.getWidth(), r.getHeight(), radius, radius,
-                             left && top, right && top, left && bottom, right && bottom);
-    return path;
+    return Theme::roundedShape(r, radius, left && top, right && top, left && bottom, right && bottom);
 }
 
 void StudioLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down)
@@ -289,9 +351,9 @@ void StudioLookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int wi
     const auto track = horizontal ? area.withSizeKeepingCentre(area.getWidth(), thickness)
                                   : area.withSizeKeepingCentre(thickness, area.getHeight());
     g.setColour(juce::Colours::black.withAlpha(0.55f));
-    g.fillRoundedRectangle(track.expanded(1.0f), thickness * 0.5f + 1.0f);
+    Theme::fillRounded(g, track.expanded(1.0f), thickness * 0.5f + 1.0f);
     g.setColour(juce::Colour(0xff2a2521));
-    g.fillRoundedRectangle(track, thickness * 0.5f);
+    Theme::fillRounded(g, track, thickness * 0.5f);
 
     const auto accent = slider.isEnabled() ? slider.findColour(juce::Slider::trackColourId, true) : Theme::subduedText().withAlpha(0.4f);
     // Bipolar ranges (EQ gain) fill from zero, the others from the minimum.
@@ -303,7 +365,7 @@ void StudioLookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int wi
                             : track.withTop(std::min(zero, position)).withBottom(std::max(zero, position));
     }
     g.setColour(accent);
-    g.fillRoundedRectangle(filled, thickness * 0.5f);
+    Theme::fillRounded(g, filled, thickness * 0.5f);
 
     const auto centre = horizontal ? juce::Point<float>(position, track.getCentreY()) : juce::Point<float>(track.getCentreX(), position);
     const auto thumb = juce::Rectangle<float>(14.0f, 14.0f).withCentre(centre);
@@ -323,9 +385,9 @@ void StudioLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, b
     const auto over = box.isMouseOver(true) && box.isEnabled();
     const auto fill = box.findColour(juce::ComboBox::backgroundColourId).brighter(over ? 0.1f : 0.0f).darker(down ? 0.15f : 0.0f);
     g.setGradientFill(vertical(fill, fill.darker(0.12f), bounds));
-    g.fillRoundedRectangle(bounds, radius);
+    Theme::fillRounded(g, bounds, radius);
     g.setColour(box.hasKeyboardFocus(true) || over ? Theme::amber().withAlpha(0.55f) : juce::Colours::white.withAlpha(0.09f));
-    g.drawRoundedRectangle(bounds, radius, 1.0f);
+    Theme::strokeRounded(g, bounds, radius, 1.0f);
 
     const auto arrow = juce::Rectangle<float>(static_cast<float>(width) - 21.0f, 0.0f, 12.0f, static_cast<float>(height));
     juce::Path chevron;
@@ -358,9 +420,9 @@ void StudioLookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, in
 {
     const auto bounds = juce::Rectangle<int>(width, height).toFloat();
     g.setColour(juce::Colour(0xff26221e));
-    g.fillRoundedRectangle(bounds, 9.0f);
+    Theme::fillRounded(g, bounds, 9.0f);
     g.setColour(juce::Colours::white.withAlpha(0.12f));
-    g.drawRoundedRectangle(bounds.reduced(0.5f), 9.0f, 1.0f);
+    Theme::strokeRounded(g, bounds.reduced(0.5f), 9.0f, 1.0f);
 }
 
 void StudioLookAndFeel::getIdealPopupMenuItemSize(const juce::String& text, bool isSeparator, int standardMenuItemHeight, int& idealWidth, int& idealHeight)
@@ -400,7 +462,7 @@ void StudioLookAndFeel::drawPopupMenuItem(juce::Graphics& g, const juce::Rectang
     if (highlighted)
     {
         g.setColour(Theme::amber().withAlpha(0.2f));
-        g.fillRoundedRectangle(row.toFloat(), 6.0f);
+        Theme::fillRounded(g, row.toFloat(), 6.0f);
     }
     auto colour = textColourToUse != nullptr ? *textColourToUse : findColour(juce::PopupMenu::textColourId);
     if (highlighted)
@@ -477,7 +539,7 @@ void StudioLookAndFeel::drawScrollbar(juce::Graphics& g, juce::ScrollBar& bar, i
     const auto r = thumb.toFloat().reduced(inset);
     auto colour = bar.findColour(juce::ScrollBar::thumbColourId);
     g.setColour(down ? colour.brighter(0.3f) : over ? colour.brighter(0.15f) : colour);
-    g.fillRoundedRectangle(r, std::min(r.getWidth(), r.getHeight()) * 0.5f);
+    Theme::fillRounded(g, r, std::min(r.getWidth(), r.getHeight()) * 0.5f);
 }
 
 juce::Rectangle<int> StudioLookAndFeel::getTooltipBounds(const juce::String& tipText, juce::Point<int> screenPos, juce::Rectangle<int> parentArea)
@@ -497,9 +559,9 @@ void StudioLookAndFeel::drawTooltip(juce::Graphics& g, const juce::String& tipTe
 {
     const auto bounds = juce::Rectangle<int>(width, height).toFloat();
     g.setColour(juce::Colour(0xff2b2622));
-    g.fillRoundedRectangle(bounds, 7.0f);
+    Theme::fillRounded(g, bounds, 7.0f);
     g.setColour(juce::Colours::white.withAlpha(0.16f));
-    g.drawRoundedRectangle(bounds.reduced(0.5f), 7.0f, 1.0f);
+    Theme::strokeRounded(g, bounds.reduced(0.5f), 7.0f, 1.0f);
     juce::AttributedString text;
     text.append(tipText, Theme::font(13.5f), Theme::text());
     juce::TextLayout layout;
@@ -515,9 +577,9 @@ void StudioLookAndFeel::drawTickBox(juce::Graphics& g, juce::Component& componen
         g.setGradientFill(vertical(Theme::amber().brighter(0.12f), Theme::amber().darker(0.1f), box));
     else
         g.setColour(Theme::well());
-    g.fillRoundedRectangle(box, 4.5f);
+    Theme::fillRounded(g, box, 4.5f);
     g.setColour(ticked ? Theme::amber().brighter(0.3f).withAlpha(0.7f) : juce::Colours::white.withAlpha(over ? 0.38f : 0.2f));
-    g.drawRoundedRectangle(box.reduced(0.5f), 4.5f, 1.0f);
+    Theme::strokeRounded(g, box.reduced(0.5f), 4.5f, 1.0f);
     if (ticked)
     {
         juce::Path tick;
@@ -533,7 +595,7 @@ void StudioLookAndFeel::drawTickBox(juce::Graphics& g, juce::Component& componen
 void StudioLookAndFeel::fillTextEditorBackground(juce::Graphics& g, int width, int height, juce::TextEditor& editor)
 {
     g.setColour(editor.findColour(juce::TextEditor::backgroundColourId));
-    g.fillRoundedRectangle(juce::Rectangle<int>(width, height).toFloat(), 6.0f);
+    Theme::fillRounded(g, juce::Rectangle<int>(width, height).toFloat(), 6.0f);
 }
 
 void StudioLookAndFeel::drawTextEditorOutline(juce::Graphics& g, int width, int height, juce::TextEditor& editor)
@@ -542,7 +604,7 @@ void StudioLookAndFeel::drawTextEditorOutline(juce::Graphics& g, int width, int 
         return;
     const auto focused = editor.hasKeyboardFocus(true) && ! editor.isReadOnly();
     g.setColour(focused ? Theme::amber().withAlpha(0.7f) : juce::Colours::white.withAlpha(0.1f));
-    g.drawRoundedRectangle(juce::Rectangle<int>(width, height).toFloat().reduced(0.5f), 6.0f, focused ? 1.5f : 1.0f);
+    Theme::strokeRounded(g, juce::Rectangle<int>(width, height).toFloat().reduced(0.5f), 6.0f, focused ? 1.5f : 1.0f);
 }
 
 void StudioLookAndFeel::drawProgressBar(juce::Graphics& g, juce::ProgressBar& bar, int width, int height, double progress, const juce::String& textToShow)
@@ -555,7 +617,7 @@ void StudioLookAndFeel::drawProgressBar(juce::Graphics& g, juce::ProgressBar& ba
     {
         juce::Graphics::ScopedSaveState state(g);
         juce::Path clip;
-        clip.addRoundedRectangle(bounds.reduced(1.0f), radius);
+        clip = Theme::roundedShape(bounds.reduced(1.0f), radius);
         g.reduceClipRegion(clip);
         const auto filled = bounds.withWidth(bounds.getWidth() * static_cast<float>(progress));
         g.setGradientFill(vertical(foreground.brighter(0.12f), foreground.darker(0.12f), filled));
@@ -568,7 +630,7 @@ void StudioLookAndFeel::drawProgressBar(juce::Graphics& g, juce::ProgressBar& ba
         const auto band = bounds.withWidth(bounds.getWidth() * 0.3f).withX(bounds.getX() + (bounds.getWidth() * 1.3f) * phase - bounds.getWidth() * 0.3f);
         juce::Graphics::ScopedSaveState state(g);
         juce::Path clip;
-        clip.addRoundedRectangle(bounds.reduced(1.0f), radius);
+        clip = Theme::roundedShape(bounds.reduced(1.0f), radius);
         g.reduceClipRegion(clip);
         g.setColour(foreground.withAlpha(0.8f));
         g.fillRect(band);
@@ -590,9 +652,9 @@ void StudioLookAndFeel::drawAlertBox(juce::Graphics& g, juce::AlertWindow& alert
 {
     const auto bounds = alert.getLocalBounds().toFloat();
     g.setGradientFill(vertical(Theme::surfaceRaised(), Theme::surface(), bounds));
-    g.fillRoundedRectangle(bounds, 10.0f);
+    Theme::fillRounded(g, bounds, 10.0f);
     g.setColour(juce::Colours::white.withAlpha(0.14f));
-    g.drawRoundedRectangle(bounds.reduced(0.5f), 10.0f, 1.0f);
+    Theme::strokeRounded(g, bounds.reduced(0.5f), 10.0f, 1.0f);
     // A quiet badge instead of the stock icons; the text keeps JUCE's layout (80 px icon column).
     juce::ignoreUnused(textArea);
     const auto type = alert.getAlertType();

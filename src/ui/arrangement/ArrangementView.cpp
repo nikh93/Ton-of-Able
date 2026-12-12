@@ -658,9 +658,9 @@ void ArrangementView::paint(juce::Graphics& g)
     {
         const auto display = displayArea.toFloat();
         g.setColour(Theme::well());
-        g.fillRoundedRectangle(display, 7.0f);
+        AmberTheme::fillRounded(g, display, 7.0f);
         g.setColour(juce::Colours::white.withAlpha(0.07f));
-        g.drawRoundedRectangle(display.reduced(0.5f), 7.0f, 1.0f);
+        AmberTheme::strokeRounded(g, display.reduced(0.5f), 7.0f, 1.0f);
         // Separators between position, tempo and time signature.
         g.setColour(juce::Colours::white.withAlpha(0.08f));
         for (auto* component : { static_cast<juce::Component*>(&bpmLabel), static_cast<juce::Component*>(&signature) })

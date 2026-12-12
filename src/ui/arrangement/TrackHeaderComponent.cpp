@@ -257,14 +257,14 @@ void TrackHeaderComponent::paint(juce::Graphics& g)
     // Level meter: a slim rounded bar along the right edge.
     auto meter = getLocalBounds().removeFromRight(9).reduced(3, 6).toFloat();
     g.setColour(Theme::well());
-    g.fillRoundedRectangle(meter, 1.5f);
+    AmberTheme::fillRounded(g, meter, 1.5f);
     const auto height = meter.getHeight() * meterLevel;
     if (height > 0.5f)
     {
         g.setGradientFill(juce::ColourGradient(juce::Colour(0xff6fbf73), 0.0f, meter.getBottom(), Theme::amber(), 0.0f, meter.getY(), false));
         if (meterLevel > 0.97f)
             g.setColour(Theme::record());
-        g.fillRoundedRectangle(meter.withTop(meter.getBottom() - height), 1.5f);
+        AmberTheme::fillRounded(g, meter.withTop(meter.getBottom() - height), 1.5f);
     }
 }
 

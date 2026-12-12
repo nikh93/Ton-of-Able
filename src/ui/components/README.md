@@ -11,6 +11,11 @@ surfaces (`drawCard`, `drawInsetCard`, `drawWell`, `drawCaption`, `drawLed`), th
 draws the controls, menus, call-outs and alerts. `useDarkTitleBar` gives a native window
 the dark system title bar (Windows).
 
+Corners are continuous-curvature (G2) rather than circular arcs: use `roundedShape`,
+`fillRounded` and `strokeRounded` instead of JUCE's `*RoundedRectangle` calls. A corner then
+starts `1 + cornerSmoothing` radii before the corner point; with nested shapes, keep the inner
+radius roughly the outer radius minus the gap between them.
+
 ## `HeaderControls`
 
 `SegmentedTabs` is the main navigation (a recessed pill with one raised segment);

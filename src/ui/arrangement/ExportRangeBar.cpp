@@ -74,7 +74,7 @@ void ExportRangeBar::paint(juce::Graphics& g)
         const auto x0 = toX(from), x1 = toX(to);
         const auto bar = juce::Rectangle<float>(x0, 3.0f, x1 - x0, static_cast<float>(getHeight()) - 6.0f);
         g.setColour(explicitRange ? rangeColour : rangeColour.withAlpha(0.35f));
-        g.fillRoundedRectangle(bar, 3.0f);
+        AmberTheme::fillRounded(g, bar, 3.0f);
         // Grips, as on the loop bar.
         g.setColour(juce::Colours::black.withAlpha(0.45f));
         if (bar.getWidth() > 12.0f)

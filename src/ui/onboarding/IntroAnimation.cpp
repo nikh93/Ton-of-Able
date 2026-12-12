@@ -158,13 +158,13 @@ void IntroAnimation::paintApp(juce::Graphics& g, double t) const
 
         // The panel's surface, then the real interface inside it.
         g.setColour(Theme::surface().withAlpha(0.35f + 0.65f * smooth(raw)));
-        g.fillRoundedRectangle(shape, Theme::cardRadius);
+        AmberTheme::fillRounded(g, shape, Theme::cardRadius);
         const auto content = smooth(unit(t, start + panelTime - 0.05, 0.55));
         if (arrived && content > 0.0f)
         {
             juce::Graphics::ScopedSaveState state(g);
             juce::Path clip;
-            clip.addRoundedRectangle(target.expanded(1.0f), Theme::cardRadius);
+            clip.addPath(AmberTheme::roundedShape(target.expanded(1.0f), Theme::cardRadius));
             g.reduceClipRegion(clip);
             drawApp(g, content);
         }
@@ -173,9 +173,9 @@ void IntroAnimation::paintApp(juce::Graphics& g, double t) const
         if (hot > 0.0f)
         {
             g.setColour(Theme::amber().withAlpha(0.12f * hot));
-            g.drawRoundedRectangle(shape.expanded(2.5f), Theme::cardRadius + 2.5f, 5.0f);
+            AmberTheme::strokeRounded(g, shape.expanded(2.5f), Theme::cardRadius + 2.5f, 5.0f);
             g.setColour(Theme::amberBright().interpolatedWith(juce::Colours::white, 0.35f * (1.0f - raw)).withAlpha(0.95f * hot));
-            g.drawRoundedRectangle(shape, Theme::cardRadius, 1.6f);
+            AmberTheme::strokeRounded(g, shape, Theme::cardRadius, 1.6f);
         }
     }
     // The card itself, until its last part has left.
@@ -183,7 +183,7 @@ void IntroAnimation::paintApp(juce::Graphics& g, double t) const
     if (cardGlow > 0.0f && ! source.isEmpty())
     {
         g.setColour(Theme::amberBright().withAlpha(0.9f * cardGlow * smooth(unit(t, 0.0, 0.35))));
-        g.drawRoundedRectangle(source, 14.0f, 1.8f);
+        AmberTheme::strokeRounded(g, source, 14.0f, 1.8f);
     }
 
     // At the end the whole window is exactly the app.

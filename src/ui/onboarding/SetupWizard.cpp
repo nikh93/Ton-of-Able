@@ -62,9 +62,9 @@ float drawPill(juce::Graphics& g, const juce::String& text, float x, float centr
     const auto width = juce::GlyphArrangement::getStringWidth(font, text) + 16.0f;
     const juce::Rectangle<float> pill(x, centreY - 10.0f, width, 20.0f);
     g.setColour(colour.withAlpha(strong ? 0.22f : 0.12f));
-    g.fillRoundedRectangle(pill, 10.0f);
+    AmberTheme::fillRounded(g, pill, 10.0f);
     g.setColour(colour.withAlpha(strong ? 0.55f : 0.3f));
-    g.drawRoundedRectangle(pill.reduced(0.5f), 9.5f, 1.0f);
+    AmberTheme::strokeRounded(g, pill.reduced(0.5f), 9.5f, 1.0f);
     g.setColour(strong ? colour.brighter(0.25f) : colour.interpolatedWith(Theme::text(), 0.35f));
     g.setFont(font);
     g.drawText(text, pill, juce::Justification::centred, false);
@@ -106,12 +106,12 @@ public:
             {
                 // The warm light of the button on the surface below.
                 g.setColour(Theme::amber().withAlpha(over ? 0.2f : 0.11f));
-                g.fillRoundedRectangle(bounds.expanded(3.0f).translated(0.0f, 2.0f), radius + 3.0f);
+                AmberTheme::fillRounded(g, bounds.expanded(3.0f).translated(0.0f, 2.0f), radius + 3.0f);
             }
             g.setGradientFill(juce::ColourGradient(fill.brighter(0.14f), 0.0f, bounds.getY(), fill.darker(0.1f), 0.0f, bounds.getBottom(), false));
-            g.fillRoundedRectangle(bounds.reduced(2.0f), radius);
+            AmberTheme::fillRounded(g, bounds.reduced(2.0f), radius);
             g.setColour(juce::Colours::white.withAlpha(enabled ? 0.3f : 0.06f));
-            g.drawRoundedRectangle(bounds.reduced(2.5f), radius, 1.0f);
+            AmberTheme::strokeRounded(g, bounds.reduced(2.5f), radius, 1.0f);
             g.setColour(enabled ? Theme::onText() : Theme::faintText());
             g.setFont(Theme::font(15.5f, true));
         }
@@ -121,9 +121,9 @@ public:
             if (down) fill = fill.darker(0.15f);
             else if (over && enabled) fill = fill.brighter(0.12f);
             g.setColour(fill.withMultipliedAlpha(enabled ? 1.0f : 0.5f));
-            g.fillRoundedRectangle(bounds.reduced(2.0f), radius);
+            AmberTheme::fillRounded(g, bounds.reduced(2.0f), radius);
             g.setColour(juce::Colours::white.withAlpha(over && enabled ? 0.18f : 0.09f));
-            g.drawRoundedRectangle(bounds.reduced(2.5f), radius, 1.0f);
+            AmberTheme::strokeRounded(g, bounds.reduced(2.5f), radius, 1.0f);
             g.setColour(enabled ? Theme::text() : Theme::faintText());
             g.setFont(Theme::font(14.5f));
         }
@@ -170,7 +170,7 @@ public:
             if (index == hovered && ! chosen)
             {
                 g.setColour(juce::Colours::white.withAlpha(0.035f));
-                g.fillRoundedRectangle(row, 10.0f);
+                AmberTheme::fillRounded(g, row, 10.0f);
             }
 
             // Radio mark.
@@ -893,11 +893,11 @@ void SetupWizard::paintStepper(juce::Graphics& g, juce::Rectangle<int> area) con
             // The line to the next step fills once this one is done.
             const juce::Rectangle<float> line(x + 20.0f, y - 1.0f, cell - 40.0f, 2.0f);
             g.setColour(juce::Colours::white.withAlpha(0.08f));
-            g.fillRoundedRectangle(line, 1.0f);
+            AmberTheme::fillRounded(g, line, 1.0f);
             if (index < current)
             {
                 g.setColour(Theme::amber().withAlpha(0.8f));
-                g.fillRoundedRectangle(line, 1.0f);
+                AmberTheme::fillRounded(g, line, 1.0f);
             }
         }
         const auto dot = juce::Rectangle<float>(28.0f, 28.0f).withCentre({ x, y });
@@ -1087,9 +1087,9 @@ void SetupWizard::paintLatencyStep(juce::Graphics& g, juce::Rectangle<float> sur
         // Progress along the bottom of the card.
         const auto bar = surface.reduced(26.0f, 0.0f).withY(surface.getBottom() - 30.0f).withHeight(5.0f);
         g.setColour(Theme::well());
-        g.fillRoundedRectangle(bar, 2.5f);
+        AmberTheme::fillRounded(g, bar, 2.5f);
         g.setColour(Theme::amber());
-        g.fillRoundedRectangle(bar.withWidth(juce::jmax(5.0f, bar.getWidth() * static_cast<float>(progress.fraction))), 2.5f);
+        AmberTheme::fillRounded(g, bar.withWidth(juce::jmax(5.0f, bar.getWidth() * static_cast<float>(progress.fraction))), 2.5f);
         return;
     }
 
@@ -1341,7 +1341,7 @@ void SetupWizard::paintLevelStep(juce::Graphics& g, juce::Rectangle<float> surfa
     {
         juce::Graphics::ScopedSaveState clip(g);
         juce::Path shape;
-        shape.addRoundedRectangle(meter.reduced(2.0f), 6.0f);
+        shape.addPath(AmberTheme::roundedShape(meter.reduced(2.0f), 6.0f));
         g.reduceClipRegion(shape);
         g.setColour(Theme::positive().withAlpha(0.13f));
         g.fillRect(juce::Rectangle<float>(toX(-20.0f), meter.getY(), toX(-6.0f) - toX(-20.0f), meter.getHeight()));
@@ -1354,7 +1354,7 @@ void SetupWizard::paintLevelStep(juce::Graphics& g, juce::Rectangle<float> surfa
             fill.addColour(0.66, Theme::positive());
             fill.addColour(0.9, Theme::amber());
             g.setGradientFill(fill);
-            g.fillRoundedRectangle(bar, 4.0f);
+            AmberTheme::fillRounded(g, bar, 4.0f);
         }
     }
     const auto held = heldDb[static_cast<size_t>(engine.liveInputChannel())];
@@ -1362,7 +1362,7 @@ void SetupWizard::paintLevelStep(juce::Graphics& g, juce::Rectangle<float> surfa
     {
         const auto x = toX(held);
         g.setColour(colour.brighter(0.2f));
-        g.fillRoundedRectangle(x - 1.5f, meter.getY() + 3.0f, 3.0f, meter.getHeight() - 6.0f, 1.5f);
+        AmberTheme::fillRounded(g, juce::Rectangle<float>(x - 1.5f, meter.getY() + 3.0f, 3.0f, meter.getHeight() - 6.0f), 1.5f);
     }
     auto ticks = inner.removeFromTop(34).toFloat();
     g.setFont(Theme::font(11.5f));

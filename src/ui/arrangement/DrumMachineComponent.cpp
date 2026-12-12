@@ -434,7 +434,7 @@ void DrumMachineComponent::paint(juce::Graphics& g)
     {
         auto label = juce::Rectangle<int>(laneArea.getX(), laneArea.getY() + lane * laneHeight, laneArea.getWidth(), laneHeight).reduced(2, 1);
         g.setColour(Theme::surfaceRaised());
-        g.fillRoundedRectangle(label.toFloat(), 4.0f);
+        AmberTheme::fillRounded(g, label.toFloat(), 4.0f);
         g.setColour(Theme::text());
         g.drawText(daw::drumLanes()[static_cast<size_t>(lane)].name, label.reduced(8, 0), juce::Justification::centredLeft);
     }
@@ -446,16 +446,16 @@ void DrumMachineComponent::paint(juce::Graphics& g)
             const auto cell = cellBounds(lane, step).reduced(2).toFloat();
             const auto beat = (step / 4) % 2 == 0;
             g.setColour(beat ? juce::Colour(0xff27231f) : juce::Colour(0xff1e1b18));
-            g.fillRoundedRectangle(cell, 3.0f);
+            AmberTheme::fillRounded(g, cell, 3.0f);
             const auto velocity = p->velocity[static_cast<size_t>(lane)][static_cast<size_t>(step)];
             if (velocity > 0)
             {
                 g.setColour(colour.withAlpha(0.35f + 0.65f * static_cast<float>(velocity) / 127.0f));
-                g.fillRoundedRectangle(cell.reduced(1.0f), 3.0f);
+                AmberTheme::fillRounded(g, cell.reduced(1.0f), 3.0f);
                 if (velocity >= 120)
                 {
                     g.setColour(juce::Colours::white.withAlpha(0.8f));
-                    g.drawRoundedRectangle(cell.reduced(1.5f), 3.0f, 1.2f);
+                    AmberTheme::strokeRounded(g, cell.reduced(1.5f), 3.0f, 1.2f);
                 }
             }
         }

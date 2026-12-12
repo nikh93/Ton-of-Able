@@ -286,7 +286,8 @@ juce_add_plugin(TonTuner
     NEEDS_MIDI_OUTPUT FALSE
     VST3_CATEGORIES Fx Analyzer
     COPY_PLUGIN_AFTER_BUILD FALSE)
-target_sources(TonTuner PRIVATE src/tuner/TunerPlugin.cpp src/tuner/PitchDetector.cpp)
+target_sources(TonTuner PRIVATE src/tuner/TunerPlugin.cpp src/tuner/PitchDetector.cpp
+    src/ui/components/AmberTheme.cpp) # the shared G2 corner shape
 target_include_directories(TonTuner PRIVATE src)
 target_compile_definitions(TonTuner PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(TonTuner PRIVATE juce::juce_audio_utils juce::juce_audio_processors

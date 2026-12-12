@@ -76,14 +76,14 @@ void SegmentedTabs::paint(juce::Graphics& g)
         {
             const auto chip = area.reduced(0.5f);
             g.setColour(juce::Colours::black.withAlpha(0.35f));
-            g.fillRoundedRectangle(chip.translated(0.0f, 1.5f), radius - 3.0f);
+            AmberTheme::fillRounded(g, chip.translated(0.0f, 1.5f), radius - 3.0f);
             g.setGradientFill({ Theme::control().brighter(0.16f), 0.0f, chip.getY(), Theme::control().darker(0.02f), 0.0f, chip.getBottom(), false });
-            g.fillRoundedRectangle(chip, radius - 3.0f);
+            AmberTheme::fillRounded(g, chip, radius - 3.0f);
             g.setColour(juce::Colours::white.withAlpha(0.11f));
-            g.drawRoundedRectangle(chip, radius - 3.0f, 1.0f);
+            AmberTheme::strokeRounded(g, chip, radius - 3.0f, 1.0f);
             // The accent: a short line under the label.
             g.setColour(Theme::amber());
-            g.fillRoundedRectangle(chip.withSizeKeepingCentre(18.0f, 2.0f).withBottomY(chip.getBottom() - 3.0f), 1.0f);
+            AmberTheme::fillRounded(g, chip.withSizeKeepingCentre(18.0f, 2.0f).withBottomY(chip.getBottom() - 3.0f), 1.0f);
         }
         g.setFont(tabFont());
         g.setColour(isCurrent ? Theme::amberBright() : i == hovered ? Theme::text() : Theme::subduedText());
@@ -160,9 +160,9 @@ void StatusChip::paint(juce::Graphics& g)
     const auto radius = bounds.getHeight() * 0.5f;
     const auto over = isMouseOver();
     g.setColour(juce::Colours::white.withAlpha(over ? 0.08f : 0.035f));
-    g.fillRoundedRectangle(bounds, radius);
+    AmberTheme::fillRounded(g, bounds, radius);
     g.setColour(juce::Colours::white.withAlpha(over ? 0.16f : 0.07f));
-    g.drawRoundedRectangle(bounds, radius, 1.0f);
+    AmberTheme::strokeRounded(g, bounds, radius, 1.0f);
 
     auto content = getLocalBounds().reduced(12, 0);
     const auto led = content.removeFromLeft(8).toFloat().withSizeKeepingCentre(8.0f, 8.0f);

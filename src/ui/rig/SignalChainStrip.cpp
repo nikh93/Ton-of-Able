@@ -327,7 +327,7 @@ void SignalChainStrip::paintLinks(juce::Graphics& g)
             const auto at = path.getPointAlongPath(path.getLength() * 0.5f);
             auto box = juce::Rectangle<float>(48.0f, 14.0f).withCentre(at);
             g.setColour(Theme::well());
-            g.fillRoundedRectangle(box, 4.0f);
+            AmberTheme::fillRounded(g, box, 4.0f);
             g.setColour(colour);
             g.setFont(Theme::font(11.0f, true));
             g.drawText(label, box, juce::Justification::centred);
@@ -367,10 +367,10 @@ void SignalChainStrip::paint(juce::Graphics& g)
         {
             // A dashed slot that invites a new block.
             g.setColour(isHovered ? Theme::amber().withAlpha(0.16f) : juce::Colours::white.withAlpha(0.025f));
-            g.fillRoundedRectangle(body, 7.0f);
+            AmberTheme::fillRounded(g, body, 7.0f);
             const float dashes[] { 3.5f, 3.0f };
             juce::Path outline, dashed;
-            outline.addRoundedRectangle(body, 7.0f);
+            outline.addPath(AmberTheme::roundedShape(body, 7.0f));
             juce::PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
             g.setColour(isHovered ? Theme::amber().withAlpha(0.8f) : juce::Colours::white.withAlpha(0.2f));
             g.fillPath(dashed);
@@ -388,7 +388,7 @@ void SignalChainStrip::paint(juce::Graphics& g)
             if (isHovered)
             {
                 g.setColour(accent.withAlpha(0.5f));
-                g.drawRoundedRectangle(body, blockRadius, 1.0f);
+                AmberTheme::strokeRounded(g, body, blockRadius, 1.0f);
             }
             g.setColour(accent);
             g.setFont(Theme::captionFont(11.0f));
@@ -414,11 +414,11 @@ void SignalChainStrip::paint(juce::Graphics& g)
         if (block.empty)
         {
             g.setColour(juce::Colours::black.withAlpha(0.18f));
-            g.fillRoundedRectangle(body, blockRadius);
+            AmberTheme::fillRounded(g, body, blockRadius);
             g.setColour(Theme::subduedText().withAlpha(isHovered ? 0.6f : 0.32f));
             const float dashes[] { 4.0f, 3.0f };
             juce::Path outline, dashed;
-            outline.addRoundedRectangle(body, blockRadius);
+            outline.addPath(AmberTheme::roundedShape(body, blockRadius));
             juce::PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
             g.fillPath(dashed);
         }
@@ -428,25 +428,25 @@ void SignalChainStrip::paint(juce::Graphics& g)
             const auto top = block.active ? juce::Colour(0xff40331f) : Theme::surfaceRaised();
             const auto bottom = block.active ? juce::Colour(0xff2a2218) : Theme::surfaceRaised().darker(0.14f);
             g.setColour(juce::Colours::black.withAlpha(0.3f));
-            g.fillRoundedRectangle(body.translated(0.0f, 2.0f), blockRadius);
+            AmberTheme::fillRounded(g, body.translated(0.0f, 2.0f), blockRadius);
             g.setGradientFill({ isHovered ? top.brighter(0.1f) : top, 0.0f, body.getY(), isHovered ? bottom.brighter(0.1f) : bottom, 0.0f, body.getBottom(), false });
-            g.fillRoundedRectangle(body, blockRadius);
+            AmberTheme::fillRounded(g, body, blockRadius);
             g.setColour(block.active ? Theme::amber().withAlpha(isHovered ? 0.9f : 0.62f) : juce::Colours::white.withAlpha(isHovered ? 0.2f : 0.09f));
-            g.drawRoundedRectangle(body, blockRadius, 1.0f);
+            AmberTheme::strokeRounded(g, body, blockRadius, 1.0f);
             g.setColour(juce::Colours::white.withAlpha(block.active ? 0.1f : 0.045f));
             g.fillRect(body.reduced(blockRadius, 0.0f).withY(body.getY() + 1.0f).withHeight(1.0f));
         }
         if (beingDragged)
         {
             g.setColour(Theme::background().withAlpha(0.6f));
-            g.fillRoundedRectangle(body, blockRadius);
+            AmberTheme::fillRounded(g, body, blockRadius);
         }
         if (isSelected)
         {
             g.setColour(Theme::amberBright().withAlpha(0.22f));
-            g.drawRoundedRectangle(body.expanded(1.5f), blockRadius + 1.5f, 3.0f);
+            AmberTheme::strokeRounded(g, body.expanded(1.5f), blockRadius + 1.5f, 3.0f);
             g.setColour(Theme::amberBright());
-            g.drawRoundedRectangle(body, blockRadius, 1.6f);
+            AmberTheme::strokeRounded(g, body, blockRadius, 1.6f);
         }
         if (block.toggleable)
         {
@@ -480,7 +480,7 @@ void SignalChainStrip::paint(juce::Graphics& g)
         if (toSide)
         {
             const auto top = rowHeight + band;
-            g.drawRoundedRectangle(juce::Rectangle<float>(0.0f, top, static_cast<float>(getWidth()), rowHeight * 0.85f).reduced(1.0f), blockRadius, 1.5f);
+            AmberTheme::strokeRounded(g, juce::Rectangle<float>(0.0f, top, static_cast<float>(getWidth()), rowHeight * 0.85f).reduced(1.0f), blockRadius, 1.5f);
         }
         else
         {
@@ -494,14 +494,14 @@ void SignalChainStrip::paint(juce::Graphics& g)
                     x = item.bounds.getRight() + gap * 0.5f;
                     ++serialCount;
                 }
-            g.fillRoundedRectangle(x - 2.0f, 2.0f, 4.0f, rowHeight - 4.0f, 2.0f);
+            AmberTheme::fillRounded(g, juce::Rectangle<float>(x - 2.0f, 2.0f, 4.0f, rowHeight - 4.0f), 2.0f);
         }
         const auto& item = items[static_cast<size_t>(pressed)];
         auto ghost = item.bounds.withCentre(dragPosition);
         g.setColour(Theme::amber().withAlpha(0.25f));
-        g.fillRoundedRectangle(ghost, blockRadius);
+        AmberTheme::fillRounded(g, ghost, blockRadius);
         g.setColour(Theme::amberBright());
-        g.drawRoundedRectangle(ghost, blockRadius, 1.5f);
+        AmberTheme::strokeRounded(g, ghost, blockRadius, 1.5f);
     }
 }
 
