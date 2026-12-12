@@ -24,8 +24,8 @@ Mit reinem JACK den Server (z. B. mit QjackCtl) vorher starten.
 
 Plugins
 -------
-Mitgeliefert als Linux-Plugins: BYOD und Dragonfly Reverb (Hall, Room,
-Plate, Early Reflections). Gesucht wird ausserdem in ~/.vst3, /usr/lib/vst3
+Mitgeliefert als Linux-Plugins: BYOD, Dragonfly Reverb (Hall, Room,
+Plate, Early Reflections) und TONE3000 (offizielles NAM-Plugin). Gesucht wird ausserdem in ~/.vst3, /usr/lib/vst3
 und /usr/local/lib/vst3 (z. B. Vital, Surge XT).
 
 Windows-Plugins (Valhalla Supermassive und eigene)

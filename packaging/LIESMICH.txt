@@ -117,6 +117,9 @@ Mitgeliefert und direkt neben der exe (werden automatisch gefunden):
   Echo), Valhalla Space Modulator (Flanger)
 - Dragonfly Reverb: Hall Reverb, Room Reverb, Plate Reverb und Early
   Reflections - natuerliche Raeume, gut fuer die Return-Spuren
+- TONE3000 (offizielles NAM-Plugin): spielt NAM-Aufnahmen der neuen
+  Generation (A2) und laedt sie direkt aus der TONE3000-Bibliothek
+  (Internet noetig); aeltere NAM-Dateien (A1) laedt es nicht
 In der Signalkette ueber "+" -> "Effekt / Audio -> MIDI" einfuegen.
 
 Supermassive-Presets: Der Installer richtet sie auf Wunsch ein. Beim ZIP
@@ -129,6 +132,6 @@ Lizenzen
 Siehe Ordner "licenses" und resources\defaults\README.md.
 NAM-Modelle aus NAM_models: GPL-3.0. TONE3000-Modelle (Dateien "T3K ..."):
 nur fuer den privaten Gebrauch, nicht weitergeben.
-Rubber Band: GPL. setBfree (Hammond-Orgel): GPL. FFmpeg: LGPL. BYOD: siehe licenses. Dragonfly Reverb: GPL-3.
+Rubber Band: GPL. setBfree (Hammond-Orgel): GPL. FFmpeg: LGPL. BYOD: siehe licenses. Dragonfly Reverb: GPL-3. TONE3000-Plugin: MIT.
 Valhalla Supermassive, Freq Echo und Space Modulator sind Freeware von
 Valhalla DSP, LLC.

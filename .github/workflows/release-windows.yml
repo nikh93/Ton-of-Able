@@ -79,6 +79,18 @@ jobs:
           Invoke-WebRequest "https://raw.githubusercontent.com/michaelwillis/dragonfly-reverb/$dragonfly/LICENSE" -OutFile "$pkg/licenses/DragonflyReverb-GPL3.txt"
           Write-Host ("::notice title=Dragonfly Reverb::" + (($bundles | ForEach-Object Name) -join ', '))
 
+          # TONE3000 (MIT): the official NAM plugin with the TONE3000 tone library. The release
+          # ships an Inno Setup installer only; innoextract unpacks it without installing.
+          $t3k = 'v0.0.12'
+          choco install innoextract -y --no-progress | Out-Null
+          Invoke-WebRequest "https://github.com/tone-3000/tone3000-plugin/releases/download/$t3k/TONE3000-$t3k-windows-x64.exe" -OutFile tone3000.exe
+          innoextract -s -d tone3000 tone3000.exe
+          $t3kBundle = Get-ChildItem tone3000 -Recurse -Directory -Filter 'TONE3000.vst3' | Where-Object { $_.FullName -notmatch 'TONE3000\.vst3\\.+TONE3000\.vst3' } | Select-Object -First 1
+          if (-not $t3kBundle) { throw 'TONE3000: no TONE3000.vst3 bundle in the installer' }
+          Copy-Item $t3kBundle.FullName $pkg -Recurse
+          Invoke-WebRequest "https://raw.githubusercontent.com/tone-3000/tone3000-plugin/$t3k/LICENSE" -OutFile "$pkg/licenses/TONE3000-MIT.txt"
+          Write-Host "::notice title=TONE3000::$t3k bundled"
+
           # Extra plugins that cannot be downloaded automatically (Valhalla's site blocks
           # scripts): every *.vst3 inside the ZIPs attached to the release "plugin-extras".
           if (gh release view plugin-extras 2>$null) {
