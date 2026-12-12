@@ -3411,23 +3411,26 @@ void MainComponent::playIntro(const juce::Image& assistant, juce::Rectangle<int>
                 scene.panels.push_back((panel.toFloat() * rigScale).toNearestInt());
 
     intro = std::make_unique<nam::ui::IntroAnimation>(std::move(scene), style);
-    intro->onFinished = [this]
-    {
-        intro.reset();
-        brandHidden = false;
-        repaint();
-        grabKeyboardFocus();
-        // After the first-run assistant the amp's picture unfolds; from then on it stays as the player leaves it.
-        if (std::exchange(unfoldAmpImageAfterIntro, false))
-        {
-            setView(View::rig);
-            setAmpImageShown(true);
-        }
-    };
+    // Not inline: the lambda goes with the intro it belongs to, so it must not touch anything after that.
+    intro->onFinished = [this] { introFinished(); };
     addAndMakeVisible(*intro);
     intro->setBounds(getLocalBounds());
     intro->toFront(true);
     intro->grabKeyboardFocus();
+}
+
+void MainComponent::introFinished()
+{
+    intro.reset();
+    brandHidden = false;
+    repaint();
+    grabKeyboardFocus();
+    // After the first-run assistant the amp's picture unfolds; from then on it stays as the player leaves it.
+    if (std::exchange(unfoldAmpImageAfterIntro, false))
+    {
+        setView(View::rig);
+        setAmpImageShown(true);
+    }
 }
 
 void MainComponent::exportSetupPreviews(const juce::File& folder, std::function<void()> done)
