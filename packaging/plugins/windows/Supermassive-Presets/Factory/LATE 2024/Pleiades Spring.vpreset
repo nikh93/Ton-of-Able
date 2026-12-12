@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<ValhallaSupermassive pluginVersion="4.0.0" presetName="Pleiades Spring" Mix="1.0"
+                      DelaySync="0.25" DelayNote="0.4410000145435333" Delay_Ms="0.06833333522081375"
+                      DelayWarp="0.3449999988079071" Clear="1.0" Feedback="0.9300000071525574"
+                      Density="0.0" Width="1.0" LowCut="0.0954773873090744" HighCut="0.1919191926717758"
+                      ModRate="0.2349999994039536" ModDepth="0.0" Mode="0.875" Reserved1="0.0"
+                      Reserved2="0.0" Reserved3="0.0" Reserved4="0.0"/>

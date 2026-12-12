@@ -114,8 +114,7 @@ Plugins
 -------
 Mitgeliefert und direkt neben der exe (werden automatisch gefunden):
 - BYOD (Drive/Verzerrer)
-- Valhalla Supermassive (Delay/Hall), Valhalla Freq Echo (Frequenzschieber-
-  Echo), Valhalla Space Modulator (Flanger)
+- Valhalla Supermassive (Delay/Hall)
 - Dragonfly Reverb: Hall Reverb, Room Reverb, Plate Reverb und Early
   Reflections - natuerliche Raeume, gut fuer die Return-Spuren
 - TONE3000 (offizielles NAM-Plugin): spielt NAM-Aufnahmen der neuen
@@ -145,5 +144,4 @@ Siehe Ordner "licenses" und resources\defaults\README.md.
 NAM-Modelle aus NAM_models: GPL-3.0. TONE3000-Modelle (Dateien "T3K ..."):
 nur fuer den privaten Gebrauch, nicht weitergeben.
 Rubber Band: GPL. setBfree (Hammond-Orgel): GPL. FFmpeg: LGPL. BYOD: siehe licenses. Dragonfly Reverb: GPL-3. TONE3000-Plugin: MIT.
-Valhalla Supermassive, Freq Echo und Space Modulator sind Freeware von
-Valhalla DSP, LLC.
+Valhalla Supermassive ist Freeware von Valhalla DSP, LLC.

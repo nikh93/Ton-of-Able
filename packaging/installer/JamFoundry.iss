@@ -86,8 +86,4 @@ Root: HKA; Subkey: "Software\Classes\JamFoundry.Project\DefaultIcon"; ValueType:
 Root: HKA; Subkey: "Software\Classes\JamFoundry.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: tonproj
 
 [Run]
-#if HaveAsio4All
-; The driver installer (NSIS) runs silently; shellexec lets it ask for admin rights in a per-user install.
-Filename: "{app}\Treiber\ASIO4ALL-setup.exe"; Parameters: "/S"; StatusMsg: "{cm:AsioStatus}"; Tasks: asio4all; Flags: shellexec waituntilterminated skipifdoesntexist
-#endif
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,JamFoundry}"; Flags: nowait postinstall skipifsilent

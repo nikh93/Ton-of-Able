@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<ValhallaSupermassive pluginVersion="3.0.0" presetName="Virgo Panning 8th Echo" Mix="1.0"
+                      DelaySync="0.5" DelayNote="0.5350000262260437" Delay_Ms="0.390625"
+                      DelayWarp="0.03599999845027924" Clear="1.0" Feedback="0.699999988079071"
+                      Density="0.4359999895095825" Width="0.0" LowCut="0.164000004529953"
+                      HighCut="1.0" ModRate="0.1759999990463257" ModDepth="0.0" Mode="0.8333333134651184"
+                      Reserved1="0.0" Reserved2="0.0" Reserved3="0.0" Reserved4="0.0"/>
