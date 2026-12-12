@@ -37,6 +37,7 @@ void NamProcessor::loadAsync(const juce::File& modelFile)
         const juce::ScopedLock lock(requestLock);
         requestedFile = modelFile;
         loadedFile = modelFile;
+        ++latestRequest;
     }
     setError({});
     workAvailable.signal();
@@ -58,6 +59,7 @@ void NamProcessor::setProcessingFormat(const double sampleRate, const int maximu
     juce::Logger::writeToLog("[NAM] format " + juce::String(previousRate) + " Hz / " + juce::String(previousBlock) + " -> "
                              + juce::String(rate) + " Hz / " + juce::String(block) + "; re-preparing " + loadedFile.getFileName());
     requestedFile = loadedFile;
+    ++latestRequest;
     workAvailable.signal();
 }
 
@@ -115,14 +117,18 @@ void NamProcessor::run()
         collectRetiredModels();
 
         juce::File modelFile;
+        unsigned int request = 0;
         {
             const juce::ScopedLock lock(requestLock);
             modelFile = requestedFile;
             requestedFile = juce::File();
+            request = latestRequest.load();
         }
 
         if (modelFile.existsAsFile())
             loadPrepared(modelFile);
+        // Requests made while this one loaded are still open: isLoading() stays true for them.
+        completedRequest.store(request);
     }
 
     collectRetiredModels();

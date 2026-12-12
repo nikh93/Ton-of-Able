@@ -81,6 +81,13 @@ public:
     void flattenTrack(const juce::Uuid& trackId);
     [[nodiscard]] bool isFreezing(const juce::Uuid& trackId) const noexcept { return freezing.count(trackId) > 0; }
     [[nodiscard]] bool isTrackFrozen(const juce::Uuid& trackId) const;
+    /** Automatic freeze (on by default): an audio track that plays through an insert chain is
+        frozen by itself while the transport rests. The render gives way to playback, recording
+        and edits and starts again afterwards. A track thawed by hand stays live (Track::keepLive). */
+    void setAutoFreeze(bool enabled);
+    [[nodiscard]] bool isAutoFreezeEnabled() const noexcept { return autoFreeze; }
+    /** How long the transport must have rested before a track is frozen by itself (tests shorten it). */
+    void setAutoFreezeDelayMs(int milliseconds) noexcept { autoFreezeDelayMs = static_cast<juce::uint32>(std::max(0, milliseconds)); }
 
     // Drum machine and MIDI tracks. The factory creates kits and plugin instruments;
     // the built-in synth of MIDI tracks ("synth") and DrumSynth need none.
@@ -237,8 +244,20 @@ private:
     void detachFx(const std::set<juce::Uuid>& tracks);
     /** Gives detached chains back to live playback with fresh (reset) state. */
     void reattachFx(const std::set<juce::Uuid>& tracks);
-    void startFreeze(const juce::Uuid& trackId, std::function<void(std::shared_ptr<const FrozenRender>)> done);
+    struct IdleFreeze;
+    /** idle: an automatic freeze - quiet, at low priority, can be cancelled. Returns whether the render started. */
+    bool startFreeze(const juce::Uuid& trackId, std::function<void(std::shared_ptr<const FrozenRender>)> done,
+                     std::shared_ptr<IdleFreeze> idle = nullptr);
     void reportThawedTracks();
+    /** Timer: starts the automatic freeze of the next track that wants one, once the transport has rested. */
+    void autoFreezeTick();
+    /** Stops a running automatic freeze and gives its chain back to live playback before returning. */
+    void cancelIdleFreeze();
+    void releaseRecordingArm();
+    /** Cancels the automatic freeze if its track changed or went live. */
+    void checkIdleFreeze();
+    /** Forgets a render that was replaced: frees its memory and deletes its file, unless another track plays it. */
+    void dropRender(const juce::Uuid& trackId, const std::shared_ptr<const FrozenRender>& render);
 
     ArrangementEngine& audio;
     juce::AudioDeviceManager& devices;
@@ -262,6 +281,13 @@ private:
     ReturnDefaults returnDefaults;
     std::set<juce::Uuid> detachedFx;  // chains in offline use (export, freeze)
     std::set<juce::Uuid> freezing;
+    bool autoFreeze = true;
+    bool recordingLive = false;                 // a recording runs: armed frozen tracks play through their chain
+    juce::Uuid armedForRecording;               // track the running recording armed by itself
+    std::shared_ptr<IdleFreeze> idleFreeze;     // the running automatic freeze (one at a time)
+    std::map<juce::Uuid, juce::String> autoFreezeFailed; // track -> signature it could not be frozen with
+    juce::uint32 autoFreezeDelayMs = 2000;      // two quiet seconds: nobody listens to the chains or works on the tracks
+    juce::uint32 lastBusy = 0;                  // last playback, recording or edit (milliseconds)
     std::set<juce::Uuid> frozenBefore; // to report tracks that were thawed by an edit
     bool exporting = false;
     struct ExportStatus

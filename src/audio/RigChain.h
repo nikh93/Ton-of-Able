@@ -47,6 +47,7 @@ public:
     /** Stereo in place: playback inserts and returns keep their image (built-in effects are mono). */
     void processStereo(float* left, float* right, float* scratch, int numSamples) noexcept override;
     [[nodiscard]] int latencySamples() const override;
+    [[nodiscard]] bool isLoading() const noexcept override { return namProcessor.isLoading() || namPedalProcessor.isLoading(); }
     [[nodiscard]] juce::ValueTree currentSettings(const juce::ValueTree& settings) override;
 
     /** Same as process(); returns the input peak after the input gain.

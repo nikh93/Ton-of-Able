@@ -53,6 +53,20 @@ void onMessageThread(std::function<void()> function)
 }
 } // namespace
 
+// An automatic freeze in the background. Unlike a freeze asked for by hand it
+// must never be heard: it runs only while the transport rests and lets go of
+// the chain as soon as that is needed again.
+struct ArrangementController::IdleFreeze
+{
+    juce::Uuid track;
+    juce::String signature;
+    juce::File file;
+    std::set<juce::Uuid> detached;
+    std::atomic<bool> cancel { false };
+    juce::WaitableEvent rendered { true }; // the render thread is done with the chain and the file
+    bool settled = false;                  // message thread: the chain is back in live playback
+};
+
 ArrangementController::ArrangementController(ArrangementEngine& engineToUse, juce::AudioDeviceManager& deviceManager, std::function<int()> rigLatencySamples)
     : audio(engineToUse),
       devices(deviceManager),
@@ -66,6 +80,9 @@ ArrangementController::ArrangementController(ArrangementEngine& engineToUse, juc
 ArrangementController::~ArrangementController()
 {
     stopTimer();
+    onChanged = nullptr; // the views may be gone already
+    onMessage = nullptr;
+    cancelIdleFreeze();
     alive.reset();
     if (audio.isRecording())
         audio.stopRecording();
@@ -200,6 +217,8 @@ bool ArrangementController::redo()
 void ArrangementController::afterChange(bool structural)
 {
     dirty = true;
+    lastBusy = juce::Time::getMillisecondCounter();
+    checkIdleFreeze();
     syncEngine();
     ensureInstruments();
     publish();
@@ -215,7 +234,8 @@ void ArrangementController::afterChange(bool structural)
 
 void ArrangementController::publish()
 {
-    audio.publish(ArrangementEngine::buildSnapshot(current, &detachedFx));
+    audio.publish(ArrangementEngine::buildSnapshot(current, &detachedFx, recordingLive ? ArrangementEngine::ArmedTracks::liveRecording
+                                                                                       : ArrangementEngine::ArmedTracks::liveInput));
 }
 
 void ArrangementController::syncEngine()
@@ -442,6 +462,8 @@ void ArrangementController::setTrackFx(const juce::Uuid& trackId, const juce::Va
     auto* track = current.findTrack(trackId);
     if (track == nullptr)
         return;
+    cancelIdleFreeze(); // its render may be using this chain
+    lastBusy = juce::Time::getMillisecondCounter();
     auto& fx = *track->fx;
     fx.settings = settings.createCopy();
     if (fx.processor == nullptr)
@@ -500,7 +522,8 @@ void ArrangementController::reportThawedTracks()
             now.insert(track.id);
     for (const auto& id : frozenBefore)
         if (now.count(id) == 0)
-            if (const auto* track = current.findTrack(id); track != nullptr && track->frozen != nullptr)
+            if (const auto* track = current.findTrack(id); track != nullptr && track->frozen != nullptr
+                                                           && ! (autoFreeze && track->playsThroughChain() && ! track->keepLive)) // that one freezes again by itself
                 message(text("Spur \"") + track->name + text("\" ist aufgetaut, weil sie bearbeitet wurde (erneut einfrieren spart wieder Rechenleistung)."));
     frozenBefore = std::move(now);
 }
@@ -531,33 +554,30 @@ void ArrangementController::reattachFx(const std::set<juce::Uuid>& tracks)
     publish();
 }
 
-void ArrangementController::startFreeze(const juce::Uuid& trackId, std::function<void(std::shared_ptr<const FrozenRender>)> done)
+bool ArrangementController::startFreeze(const juce::Uuid& trackId, std::function<void(std::shared_ptr<const FrozenRender>)> done,
+                                        std::shared_ptr<IdleFreeze> idle)
 {
+    const auto refuse = [&](const char* why)
+    {
+        if (idle == nullptr)
+            message(text(why));
+        return false;
+    };
+    if (idle == nullptr)
+        cancelIdleFreeze(); // a freeze asked for by hand goes first
     const auto index = current.trackIndex(trackId);
     if (index < 0)
-        return;
+        return false;
     const auto& track = current.tracks[static_cast<size_t>(index)];
     if (track.isReturn())
-    {
-        message(text("Return-Spuren lassen sich nicht einfrieren."));
-        return;
-    }
+        return refuse("Return-Spuren lassen sich nicht einfrieren.");
     if (freezing.count(trackId) > 0 || exporting || audio.isRecording())
-    {
-        message(text("Einfrieren ist gerade nicht möglich (Aufnahme, Export oder Einfrieren läuft)."));
-        return;
-    }
+        return refuse("Einfrieren ist gerade nicht möglich (Aufnahme, Export oder Einfrieren läuft).");
     if (track.clips.empty())
-    {
-        message(text("Die Spur ist leer – nichts einzufrieren."));
-        return;
-    }
+        return refuse("Die Spur ist leer – nichts einzufrieren.");
     for (const auto& clip : track.clips)
         if (! clip.isGenerated() && (clip.source == nullptr || isRendering(clip)))
-        {
-            message(text("Einfrieren noch nicht möglich: Audio wird noch geladen oder per Rubber Band berechnet."));
-            return;
-        }
+            return refuse("Einfrieren noch nicht möglich: Audio wird noch geladen oder per Rubber Band berechnet.");
 
     const auto signature = freezeSignature(track, current);
     const auto chain = track.fx->processor != nullptr && track.fx->enabled.load() && ! track.fx->printWhileRecording.load();
@@ -582,12 +602,21 @@ void ArrangementController::startFreeze(const juce::Uuid& trackId, std::function
     options.preFader = true;
     options.useProcessors = true;
     options.processorBlock = audio.maximumBlockSize();
-    message(text("Friere \"") + track.name + text("\" ein …"));
+    if (idle != nullptr)
+    {
+        idle->track = trackId;
+        idle->signature = signature;
+        idle->file = file;
+        idle->detached = detached;
+    }
+    else
+        message(text("Friere \"") + track.name + text("\" ein …"));
     if (onChanged) onChanged();
 
     ++loadsInFlight;
     std::weak_ptr<bool> weakAlive = alive;
-    juce::Thread::launch([this, snapshot, options, copies, file, rate, end, signature, trackId, detached, done, weakAlive]
+    juce::Thread::launch(idle != nullptr ? juce::Thread::Priority::low : juce::Thread::Priority::normal,
+                         [this, snapshot, options, copies, file, rate, end, signature, trackId, detached, done, weakAlive, idle]
     {
         std::vector<TrackInstrument*> instruments;
         for (const auto& copy : copies)
@@ -596,6 +625,12 @@ void ArrangementController::startFreeze(const juce::Uuid& trackId, std::function
         withInstruments.instruments = &instruments;
         auto result = juce::Result::ok();
         file.getParentDirectory().createDirectory();
+        // A chain prepared a moment ago may still be loading: a model chosen just now, a
+        // project just opened, the NAM pedal (it loads anew on every prepare). Rendering
+        // now would freeze the sound without them.
+        if (const auto* chain = snapshot->tracks[static_cast<size_t>(options.onlyTrack)].processor)
+            for (int waited = 0; chain->isLoading() && waited < 3000 && ! (idle != nullptr && idle->cancel.load()); ++waited)
+                juce::Thread::sleep(5);
         {
             juce::WavAudioFormat wav;
             std::unique_ptr<juce::OutputStream> stream(file.createOutputStream());
@@ -605,28 +640,51 @@ void ArrangementController::startFreeze(const juce::Uuid& trackId, std::function
             if (writer == nullptr)
                 result = juce::Result::fail("Datei kann nicht angelegt werden: " + file.getFullPathName());
             else if (! renderRange(*snapshot, withInstruments, 0, end, 1.0f,
-                                   [&writer](const float* const* channels, int count) { return writer->writeFromFloatArrays(channels, 2, count); }))
+                                   [&writer, &idle](const float* const* channels, int count)
+                                   {
+                                       return ! (idle != nullptr && idle->cancel.load()) && writer->writeFromFloatArrays(channels, 2, count);
+                                   }))
                 result = juce::Result::fail("Schreibfehler beim Einfrieren: " + file.getFullPathName());
         }
-        juce::MessageManager::callAsync([this, result, file, signature, trackId, detached, done, weakAlive]
+        if (idle != nullptr)
+            idle->rendered.signal();
+        juce::MessageManager::callAsync([this, result, file, signature, trackId, detached, done, weakAlive, idle]
         {
             if (weakAlive.expired())
                 return;
+            const auto cancelled = idle != nullptr && idle->cancel.load();
+            if (idle != nullptr)
+            {
+                if (idle->settled)
+                    return; // cancelIdleFreeze() has put the chain back and tidied up
+                idle->settled = true;
+            }
             --loadsInFlight;
             reattachFx(detached);
-            if (result.failed())
+            if (result.failed() || cancelled)
             {
                 freezing.erase(trackId);
                 file.deleteFile();
-                message(result.getErrorMessage());
+                if (idle != nullptr && idleFreeze == idle)
+                    idleFreeze.reset();
+                if (! cancelled)
+                {
+                    if (idle != nullptr)
+                        autoFreezeFailed[trackId] = signature; // not again until the track changes
+                    message(result.getErrorMessage());
+                }
                 if (onChanged) onChanged();
                 return;
             }
-            loadAsync(file, [this, file, signature, trackId, done](AudioDataPtr data, juce::String error)
+            loadAsync(file, [this, file, signature, trackId, done, idle](AudioDataPtr data, juce::String error)
             {
                 freezing.erase(trackId);
+                if (idle != nullptr && idleFreeze == idle)
+                    idleFreeze.reset();
                 if (data == nullptr)
                 {
+                    if (idle != nullptr)
+                        autoFreezeFailed[trackId] = signature;
                     message(error);
                     if (onChanged) onChanged();
                     return;
@@ -640,6 +698,113 @@ void ArrangementController::startFreeze(const juce::Uuid& trackId, std::function
             });
         });
     });
+    return true;
+}
+
+void ArrangementController::setAutoFreeze(bool enabled)
+{
+    autoFreeze = enabled;
+    if (! enabled)
+        cancelIdleFreeze();
+}
+
+void ArrangementController::autoFreezeTick()
+{
+    const auto now = juce::Time::getMillisecondCounter();
+    if (audio.isPlaying() || audio.isRecording() || gestureOrigin != nullptr || exporting)
+        lastBusy = now;
+    if (! autoFreeze || idleFreeze != nullptr || ! freezing.empty() || now - lastBusy < autoFreezeDelayMs)
+        return;
+    for (const auto& track : current.tracks)
+    {
+        if (! track.playsThroughChain() || track.keepLive || track.monitorsInput() || track.isFrozen(current))
+            continue;
+        const auto id = track.id;
+        if (const auto failed = autoFreezeFailed.find(id); failed != autoFreezeFailed.end())
+        {
+            if (failed->second == freezeSignature(track, current))
+                continue;
+            autoFreezeFailed.erase(failed);
+        }
+        auto job = std::make_shared<IdleFreeze>();
+        const auto started = startFreeze(id, [this, id](std::shared_ptr<const FrozenRender> render)
+        {
+            const auto* frozenTrack = current.findTrack(id);
+            if (frozenTrack == nullptr || freezeSignature(*frozenTrack, current) != render->signature)
+            {
+                // Edited in the meantime: the render is of no use.
+                loadedFiles.erase(render->file.getFullPathName());
+                render->file.deleteFile();
+                return;
+            }
+            const auto replaced = frozenTrack->frozen;
+            // No undo step of its own: undoing a take must not stop at its freeze.
+            modify([&](ArrangementState& state)
+            {
+                if (auto* target = state.findTrack(id))
+                    target->frozen = render;
+            });
+            if (replaced != nullptr && replaced->file != render->file)
+                dropRender(id, replaced);
+        }, job);
+        if (started)
+        {
+            idleFreeze = std::move(job);
+            return;
+        }
+    }
+}
+
+void ArrangementController::cancelIdleFreeze()
+{
+    const auto job = idleFreeze;
+    if (job == nullptr || job->settled)
+        return;
+    job->cancel.store(true);
+    // The render thread lets go at its next block. Should it not, it tidies up itself when it gets there.
+    if (! job->rendered.wait(10000))
+        return;
+    job->settled = true;
+    idleFreeze.reset();
+    --loadsInFlight;
+    freezing.erase(job->track);
+    reattachFx(job->detached);
+    job->file.deleteFile();
+    if (onChanged) onChanged();
+}
+
+void ArrangementController::checkIdleFreeze()
+{
+    if (idleFreeze == nullptr || idleFreeze->settled)
+        return;
+    const auto* track = current.findTrack(idleFreeze->track);
+    if (track == nullptr || ! track->playsThroughChain() || track->keepLive || track->monitorsInput()
+        || freezeSignature(*track, current) != idleFreeze->signature)
+        cancelIdleFreeze();
+}
+
+void ArrangementController::dropRender(const juce::Uuid& trackId, const std::shared_ptr<const FrozenRender>& render)
+{
+    if (render == nullptr)
+        return;
+    bool usedElsewhere = false;
+    forEachState([&](ArrangementState& state)
+    {
+        for (const auto& track : state.tracks)
+            usedElsewhere = usedElsewhere || (track.id != trackId && track.frozen != nullptr && track.frozen->file == render->file);
+    });
+    if (usedElsewhere)
+        return;
+    // Earlier undo states of the track lose the render too; with the automatic freeze they get a new one.
+    forEachState([&](ArrangementState& state)
+    {
+        for (auto& track : state.tracks)
+            if (track.frozen != nullptr && track.frozen->file == render->file)
+                track.frozen.reset();
+    });
+    loadedFiles.erase(render->file.getFullPathName());
+    if (render->file.isAChildOf(audioDirectory().getChildFile("Freeze")))
+        render->file.deleteFile();
 }
 
 void ArrangementController::freezeTrack(const juce::Uuid& trackId)
@@ -651,7 +816,10 @@ void ArrangementController::freezeTrack(const juce::Uuid& trackId)
         perform("Spur einfrieren", [&](ArrangementState& state)
         {
             if (auto* track = state.findTrack(trackId))
+            {
                 track->frozen = render;
+                track->keepLive = false;
+            }
         });
         if (const auto* track = current.findTrack(trackId))
             message(text(track->isFrozen(current) ? "Eingefroren: \"" : "Eingefroren, aber inzwischen bearbeitet: \"") + track->name + "\"");
@@ -666,7 +834,10 @@ void ArrangementController::unfreezeTrack(const juce::Uuid& trackId)
     perform("Spur auftauen", [&](ArrangementState& state)
     {
         if (auto* t = state.findTrack(trackId))
+        {
             t->frozen.reset();
+            t->keepLive = true; // thawed on purpose: the automatic freeze leaves it alone
+        }
     });
     frozenBefore.erase(trackId);
 }
@@ -1010,6 +1181,7 @@ void ArrangementController::togglePlay()
         stop();
     else
     {
+        cancelIdleFreeze(); // every chain plays
         audio.setPosition(current.playStart(audio.position()));
         audio.play();
     }
@@ -1152,15 +1324,22 @@ void ArrangementController::toggleRecord(int fallbackTrack)
         return;
     }
 
-    // Drum and return tracks are not recorded, frozen tracks must be thawed first.
+    // Drum and return tracks are not recorded. A frozen track plays through its chain
+    // while it records (see publish) and is frozen anew afterwards.
     // Armed MIDI tracks record the MIDI keyboards.
-    const auto recordable = [this](const Track& t) { return ! t.hasInstrument() && ! t.isReturn() && ! t.isFrozen(current); };
-    const auto midiRecordable = [this](const Track& t) { return t.midi && ! t.isFrozen(current); };
+    const auto recordable = [](const Track& t) { return ! t.hasInstrument() && ! t.isReturn(); };
+    const auto midiRecordable = [](const Track& t) { return t.midi; };
+    armedForRecording = juce::Uuid::null();
+    const auto armByItself = [this](int index)
+    {
+        armedForRecording = current.tracks[static_cast<size_t>(index)].id;
+        modify([index](ArrangementState& state) { state.tracks[static_cast<size_t>(index)].armed = true; });
+    };
     const auto armedMidi = [&] { return std::any_of(current.tracks.begin(), current.tracks.end(), [&](const Track& t) { return t.armed && midiRecordable(t); }); };
     if (! armedMidi() && juce::isPositiveAndBelow(fallbackTrack, static_cast<int>(current.tracks.size()))
         && midiRecordable(current.tracks[static_cast<size_t>(fallbackTrack)])
         && std::none_of(current.tracks.begin(), current.tracks.end(), [&](const Track& t) { return t.armed && recordable(t); }))
-        modify([fallbackTrack](ArrangementState& state) { state.tracks[static_cast<size_t>(fallbackTrack)].armed = true; });
+        armByItself(fallbackTrack);
     if (! armedMidi() && std::none_of(current.tracks.begin(), current.tracks.end(), [&](const Track& t) { return t.armed && recordable(t); }))
     {
         // Fall back to the selected or first audio track.
@@ -1171,7 +1350,7 @@ void ArrangementController::toggleRecord(int fallbackTrack)
                 addTrack("Gitarre", -1);
             index = static_cast<int>(std::find_if(current.tracks.begin(), current.tracks.end(), recordable) - current.tracks.begin());
         }
-        modify([index](ArrangementState& state) { state.tracks[static_cast<size_t>(index)].armed = true; });
+        armByItself(index);
     }
 
     std::vector<ArrangementEngine::RecordTarget> targets;
@@ -1211,8 +1390,14 @@ void ArrangementController::toggleRecord(int fallbackTrack)
         if (countIn && ! recordFree)
             audio.setPosition(punch - static_cast<juce::int64>(std::llround(grid().samplesPerBar())));
     }
+    cancelIdleFreeze(); // every chain plays
+    recordingLive = true;
+    publish();
     if (const auto result = audio.startRecording(targets, current.sampleRate, punch); result.failed())
     {
+        recordingLive = false;
+        releaseRecordingArm();
+        publish();
         message(result.getErrorMessage());
         return;
     }
@@ -1266,6 +1451,9 @@ void ArrangementController::finishRecording()
     const auto midiCount = finishMidiRecording();
     const auto free = recordFree;
     recordFree = false;
+    recordingLive = false;
+    releaseRecordingArm();
+    publish();
     if (takes.empty())
     {
         if (midiCount == 0)
@@ -1315,6 +1503,15 @@ void ArrangementController::finishRecording()
     }
 }
 
+void ArrangementController::releaseRecordingArm()
+{
+    // A track the recording armed by itself (none was armed) is released again, so it
+    // does not keep listening to its input - and can be frozen.
+    if (auto* track = current.findTrack(armedForRecording))
+        track->armed = false;
+    armedForRecording = juce::Uuid::null();
+}
+
 bool ArrangementController::placeFreeLoop(const LoadedTakes& loaded)
 {
     if (! isTempoFree())
@@ -1358,7 +1555,7 @@ int ArrangementController::finishMidiRecording()
     const auto events = audio.takeRecordedMidi();
     std::vector<juce::Uuid> tracks;
     for (const auto& track : current.tracks)
-        if (track.armed && track.midi && ! track.isFrozen(current))
+        if (track.armed && track.midi)
             tracks.push_back(track.id);
     if (events.empty() || tracks.empty())
         return 0;
@@ -1510,6 +1707,7 @@ juce::Result ArrangementController::saveAs(const juce::File& file)
 void ArrangementController::exportAudio(const juce::File& target, codecs::ExportFormat format, bool stems,
                                         std::function<void(juce::Result)> done, const juce::Uuid& singleTrack)
 {
+    cancelIdleFreeze(); // the export takes every chain
     for (const auto& track : current.tracks)
         for (const auto& clip : track.clips)
             if (! clip.isGenerated() && (clip.source == nullptr || isRendering(clip)))
@@ -1653,6 +1851,7 @@ void ArrangementController::exportAudio(const juce::File& target, codecs::Export
 void ArrangementController::timerCallback()
 {
     audio.releaseRetiredSnapshots();
+    autoFreezeTick();
     const auto rate = audio.preparedSampleRate();
     if (rate > 0.0 && std::abs(rate - current.sampleRate) > 1.0e-6 && ! audio.isRecording() && gestureOrigin == nullptr)
     {

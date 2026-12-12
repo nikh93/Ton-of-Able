@@ -30,6 +30,8 @@ struct SettingsActions
     std::function<void()> openModelFolder, chooseModelFolder, rescanModelFolder, adoptModels, chooseFfmpeg;
     std::function<double()> latencyOffset;
     std::function<void(double)> setLatencyOffset;
+    std::function<bool()> autoFreeze;
+    std::function<void(bool)> setAutoFreeze;
     // Amp pictures. tone3000State: 0 signing in is not available, 1 signed out, 2 signed in, 3 waiting for the browser.
     std::function<juce::String()> ampImageSummary;
     std::function<bool()> ampImagesAuto;
@@ -68,6 +70,16 @@ public:
             refresh();
         };
         addAndMakeVisible(autoImages);
+        autoFreezeToggle.setButtonText(uiText("Audiospuren mit eigener Effektkette automatisch einfrieren"));
+        autoFreezeToggle.onClick = [this]
+        {
+            if (actions.setAutoFreeze)
+                actions.setAutoFreeze(autoFreezeToggle.getToggleState());
+            refresh();
+        };
+        addAndMakeVisible(autoFreezeToggle);
+        freezeHelp.setText(uiText("Aufnahmen und importiertes Audio laufen dann nicht dauernd durch Amp und Effekte: Ruht die Wiedergabe, rechnet JamFoundry die Spur im Hintergrund vor. "
+                                  "Die trockene Aufnahme und die Kette bleiben erhalten. Klick auf ❄ taut auf, die Spur bleibt dann live."), juce::dontSendNotification);
         for (auto* label : { &folderPath, &ffmpegPath, &imagesSummary })
         {
             label->setFont(Theme::font(13.5f));
@@ -75,7 +87,7 @@ public:
             label->setMinimumHorizontalScale(0.7f);
             addAndMakeVisible(*label);
         }
-        for (auto* label : { &folderHelp, &ffmpegHelp, &latencyHelp, &imagesHelp })
+        for (auto* label : { &folderHelp, &ffmpegHelp, &latencyHelp, &freezeHelp, &imagesHelp })
         {
             label->setFont(Theme::font(12.5f));
             label->setColour(juce::Label::textColourId, Theme::subduedText());
@@ -106,6 +118,7 @@ public:
         if (actions.latencyOffset && ! latency.isMouseOverOrDragging(true) && ! latency.hasKeyboardFocus(true))
             latency.setValue(actions.latencyOffset(), juce::dontSendNotification);
         if (actions.ampImagesAuto) autoImages.setToggleState(actions.ampImagesAuto(), juce::dontSendNotification);
+        if (actions.autoFreeze) autoFreezeToggle.setToggleState(actions.autoFreeze(), juce::dontSendNotification);
         if (actions.ampImageSummary) imagesSummary.setText(actions.ampImageSummary(), juce::dontSendNotification);
         const auto accountState = actions.tone3000State ? actions.tone3000State() : 0;
         account.setVisible(accountState != 0);
@@ -119,12 +132,13 @@ public:
     }
 
     /** Everything fits into this height; in a smaller window the page scrolls. */
-    static constexpr int idealHeight = 14 + 168 + 12 + 132 + 12 + 132 + 12 + 204 + 14;
+    static constexpr int idealHeight = 14 + 168 + 12 + 132 + 12 + 132 + 12 + 124 + 12 + 204 + 14;
 
     void paint(juce::Graphics& g) override
     {
         for (const auto& [area, caption] : { std::pair { folderCard, "MODELLORDNER" }, std::pair { ffmpegCard, "FFMPEG" },
-                                             std::pair { latencyCard, "AUFNAHME-LATENZ" }, std::pair { imagesCard, "AMP-BILDER" } })
+                                             std::pair { latencyCard, "AUFNAHME-LATENZ" }, std::pair { freezeCard, "SPUREN EINFRIEREN" },
+                                             std::pair { imagesCard, "AMP-BILDER" } })
         {
             Theme::drawCard(g, area.toFloat());
             Theme::drawCaption(g, caption, area.reduced(16, 0).removeFromTop(36));
@@ -140,7 +154,15 @@ public:
         area.removeFromTop(12);
         latencyCard = area.removeFromTop(132);
         area.removeFromTop(12);
+        freezeCard = area.removeFromTop(124);
+        area.removeFromTop(12);
         imagesCard = area.removeFromTop(204);
+        {
+            auto card = freezeCard.reduced(16, 0).withTrimmedTop(36);
+            autoFreezeToggle.setBounds(card.removeFromTop(26));
+            card.removeFromTop(4);
+            freezeHelp.setBounds(card.removeFromTop(48));
+        }
         {
             auto card = imagesCard.reduced(16, 0).withTrimmedTop(36);
             autoImages.setBounds(card.removeFromTop(26));
@@ -186,10 +208,10 @@ private:
     void timerCallback() override { if (isShowing()) refresh(); }
 
     SettingsActions actions;
-    juce::Rectangle<int> folderCard, ffmpegCard, latencyCard, imagesCard;
-    juce::Label folderPath, ffmpegPath, folderHelp, ffmpegHelp, latencyHelp, imagesSummary, imagesHelp;
+    juce::Rectangle<int> folderCard, ffmpegCard, latencyCard, freezeCard, imagesCard;
+    juce::Label folderPath, ffmpegPath, folderHelp, ffmpegHelp, latencyHelp, freezeHelp, imagesSummary, imagesHelp;
     juce::TextButton openFolder, changeFolder, rescanFolder, adopt, pickFfmpeg, retryImages, openImages, account;
-    juce::ToggleButton autoImages;
+    juce::ToggleButton autoImages, autoFreezeToggle;
     juce::Slider latency;
 };
 
@@ -630,6 +652,7 @@ MainComponent::MainComponent()
     {
         const auto uiState = audioEngine.appSettings().loadUiState();
         ampImagesAuto = uiState.getProperty("ampImagesAuto", true);
+        arrangementController.setAutoFreeze(uiState.getProperty("autoFreeze", true));
         ampImageShown = uiState.getProperty("ampImageShown", false);
         ampImageReveal = ampImageShown ? 1.0f : 0.0f;
         ampImages.load();
@@ -687,6 +710,7 @@ MainComponent::~MainComponent()
     arrangementView.autosave();
     uiState.setProperty("modelFolder", modelFolderRoot.getFullPathName(), nullptr);
     uiState.setProperty("ampImagesAuto", ampImagesAuto, nullptr);
+    uiState.setProperty("autoFreeze", arrangementController.isAutoFreezeEnabled(), nullptr);
     uiState.setProperty("ampImageShown", ampImageShown, nullptr);
     saveKeyMappings(uiState);
     uiState.removeChild(uiState.getChildWithName("arrangementView"),nullptr);
@@ -929,6 +953,8 @@ void MainComponent::showSettings(int page)
             arrangementController.setManualLatencyMs(juce::jlimit(-500.0, 500.0, ms));
             arrangementController.markDirty();
         };
+        actions.autoFreeze = [this] { return arrangementController.isAutoFreezeEnabled(); };
+        actions.setAutoFreeze = [this](bool on) { arrangementController.setAutoFreeze(on); };
         actions.ampImageSummary = [this] { return ampImageSummary(); };
         actions.ampImagesAuto = [this] { return ampImagesAuto; };
         actions.setAmpImagesAuto = [this](bool on)

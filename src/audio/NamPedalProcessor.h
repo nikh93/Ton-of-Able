@@ -20,6 +20,8 @@ public:
     void process(float* mono, int numSamples) noexcept;
     juce::String name() const;
     juce::String lastError() const;
+    /** A requested model (prepare() requests it anew) is not in place yet (any thread). */
+    bool isLoading() const noexcept { return settledGeneration.load() != generation.load(); }
 
 private:
     struct Model;
@@ -30,7 +32,7 @@ private:
     juce::String requestedPath, error;
     double rate = 48000.0;
     int maximumBlock = 512;
-    std::atomic<uint64_t> generation { 1 }, faultGeneration { 0 };
+    std::atomic<uint64_t> generation { 1 }, faultGeneration { 0 }, settledGeneration { 0 };
     std::atomic<bool> bypassed { true };
     std::atomic<float> inputTrim { 0.0f }, outputTrim { 0.0f };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NamPedalProcessor)

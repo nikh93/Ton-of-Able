@@ -108,3 +108,13 @@ Phase 64 abgeschlossen – Knackser nach dem Stoppen einer Band behoben
 - Grenzen: Jede Spur mit eigenem Amp rechnet weiter auf demselben Prozessorkern, auch stumm geschaltet und im Stillstand; viele Amp-Spuren können einen schwachen Rechner weiter überlasten – Einfrieren entlastet. Die Anzeige „Aussetzer“ zählt echte Überlastungen noch nicht.
 - Geprüft unter Linux: Build und Tests; Messung einer Band-Gitarrenspur mit Amp und Box vor und nach dem Stoppen, mit und ohne Korrektur.
 - Nicht geprüft: Windows-Build, der Rechner, auf dem das Problem auftrat.
+
+Phase 65 abgeschlossen – Aufnahmen frieren von selbst ein
+- Audiospuren mit eigener Effektkette (trocken aufgenommen oder importiert, Amp und Effekte als Insert) laufen nicht mehr dauernd live durch den Amp: Ruht die Wiedergabe zwei Sekunden, werden sie im Hintergrund vorberechnet und spielen danach die fertige Datei (❄).
+- Die trockene Aufnahme und die Kette bleiben erhalten. Ändern taut sofort auf, in der nächsten Pause friert die Spur neu ein. Klick auf ❄ lässt eine Spur live, bis man sie von Hand wieder einfriert.
+- Das Vorberechnen ist nie zu hören: Wiedergabe, Aufnahme und Bearbeitungen brechen es ab. Es ist kein eigener Rückgängig-Schritt; die ersetzte Datei wird gelöscht.
+- Aufnehmen auf eine eingefrorene Spur geht ohne Auftauen. Nimmt REC mangels scharfer Spur die ausgewählte, gibt es sie danach wieder frei.
+- Eingefroren wird erst, wenn Amp-Modell und NAM-Pedal geladen sind; bisher konnte ein Einfrieren direkt nach dem Laden den Anfang ohne Pedal einrechnen.
+- Grenzen: Rig-Spuren ohne eigene Kette brauchen das nicht (der Sound steckt in der Aufnahme, ein trockenes Original gibt es dort nicht). Band-, Drum- und MIDI-Spuren frieren weiter nur von Hand ein. Eine scharfe Spur, die ihren Eingang abhört, bleibt live. Abschaltbar unter Ordner & Programme.
+- Geprüft unter Linux: Build und Tests, darunter ein Durchlauf Aufnahme → Einfrieren → Wiedergabe → erneute Aufnahme → Abbruch durch Wiedergabe mit einer Testkette.
+- Nicht geprüft: Windows-Build, das Verhalten im laufenden Programm mit echten Amp-Modellen und VST3, die neue Einstellungsseite im Bild.

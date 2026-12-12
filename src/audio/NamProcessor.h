@@ -30,6 +30,8 @@ public:
     // NAM model, or left untouched while no model is active.
     void process(float* monoSamples, int numSamples) noexcept;
     bool hasActiveModel() const noexcept;
+    /** A requested model is not prepared yet (any thread). */
+    bool isLoading() const noexcept { return completedRequest.load() != latestRequest.load(); }
     juce::String activeModelName() const;
     juce::String lastError() const;
 
@@ -97,4 +99,5 @@ private:
     juce::String failureReason;
     std::atomic<double> currentSampleRate { 48000.0 };
     std::atomic<int> currentBlockSize { 512 };
+    std::atomic<unsigned int> latestRequest { 0 }, completedRequest { 0 }; // counted under requestLock
 };

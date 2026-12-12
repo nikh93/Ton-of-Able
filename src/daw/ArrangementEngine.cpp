@@ -181,7 +181,8 @@ ArrangementEngine::~ArrangementEngine()
     diskThread.stopThread(2000);
 }
 
-std::shared_ptr<const ArrangementEngine::Snapshot> ArrangementEngine::buildSnapshot(const ArrangementState& state, const std::set<juce::Uuid>* detachedFx)
+std::shared_ptr<const ArrangementEngine::Snapshot> ArrangementEngine::buildSnapshot(const ArrangementState& state, const std::set<juce::Uuid>* detachedFx,
+                                                                                    ArmedTracks armed)
 {
     auto snapshot = std::make_shared<Snapshot>();
     snapshot->tracks.reserve(state.tracks.size());
@@ -198,9 +199,22 @@ std::shared_ptr<const ArrangementEngine::Snapshot> ArrangementEngine::buildSnaps
         snapshot->retainedMixers.push_back(track.mixer);
 
         // A frozen track plays its render: no chain, no instrument, no recording.
-        if (! track.isReturn() && track.isFrozen(state))
+        // Armed, it is played live where that is needed: to record on it, to listen
+        // to its input through the chain, to play its instrument on the keyboards.
+        const auto live = track.armed && (armed == ArmedTracks::liveRecording
+                                          || (armed == ArmedTracks::liveInput && (track.midi || (track.inputChannel >= 0 && track.monitorInput))));
+        if (! track.isReturn() && track.isFrozen(state) && ! live)
         {
             render.frozen = true;
+            // Kept, so a change of the device prepares the resting chain and instrument too.
+            if (track.fx->processor != nullptr)
+            {
+                snapshot->retainedProcessors.push_back(track.fx->processor);
+                if (detachedFx != nullptr && detachedFx->count(track.id) > 0)
+                    snapshot->detachedProcessors.push_back(track.fx->processor.get());
+            }
+            if (track.hasInstrument() && track.instrument->instrument != nullptr)
+                snapshot->retainedInstruments.push_back(track.instrument->instrument);
             if (const auto& data = track.frozen->data; data != nullptr && data->length() > 0)
             {
                 ClipRender c;

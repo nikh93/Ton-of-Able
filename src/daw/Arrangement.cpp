@@ -168,6 +168,12 @@ bool Track::isFrozen(const ArrangementState& state) const
     return frozen != nullptr && frozen->signature == freezeSignature(*this, state);
 }
 
+bool Track::playsThroughChain() const
+{
+    return ! isReturn() && ! hasInstrument() && ! clips.empty()
+        && fx->processor != nullptr && fx->enabled.load() && ! fx->printWhileRecording.load();
+}
+
 juce::String freezeSignature(const Track& track, const ArrangementState& state)
 {
     juce::String text;
@@ -912,6 +918,8 @@ juce::ValueTree toValueTree(const ArrangementState& state, const juce::File& pro
             frozen.setProperty("signature", track.frozen->signature, nullptr);
             node.addChild(frozen, -1, nullptr);
         }
+        if (track.keepLive)
+            node.setProperty("keepLive", true, nullptr);
         if (track.drums)
         {
             node.setProperty("drums", true, nullptr);
@@ -1061,6 +1069,7 @@ ArrangementState fromValueTree(const juce::ValueTree& root, const juce::File& pr
             if (render->file.existsAsFile())
                 track.frozen = std::move(render);
         }
+        track.keepLive = node.getProperty("keepLive", false);
         track.drums = static_cast<bool>(node.getProperty("drums", false));
         track.midi = ! track.drums && static_cast<bool>(node.getProperty("midi", false));
         track.humanise = track.drums && static_cast<bool>(node.getProperty("humanise", false));

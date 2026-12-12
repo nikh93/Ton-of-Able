@@ -106,8 +106,17 @@ public:
     ArrangementEngine(const ArrangementEngine&) = delete;
     ArrangementEngine& operator=(const ArrangementEngine&) = delete;
 
+    /** Which frozen tracks play through their live chain instead of their render. */
+    enum class ArmedTracks
+    {
+        frozen,       // none: offline renders
+        liveInput,    // the device: armed tracks that listen to their input or play the MIDI keyboards
+        liveRecording // the device while recording: every armed track
+    };
+
     /** detachedFx: tracks whose effect chain is in offline use (export, freeze) and must not run live. */
-    [[nodiscard]] static std::shared_ptr<const Snapshot> buildSnapshot(const ArrangementState&, const std::set<juce::Uuid>* detachedFx = nullptr);
+    [[nodiscard]] static std::shared_ptr<const Snapshot> buildSnapshot(const ArrangementState&, const std::set<juce::Uuid>* detachedFx = nullptr,
+                                                                       ArmedTracks armed = ArmedTracks::frozen);
 
     // Message thread.
     void publish(std::shared_ptr<const Snapshot>);

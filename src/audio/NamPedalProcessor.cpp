@@ -149,6 +149,7 @@ void NamPedalProcessor::run()
                 error = failure;
             }
         }
+        settledGeneration.store(request);
     }
     const juce::ScopedLock lock(mutex);
     active.reset();

@@ -89,7 +89,7 @@ TrackHeaderComponent::TrackHeaderComponent(daw::ArrangementController& c, const 
     send.setTooltip(text("Sends: wie viel dieser Spur in die Return-Spuren (Hall, Delay …) geht"));
     send.onClick = [this] { showSends(); };
     addAndMakeVisible(send);
-    frozenBadge.setTooltip(text("Eingefroren: spielt eine vorberechnete Datei statt Effekten und Instrument. Klick zum Auftauen."));
+    frozenBadge.setTooltip(text("Eingefroren: spielt eine vorberechnete Datei statt Effekten und Instrument. Klick taut auf; die Spur bleibt dann live, bis sie wieder eingefroren wird."));
     frozenBadge.setIconColour(juce::Colour(0xff9fd8ff));
     frozenBadge.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff23323d));
     frozenBadge.onClick = [this] { if (frozen) controller.unfreezeTrack(id); };
@@ -183,7 +183,6 @@ void TrackHeaderComponent::refresh(const daw::Track& track, const std::vector<da
             instrumentButton.setButtonText(name);
     }
     frozenBadge.setAlpha(freezing ? 0.5f + 0.5f * static_cast<float>((juce::Time::getMillisecondCounter() / 300) % 2) : 1.0f);
-    arm.setEnabled(! frozen);
     if (isReturnTrack)
         role.setText(text("RETURN ") + daw::returnName(track.returnSlot) + text(" · Send-Effekt"), juce::dontSendNotification);
     bool anySend = false;

@@ -54,6 +54,9 @@ struct TrackProcessor
         process(scratch, left, right, numSamples);
     }
     [[nodiscard]] virtual int latencySamples() const = 0;
+    /** Any thread: models asked for (also by prepare()) are not in place yet - an
+        offline render started now would miss them. */
+    [[nodiscard]] virtual bool isLoading() const noexcept { return false; }
     /** Message thread: the settings with the current state of hosted plugins
         (edited in their own windows), or an invalid tree if nothing changed. */
     [[nodiscard]] virtual juce::ValueTree currentSettings(const juce::ValueTree&) { return {}; }
@@ -254,6 +257,7 @@ struct Track
     std::shared_ptr<InstrumentSlot> instrument = std::make_shared<InstrumentSlot>();
     int returnSlot = -1;             // >= 0: return track (send effect A-D), fed only by sends
     std::shared_ptr<const FrozenRender> frozen;
+    bool keepLive = false;           // thawed by hand: the automatic freeze leaves the track alone until it is frozen by hand
     std::optional<Accompaniment> accompaniment; // MIDI track generated from the chords
     std::vector<DrumSection> drumSections;      // drum tracks: the parts of the drum arrangement editor
     std::optional<DrumFollow> drumFollow;       // drum tracks: generated from the song's parts
@@ -263,6 +267,10 @@ struct Track
     [[nodiscard]] bool hasInstrument() const noexcept { return drums || midi; }
     /** True when the track has a frozen render that matches its current content. */
     [[nodiscard]] bool isFrozen(const ArrangementState& state) const;
+    /** An audio track whose clips play through an insert chain: what the automatic freeze takes care of. */
+    [[nodiscard]] bool playsThroughChain() const;
+    /** Armed and listening to its input through the chain: such a track stays live. */
+    [[nodiscard]] bool monitorsInput() const noexcept { return armed && inputChannel >= 0 && monitorInput; }
     [[nodiscard]] juce::int64 contentEnd() const noexcept;
 };
 
