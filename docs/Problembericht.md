@@ -12,7 +12,11 @@ Die Knöpfe liegen im Fenster **Diagnose** (unten rechts in der Statusleiste):
 | **Die letzten 30 s melden** | Das Problem war gerade eben da und lässt sich nicht wiederholen: JamFoundry schreibt immer die letzten 30 Sekunden mit und speichert sie. |
 | **Nur Protokoll exportieren** | Ohne Ton: Protokoll, Zustand und Rechnerauslastung, etwa bei Fehlern beim Laden. |
 
-Vor dem Speichern fragt ein Fenster, was zu hören war; **Verwerfen** löscht den Mitschnitt.
+Während der Aufnahme steht oben rechts halbtransparent **Problem-Report: Aufnahme** mit der
+laufenden Zeit und den Knöpfen **Abbrechen** (verwirft) und **Report speichern** – das
+Diagnose-Fenster kann dabei zu sein. Danach nennt ein Fenster den Speicherort und bittet, die
+Datei mit einer kurzen Fehlerbeschreibung an den Entwickler zu schicken. Rückblick und
+Protokoll-Export fragen vor dem Speichern nach einer Notiz.
 
 ## Was in der Datei steckt
 

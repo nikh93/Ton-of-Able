@@ -138,3 +138,9 @@ Phase 67 abgeschlossen – Problembericht zum Verschicken
 - Grenzen: volle 3 Minuten ergeben 20 bis 30 MB und sind für viele Postfächer zu groß (dann WhatsApp oder Link); Spurzeiten nur für die ersten 16 Spuren; Prozessortakt und Grafikkarte nur unter Windows. Beschreibung in docs/Problembericht.md.
 - Geprüft unter Linux: Build und Tests; im laufenden Programm auf simuliertem Interface Mitschnitt, Marke, Rückblick und Bericht durchgespielt – der Bericht nannte die echten Aussetzer mit Zeitpunkt und Verursacher.
 - Nicht geprüft: Windows-Build mit MSVC; die Windows-Messung von Kernlast, Takt, Grafikkarte und Programmen ist nur übersetzt, nie gelaufen; echtes Audio-Interface; Spurzeiten mit einem echten Projekt.
+
+Phase 68 abgeschlossen – Einblendung während der Problem-Aufnahme
+- Läuft „Soundproblem aufnehmen“, steht oben rechts halbtransparent „Problem-Report: Aufnahme“ mit laufender Zeit und den Knöpfen „Abbrechen“ und „Report speichern“ – auch bei geschlossenem Diagnose-Fenster und in jeder Ansicht.
+- „Report speichern“ schreibt die Datei ohne Zwischenfrage; danach nennt ein Fenster den Speicherort und bittet, die Datei mit kurzer Fehlerbeschreibung an den Entwickler zu schicken. „Abbrechen“ verwirft die Aufnahme.
+- Geprüft unter Linux: Build und Tests; Einblendung, Speichern und Abbrechen im laufenden Programm auf simuliertem Interface.
+- Nicht geprüft: Windows-Build.

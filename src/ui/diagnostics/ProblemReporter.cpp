@@ -1,5 +1,7 @@
 #include "ProblemReporter.h"
 
+#include "../components/AmberTheme.h"
+
 namespace nam::ui
 {
 namespace
@@ -48,6 +50,8 @@ juce::String machineDetails()
 
 juce::String megabytes(juce::int64 bytes)
 {
+    if (bytes < 1024 * 1024)
+        return juce::String(juce::jmax<juce::int64>(1, bytes / 1024)) + " KB";
     return juce::String(static_cast<double>(bytes) / (1024.0 * 1024.0), 1).replaceCharacter('.', ',') + " MB";
 }
 }
@@ -126,8 +130,17 @@ void ProblemReporter::finishCapture()
         statusText = text("Es wurde nichts aufgenommen: Das Audiogerät läuft nicht.");
         return;
     }
-    statusText = "Aufnahme beendet.";
-    ask(gather(std::move(capture), "Aufnahme eines Soundproblems"), "Soundproblem melden", text("Was war zu hören, und wann?"));
+    build(gather(std::move(capture), "Aufnahme eines Soundproblems"));
+}
+
+void ProblemReporter::cancelCapture()
+{
+    if (! isCapturing())
+        return;
+    stopTimer();
+    engine.flightRecorder().stopCapture().wav.deleteFile();
+    engine.diagnosticLog().log(Logger::Level::info, "[Report] capture cancelled");
+    statusText = "Aufnahme abgebrochen.";
 }
 
 void ProblemReporter::reportLast()
@@ -240,10 +253,81 @@ void ProblemReporter::finished(const juce::Result& result, const juce::File& zip
                                      .withIconType(juce::MessageBoxIconType::InfoIcon)
                                      .withTitle("Bericht gespeichert")
                                      .withMessage(zip.getFullPathName() + " (" + megabytes(size) + ")\n\n"
-                                                  + (large ? text("Für die meisten E-Mail-Postfächer ist die Datei zu groß. Schick sie als Dokument über WhatsApp oder über einen Link (Cloud-Speicher).")
-                                                           : text("Schick die Datei so, wie sie ist, als Anhang per E-Mail oder als Dokument über WhatsApp.")))
+                                                  + text("Bitte schick diese Datei an den Entwickler und schreib kurz dazu, was zu hören war und wann.\n\n")
+                                                  + (large ? text("Für die meisten E-Mail-Postfächer ist die Datei zu groß: als Dokument über WhatsApp oder über einen Link (Cloud-Speicher) schicken.")
+                                                           : text("Am einfachsten als Anhang per E-Mail oder als Dokument über WhatsApp.")))
                                      .withButton("OK")
                                      .withAssociatedComponent(parent),
                                  nullptr);
+}
+
+//==============================================================================
+ProblemCaptureOverlay::ProblemCaptureOverlay(ProblemReporter& problemReporter) : reporter(problemReporter)
+{
+    for (auto* button : { &cancelButton, &saveButton })
+    {
+        button->setWantsKeyboardFocus(false);
+        addAndMakeVisible(*button);
+    }
+    cancelButton.setTooltip(text("Beendet die Aufnahme und verwirft sie."));
+    saveButton.setTooltip(text("Beendet die Aufnahme und speichert den Report als ZIP-Datei."));
+    cancelButton.onClick = [this] { reporter.cancelCapture(); timerCallback(); };
+    saveButton.onClick = [this] { reporter.finishCapture(); timerCallback(); };
+    setAlwaysOnTop(true);
+    setAlpha(0.88f);
+    startTimer(250);
+}
+
+void ProblemCaptureOverlay::timerCallback()
+{
+    const auto capturing = reporter.isCapturing();
+    if (capturing != isVisible())
+    {
+        setVisible(capturing);
+        if (capturing)
+            toFront(false);
+    }
+    if (! capturing)
+        return;
+    const auto clock = [](double seconds)
+    {
+        const auto whole = static_cast<int>(seconds);
+        return juce::String(whole / 60) + ":" + juce::String(whole % 60).paddedLeft('0', 2);
+    };
+    const auto time = clock(reporter.capturedSeconds()) + " / " + clock(FlightRecorder::maximumCaptureSeconds);
+    if (time != shownTime)
+    {
+        shownTime = time;
+        repaint();
+    }
+}
+
+void ProblemCaptureOverlay::paint(juce::Graphics& graphics)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    graphics.setColour(AmberTheme::surfaceRaised());
+    AmberTheme::fillRounded(graphics, bounds, AmberTheme::cardRadius);
+    graphics.setColour(AmberTheme::danger().withAlpha(0.8f));
+    AmberTheme::strokeRounded(graphics, bounds.reduced(0.5f), AmberTheme::cardRadius, 1.0f);
+    auto line = getLocalBounds().reduced(14, 10).removeFromTop(24);
+    // Blinks once a second.
+    if (juce::Time::getMillisecondCounter() / 500 % 2 == 0)
+        graphics.fillEllipse(line.removeFromLeft(12).toFloat().withSizeKeepingCentre(10.0f, 10.0f));
+    else
+        line.removeFromLeft(12);
+    line.removeFromLeft(8);
+    graphics.setColour(AmberTheme::text());
+    graphics.setFont(AmberTheme::font(14.0f));
+    graphics.drawText("Problem-Report: Aufnahme", line, juce::Justification::centredLeft);
+    graphics.setColour(AmberTheme::subduedText());
+    graphics.drawText(shownTime, line, juce::Justification::centredRight);
+}
+
+void ProblemCaptureOverlay::resized()
+{
+    auto row = getLocalBounds().reduced(14, 12).removeFromBottom(28);
+    cancelButton.setBounds(row.removeFromLeft((row.getWidth() - 8) / 2));
+    row.removeFromLeft(8);
+    saveButton.setBounds(row);
 }
 } // namespace nam::ui

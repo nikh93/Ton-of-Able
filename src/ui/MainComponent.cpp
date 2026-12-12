@@ -498,6 +498,7 @@ MainComponent::MainComponent()
     addAndMakeVisible(diagnosticsPanel);
     diagnosticsPanel.setVisible(false);
     diagnosticsPanel.setReporter(&problemReporter);
+    addChildComponent(captureOverlay);
     for (auto* c : { &inputGain, &bass, &mid, &treble, &outputGain }) addAndMakeVisible(*c);
     inputMeter.setLabel("IN"); outputMeter.setLabel("OUT"); addAndMakeVisible(inputMeter); addAndMakeVisible(outputMeter);
     levelHistory.setLabels("Eingang", "Ausgang");
@@ -2781,6 +2782,7 @@ void MainComponent::resized()
         latency.setBounds(bar.removeFromRight(juce::jmin(380, bar.getWidth() / 2)));
         status.setBounds(bar.withTrimmedLeft(-4));
     }
+    captureOverlay.setBounds(getLocalBounds().reduced(16, 62).removeFromTop(nam::ui::ProblemCaptureOverlay::height).removeFromRight(nam::ui::ProblemCaptureOverlay::width));
     if (diagnosticsPanel.isVisible())
         diagnosticsPanel.setBounds(area.reduced(16, 10).removeFromBottom(juce::jmin(diagnosticsPanel.preferredHeight(), area.getHeight() - 20)).removeFromRight(juce::jmin(640, area.getWidth() - 32)));
 

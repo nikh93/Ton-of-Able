@@ -34,8 +34,10 @@ public:
     ~ProblemReporter() override;
 
     void startCapture();
-    /** Ends the capture and asks for the note; the capture also ends by itself after three minutes. */
+    /** Ends the capture and writes the report; the capture also ends by itself after three minutes. */
     void finishCapture();
+    /** Ends the capture and throws it away. */
+    void cancelCapture();
     /** "This is the spot": marks the block being played. */
     void mark();
     void reportLast();
@@ -65,5 +67,25 @@ private:
 
     JUCE_DECLARE_WEAK_REFERENCEABLE(ProblemReporter)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ProblemReporter)
+};
+
+/** Shown at the top right while a capture runs: what is going on, how long, cancel and save. */
+class ProblemCaptureOverlay final : public juce::Component,
+                                    private juce::Timer
+{
+public:
+    explicit ProblemCaptureOverlay(ProblemReporter&);
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    static constexpr int width = 340, height = 92;
+
+private:
+    void timerCallback() override;
+
+    ProblemReporter& reporter;
+    juce::TextButton cancelButton { "Abbrechen" }, saveButton { "Report speichern" };
+    juce::String shownTime;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ProblemCaptureOverlay)
 };
 } // namespace nam::ui

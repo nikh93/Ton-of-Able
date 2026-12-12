@@ -283,6 +283,7 @@ private:
               return names;
           } },
         this };
+    nam::ui::ProblemCaptureOverlay captureOverlay { problemReporter };
     nam::ui::DiagnosticsPanel diagnosticsPanel {
         [this] { return audioEngine.performanceSnapshot(); },
         [this] { return audioEngine.recentLogEntries(); }
