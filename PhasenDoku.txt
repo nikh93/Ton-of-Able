@@ -25,3 +25,13 @@ Phase 55 abgeschlossen – Orgel mit Stabs und Glissando
 - Ohne Dynamikkurve gilt die Art des Teils: erste Strophe liegend, spätere Strophen und Zwischenteile Stabs, Refrain voll; das Glissando führt in den Refrain.
 - Grenzen: Zwischenteile ohne Kurve laufen jetzt mit langsamem Leslie (vorher schnell). Bestehende verknüpfte Orgelspuren ändern sich beim nächsten Neuerzeugen; von Hand geänderte bleiben. Die Länge des Glissandos hängt am Tempo (eine Achtel).
 - Geprüft: Build und Tests unter Linux (Noten, Längen, Register je Lautstärkestufe, 6/8). Nicht geprüft: Klang gehört, Windows-Build, Dialogtexte im laufenden Programm.
+
+Phase 56 abgeschlossen – Updates aus den Einstellungen
+- Neuer Reiter „Updates“ in den Einstellungen: installierte und neueste Version, alle Änderungen seit der installierten Version (aus den Release-Notizen auf GitHub), „Update starten“ mit Fortschritt und Abbrechen.
+- Gesucht wird nur beim Öffnen der Seite oder auf Knopfdruck, nie im Hintergrund.
+- „Update starten“ lädt die passende Datei (Installer, ZIP, AppImage, tar.gz), prüft ihre Prüfsumme, beendet das Programm normal und lässt ein Hilfsskript die neue Version einspielen und neu starten.
+- Einstellungen, Projekte, Modelle, Presets und Plugins bleiben; das offene Projekt wird wie beim normalen Beenden gespeichert. Der Installer aktualisiert still im selben Ordner; scheitert er, startet die alte Version wieder.
+- Nach dem Neustart meldet die Statuszeile die neue Version, ein Fehlschlag ein Hinweisfenster.
+- Grenzen: Systeminstallationen, Entwickler-Builds und schreibgeschützte Ordner verweisen nur auf die Release-Seite. Linux braucht libcurl. Das AppImage behält seinen Dateinamen.
+- Geprüft unter Linux: Build und Tests, echte Abfrage bei GitHub, Download und Austausch eines echten AppImage, Vorschaubild der Seite.
+- Nicht geprüft: Windows-Build und die Windows-Wege (Installer, ZIP) im echten Betrieb, Bedienung im laufenden Programm.

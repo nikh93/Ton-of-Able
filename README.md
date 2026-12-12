@@ -70,6 +70,13 @@ release runs without installing.
 
 The installer is not code-signed: at the SmartScreen warning choose *More info* → *Run anyway*.
 
+**Updates:** *Settings → Updates* asks GitHub for a newer release when the page is opened, lists
+the changes since the installed version and installs it with one click: the app downloads the
+file for the way it was installed (installer, portable ZIP, AppImage or tar.gz), checks its
+SHA-256 digest, quits normally and lets a small helper put the new version in place and start it
+again. Settings, projects, the model folder, presets and plugins live outside the program folder
+and stay as they are.
+
 **Linux (x86_64):** download `JamFoundry-<version>-x86_64.AppImage` (or the `.tar.gz`), make it
 executable and start it. Audio runs through ALSA or JACK (PipeWire works). BYOD, Dragonfly
 Reverb and TONE3000 ship as Linux plugins; Valhalla Supermassive and other Windows VST3 plugins run through
@@ -121,10 +128,13 @@ On Linux (Ubuntu 22.04 or newer):
 
 ```sh
 sudo apt install ninja-build libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev \
-  libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libgl1-mesa-dev
+  libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libgl1-mesa-dev \
+  libcurl4-openssl-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
+
+libcurl is only needed for its headers: the app opens it at run time, for the update check.
 
 Every push runs [.github/workflows/release-windows.yml](.github/workflows/release-windows.yml):
 it builds with MSVC, runs the tests and packs the portable ZIP and the Inno Setup installer
@@ -132,6 +142,10 @@ it builds with MSVC, runs the tests and packs the portable ZIP and the Inno Setu
 for a tag such as `v0.2.0` attaches both to the release.
 [.github/workflows/release-linux.yml](.github/workflows/release-linux.yml) does the same for Linux
 (AppImage and tar.gz, with BYOD, Dragonfly, TONE3000, yabridge and Supermassive).
+The in-app update reads the release notes (`packaging/release-notes-<tag>.md`): it shows the
+section under a heading such as `## New in 0.5.0`, or the whole text when there is none, and it
+finds the downloads by their names (`-setup.exe`, `-win64.zip`, `x86_64.AppImage`,
+`linux-x86_64.tar.gz`), so keep those suffixes.
 
 ## Licences
 

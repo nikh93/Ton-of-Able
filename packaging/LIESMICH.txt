@@ -127,6 +127,17 @@ den Ordner "Supermassive-Presets\Factory" selbst hierhin kopieren:
   C:\ProgramData\Valhalla DSP, LLC\ValhallaSupermassive\Presets\Factory
 Alternativ Supermassive kostenlos von valhalladsp.com installieren.
 
+Updates
+-------
+Einstellungen (Zahnrad) > Updates zeigt die installierte und die neueste
+Version und listet, was sich seitdem geaendert hat. Gesucht wird nur, wenn
+du diese Seite oeffnest. "Update starten" laedt die neue Version herunter,
+beendet JamFoundry und startet es nach dem Einspielen neu - beim Installer
+eventuell mit einer Abfrage nach Administratorrechten. Einstellungen,
+Projekte, Modellordner, Presets und Plugins bleiben erhalten; das offene
+Projekt wird wie beim normalen Beenden gespeichert. Die ZIP-Version wird
+ebenso aktualisiert, sofern ihr Ordner beschreibbar ist.
+
 Lizenzen
 --------
 Siehe Ordner "licenses" und resources\defaults\README.md.

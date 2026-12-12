@@ -107,6 +107,9 @@ juce_add_gui_app(JamFoundry
     # one without it. The small image must stay narrower than 256 px, or JUCE uses it for every size.
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon-small.png"
+    # HTTPS for the update check on Linux. libcurl is loaded only when it is needed
+    # (JUCE_LOAD_CURL_SYMBOLS_LAZILY), so the app still starts without it.
+    NEEDS_CURL TRUE
 )
 
 target_sources(JamFoundry PRIVATE
@@ -227,6 +230,12 @@ target_sources(JamFoundry PRIVATE
     src/ui/arrangement/OrganEditor.cpp
     src/ui/arrangement/OrganEditor.h
     src/ui/arrangement/TrackHeaderComponent.h
+    src/ui/settings/UpdatePage.cpp
+    src/ui/settings/UpdatePage.h
+    src/update/UpdateLogic.cpp
+    src/update/UpdateLogic.h
+    src/update/Updater.cpp
+    src/update/Updater.h
     ${DAW_SOURCES}
     ${RUBBERBAND_SOURCES}
     ${NAM_CORE_SOURCES}
@@ -252,7 +261,7 @@ target_compile_definitions(JamFoundry PRIVATE
     $<$<PLATFORM_ID:Linux>:JUCE_ALSA=1>
     $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
+    JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
     JUCE_MODAL_LOOPS_PERMITTED=1
     NAM_ENABLE_A2_FAST
     NAM_SAMPLE_FLOAT
@@ -265,6 +274,7 @@ target_link_libraries(JamFoundry PRIVATE
     juce::juce_audio_basics
     juce::juce_audio_devices
     juce::juce_audio_utils
+    juce::juce_cryptography
     juce::juce_dsp
     juce::juce_gui_basics
     juce::juce_gui_extra
@@ -272,6 +282,9 @@ target_link_libraries(JamFoundry PRIVATE
 
 if (MSVC)
     target_compile_options(JamFoundry PRIVATE /W4 /permissive- /utf-8)
+elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # libcurl is only opened at runtime (see NEEDS_CURL above); no hard dependency in the binary.
+    target_link_options(JamFoundry PRIVATE "LINKER:--as-needed")
 endif()
 
 # "Ton Tuner": the tuner as a VST3 plugin, shipped next to the app (and usable in other hosts).
@@ -318,6 +331,8 @@ if (JAMFOUNDRY_BUILD_TESTS)
         tests/ChainLayoutTests.cpp
         tests/TunerTests.cpp
         tests/SetupTests.cpp
+        tests/UpdateTests.cpp
+        src/update/UpdateLogic.cpp
         src/audio/setup/SetupLogic.cpp
         src/audio/plugins/PluginCatalog.cpp
         src/audio/plugins/WindowsPluginBridge.cpp
