@@ -7,6 +7,29 @@ A guitar amp modeler and multitrack recorder for Windows 10/11 and Linux: play l
 effects and VST3 plugins, and record, edit and mix whole songs in an
 arrangement view. The interface is in German.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/rig.png" width="900" alt="Live rig: the signal chain as one row of blocks, the amp card with the picture of the selected amp, and the drive pedal">
+  <br><em>Live rig: the whole signal chain in one row, the selected amp with its picture, drive pedal</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/arrangement.png" width="900" alt="Arrangement view with song parts, chords, drums, bass, two rhythm guitars and organ">
+  <br><em>Arrangement: a generated rock song with song parts, chords, drums, bass, doubled guitars and organ</em>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/jam-track.png" alt="Jam-Track dialog"><br><em>One dialog for a chord progression, drums or the whole band</em></td>
+    <td width="50%"><img src="docs/screenshots/song-parts.png" alt="Song parts and chord editor"><br><em>Song parts and chords, with a library of progressions</em></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/drum-machine.png" alt="Drum machine step sequencer"><br><em>Drum machine with sampled acoustic kits</em></td>
+    <td width="50%"><img src="docs/screenshots/organ.png" alt="Hammond organ drawbar editor"><br><em>Tonewheel organ: drawbars for verse and chorus, Leslie, overdrive</em></td>
+  </tr>
+</table>
+
 ## Features
 
 **Live rig**
@@ -141,7 +164,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-libcurl is only needed for its headers: the app opens it at run time, for the update check.libcurl is only needed for its headers: the app opens it at run time, for the update check and
+libcurl is only needed for its headers: the app opens it at run time, for the update check and
 the amp pictures.
 
 Amp pictures need no key for amps with a known TONE3000 page (all bundled ones that have a
