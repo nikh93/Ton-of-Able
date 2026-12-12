@@ -115,7 +115,7 @@ See [packaging/LIESMICH-Linux.txt](packaging/LIESMICH-Linux.txt).
 
 ## Quick start
 
-On first start a setup assistant picks your audio interface, tries the available drivers and buffer sizes with a Fender Twin loaded, keeps the fastest setting that runs without dropouts, measures the real round-trip latency through a cable and checks the guitar level. Run it again any time from the audio settings (**Einrichtungsassistent …**) or with `--setup`; `--setup-demo` walks through it with simulated devices.
+On first start a setup assistant picks your audio interface, tries the available drivers and buffer sizes with a Fender Twin loaded, keeps the fastest setting that runs without dropouts, measures the real round-trip latency through a cable and checks the guitar level. When its closing animation ends, the amp's picture unfolds in the rig; the rig and the picture's open or folded state are saved right away and come back as they were on every later start. Run it again any time from the audio settings (**Einrichtungsassistent …**) or with `--setup`; `--setup-demo` walks through it with simulated devices.
 
 | | |
 | --- | --- |
