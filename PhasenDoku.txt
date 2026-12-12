@@ -63,3 +63,12 @@ Phase 59 abgeschlossen – Amp-Bild nach dem Einrichtungsassistenten
 - Geprüft unter Windows: Build und Tests; mit --intro-preview (aus PR #26) Assistent übersprungen, nach der Animation ist das Bild aufgeklappt; ein Neustart öffnet das Rig ohne Assistent mit aufgeklapptem Bild.
 - Behoben: Am Ende der Animation griff das Programm auf schon freigegebenen Speicher zu; mit dem Aufklappen führte das zum Absturz.
 - Nicht geprüft: Durchlauf mit echtem Interface, Neustart nach einem Absturz.
+
+Phase 60 abgeschlossen – Feinschliff der Startanimation
+- Das Logo fliegt ohne Nachziehspur in die Leiste; die Spur sah wie ein Ruckeln aus.
+- Nach dem Hammerschlag laufen die Pegel über dem Amboss kurz schnell und in Grün, Gelb und Rot wie ein echter Aussteuerungsmesser, werden dann langsamer und wieder golden.
+- Sobald das Plektrum gezeichnet ist, wandert der Lichtreflex im Metall einmal um 180°; vor dem Abflug steht er wieder.
+- Beim Einrasten in der Leiste gibt es keine Funken mehr, dafür einen kleinen Ruck und einen Lichtschein, der von links nach rechts nur über das Logo läuft.
+- Die Animation beim normalen Start dauert 3 statt 2 Sekunden.
+- Geprüft unter Windows: Build und Tests; die Animation selbst hat der Nutzer im laufenden Programm beurteilt.
+- Nicht geprüft: Vorschaubilder, die lange Fassung nach dem Assistenten.

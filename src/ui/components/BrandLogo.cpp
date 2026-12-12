@@ -90,9 +90,12 @@ juce::Path leadingPart(const juce::Path& path, float fraction)
 }
 
 // Dark at the sides, almost white in the middle: glowing metal for the anvil, steel for the frame.
-juce::ColourGradient across(juce::Rectangle<float> area, juce::Colour edge, juce::Colour quarter, juce::Colour near, juce::Colour middle)
+// The angle turns that reflection around the middle of the area.
+juce::ColourGradient across(juce::Rectangle<float> area, juce::Colour edge, juce::Colour quarter, juce::Colour near, juce::Colour middle, float angle)
 {
-    juce::ColourGradient gradient(edge, area.getX(), 0.0f, edge, area.getRight(), 0.0f, false);
+    const auto reach = juce::Point<float>(std::cos(angle), std::sin(angle)) * (area.getWidth() * 0.5f);
+    const auto from = area.getCentre() - reach, to = area.getCentre() + reach;
+    juce::ColourGradient gradient(edge, from.x, from.y, edge, to.x, to.y, false);
     gradient.addColour(0.25, quarter);
     gradient.addColour(0.42, near);
     gradient.addColour(0.5, middle);
@@ -139,11 +142,11 @@ void BrandLogo::drawMark(juce::Graphics& g, juce::Rectangle<float> bounds, const
     g.fillPath(pick);
     if (pose.outline > 0.0f)
     {
-        g.setGradientFill(across(bounds, juce::Colour(0xff3a2c28), juce::Colour(0xff6f625c), juce::Colour(0xffb9aea6), juce::Colour(0xfffff6ea)));
+        g.setGradientFill(across(bounds, juce::Colour(0xff3a2c28), juce::Colour(0xff6f625c), juce::Colour(0xffb9aea6), juce::Colour(0xfffff6ea), pose.sheen));
         g.strokePath(leadingPart(pick, pose.outline), juce::PathStrokeType(1.7f * unit, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    const auto metal = across(bounds, juce::Colour(0xffa32a1c), juce::Colour(0xffe4572b), juce::Colour(0xffffb03b), juce::Colour(0xfffff3c9));
+    const auto metal = across(bounds, juce::Colour(0xffa32a1c), juce::Colour(0xffe4572b), juce::Colour(0xffffb03b), juce::Colour(0xfffff3c9), pose.sheen);
     g.setGradientFill(metal);
     g.fillPath(bars);
     if (pose.anvil > 0.0f)
@@ -164,6 +167,29 @@ void BrandLogo::drawMark(juce::Graphics& g, juce::Rectangle<float> bounds, const
         g.fillPath(bars);
         if (pose.anvil >= 1.0f)
             g.fillPath(anvil);
+    }
+    if (pose.meter > 0.0f)
+    {
+        // A classic level meter: each bar green at its foot, yellow above, red only at its peaks.
+        const auto placement = anvilPlacement().followedBy(toBounds);
+        for (size_t i = 0; i < std::size(barHeights); ++i)
+        {
+            const auto height = barHeights[i] * juce::jmax(0.0f, pose.bars[i]);
+            if (height <= 1.0f)
+                continue;
+            const auto x = 338.0f + 66.0f * static_cast<float>(i);
+            auto bar = AmberTheme::roundedShape(juce::Rectangle<float>(x, 275.0f - height, 46.0f, height), juce::jmin(15.0f, height * 0.5f));
+            bar.applyTransform(placement);
+            const auto foot = juce::Point<float>(x, 275.0f).transformedBy(placement);
+            const auto peak = juce::Point<float>(x, 275.0f - barHeights[i] * 1.35f).transformedBy(placement);
+            juce::ColourGradient scale(juce::Colour(0xff2fbf4f).withAlpha(pose.meter), foot.x, foot.y,
+                                       juce::Colour(0xffe8291c).withAlpha(pose.meter), foot.x, peak.y, false);
+            scale.addColour(0.5, juce::Colour(0xff58d23c).withAlpha(pose.meter));
+            scale.addColour(0.74, juce::Colour(0xfff2d12e).withAlpha(pose.meter));
+            scale.addColour(0.9, juce::Colour(0xffff7a1c).withAlpha(pose.meter));
+            g.setGradientFill(scale);
+            g.fillPath(bar);
+        }
     }
     if (pose.alpha < 1.0f)
         g.endTransparencyLayer();
