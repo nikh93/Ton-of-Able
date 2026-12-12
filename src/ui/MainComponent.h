@@ -37,6 +37,7 @@
 #include "library/AmpImageFetcher.h"
 #include "ui/onboarding/SetupWizard.h"
 #include "ui/onboarding/IntroAnimation.h"
+#include "update/Updater.h"
 
 class MainComponent final : public juce::Component, public juce::FileDragAndDropTarget, public juce::ApplicationCommandTarget,
                             private juce::Timer, private juce::ChangeListener
@@ -265,6 +266,8 @@ private:
         [this] { return audioEngine.performanceSnapshot(); },
         [this] { return audioEngine.recentLogEntries(); }
     };
+    // Before the settings window, whose update page listens to it.
+    std::unique_ptr<update::Updater> updater;
     std::unique_ptr<juce::DocumentWindow> settingsWindow;
     std::shared_ptr<juce::FileChooser> namChooser;
     std::shared_ptr<juce::FileChooser> irChooser;

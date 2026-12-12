@@ -86,6 +86,8 @@ set(DAW_SOURCES
     src/daw/DrumStyles.h
     src/daw/Harmony.cpp
     src/daw/Harmony.h
+    src/daw/LoopTempo.cpp
+    src/daw/LoopTempo.h
     src/daw/Accompaniment.cpp
     src/daw/Accompaniment.h
     src/daw/Synth.cpp
@@ -111,16 +113,10 @@ juce_add_gui_app(JamFoundry
     # one without it. The small image must stay narrower than 256 px, or JUCE uses it for every size.
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon-small.png"
+    # HTTPS for the update check and the amp pictures on Linux. libcurl is loaded only when it is needed
+    # (JUCE_LOAD_CURL_SYMBOLS_LAZILY), so the app still starts without it.
+    NEEDS_CURL TRUE
 )
-
-# JUCE switches its HTTPS client off on Linux unless libcurl is linked at build time (NEEDS_CURL).
-# The app loads libcurl when the first request is made instead, so it still starts without it:
-# take JUCE's "off" away here; the app's own definitions below switch it on.
-if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    get_target_property(jamfoundry_definitions JamFoundry COMPILE_DEFINITIONS)
-    list(FILTER jamfoundry_definitions EXCLUDE REGEX "^JUCE_USE_CURL=")
-    set_target_properties(JamFoundry PROPERTIES COMPILE_DEFINITIONS "${jamfoundry_definitions}")
-endif()
 
 target_sources(JamFoundry PRIVATE
     src/Main.cpp
@@ -237,6 +233,8 @@ target_sources(JamFoundry PRIVATE
     src/ui/arrangement/TrackHeaderComponent.cpp
     src/ui/arrangement/ExportRangeBar.cpp
     src/ui/arrangement/ExportRangeBar.h
+    src/ui/arrangement/LoopBar.cpp
+    src/ui/arrangement/LoopBar.h
     src/ui/arrangement/ChordTrackBar.cpp
     src/ui/arrangement/ChordTrackBar.h
     src/ui/arrangement/ChordProgressionEditor.cpp
@@ -248,6 +246,12 @@ target_sources(JamFoundry PRIVATE
     src/ui/arrangement/OrganEditor.cpp
     src/ui/arrangement/OrganEditor.h
     src/ui/arrangement/TrackHeaderComponent.h
+    src/ui/settings/UpdatePage.cpp
+    src/ui/settings/UpdatePage.h
+    src/update/UpdateLogic.cpp
+    src/update/UpdateLogic.h
+    src/update/Updater.cpp
+    src/update/Updater.h
     ${DAW_SOURCES}
     ${RUBBERBAND_SOURCES}
     ${NAM_CORE_SOURCES}
@@ -273,10 +277,7 @@ target_compile_definitions(JamFoundry PRIVATE
     $<$<PLATFORM_ID:Linux>:JUCE_ALSA=1>
     $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
     JUCE_WEB_BROWSER=0
-    # Amp pictures come over HTTPS. Windows uses WinINet; Linux needs libcurl, loaded when the
-    # first request is made, so the app still starts where libcurl is missing.
-    $<IF:$<PLATFORM_ID:Linux>,JUCE_USE_CURL=1,JUCE_USE_CURL=0>
-    $<$<PLATFORM_ID:Linux>:JUCE_LOAD_CURL_SYMBOLS_LAZILY=1>
+    JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
     JAMFOUNDRY_TONE3000_CLIENT_ID="${JAMFOUNDRY_TONE3000_CLIENT_ID}"
     JUCE_MODAL_LOOPS_PERMITTED=1
     NAM_ENABLE_A2_FAST
@@ -290,6 +291,7 @@ target_link_libraries(JamFoundry PRIVATE
     juce::juce_audio_basics
     juce::juce_audio_devices
     juce::juce_audio_utils
+    juce::juce_cryptography
     juce::juce_dsp
     juce::juce_gui_basics
     juce::juce_gui_extra
@@ -297,6 +299,9 @@ target_link_libraries(JamFoundry PRIVATE
 
 if (MSVC)
     target_compile_options(JamFoundry PRIVATE /W4 /permissive- /utf-8)
+elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # libcurl is only opened at runtime (see NEEDS_CURL above); no hard dependency in the binary.
+    target_link_options(JamFoundry PRIVATE "LINKER:--as-needed")
 endif()
 
 # "Ton Tuner": the tuner as a VST3 plugin, shipped next to the app (and usable in other hosts).
@@ -339,6 +344,8 @@ if (JAMFOUNDRY_BUILD_TESTS)
         src/diagnostics/PerformanceMonitor.cpp
         src/audio/effects/DriveProcessor.cpp
         tests/ArrangementTests.cpp
+        tests/LoopTests.cpp
+        src/daw/ArrangementController.cpp
         tests/BundledModelTests.cpp
         tests/MixingTests.cpp
         tests/DrumKitTests.cpp
@@ -347,6 +354,8 @@ if (JAMFOUNDRY_BUILD_TESTS)
         tests/ChainLayoutTests.cpp
         tests/TunerTests.cpp
         tests/SetupTests.cpp
+        tests/UpdateTests.cpp
+        src/update/UpdateLogic.cpp
         src/audio/setup/SetupLogic.cpp
         src/audio/plugins/PluginCatalog.cpp
         src/audio/plugins/WindowsPluginBridge.cpp
@@ -358,7 +367,8 @@ if (JAMFOUNDRY_BUILD_TESTS)
     )
     target_include_directories(JamFoundryTests PRIVATE src third_party/rubberband third_party/NeuralAmpModelerCore
         third_party/NeuralAmpModelerCore/Dependencies/eigen third_party/NeuralAmpModelerCore/Dependencies/nlohmann)
-    target_compile_definitions(JamFoundryTests PRIVATE JUCE_USE_CURL=0 NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST NOMINMAX WIN32_LEAN_AND_MEAN
+    # JUCE_MODAL_LOOPS_PERMITTED: tests that wait for work handed to the message thread run its loop themselves.
+    target_compile_definitions(JamFoundryTests PRIVATE JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST NOMINMAX WIN32_LEAN_AND_MEAN
         JAMFOUNDRY_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources")
     target_link_libraries(JamFoundryTests PRIVATE
         setbfree_core

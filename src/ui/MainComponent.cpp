@@ -7,6 +7,7 @@
 #include "ui/rig/ChainBlocks.h"
 #include "ui/components/BrandLogo.h"
 #include "audio/setup/SimulatedDevices.h"
+#include "ui/settings/UpdatePage.h"
 
 namespace
 {
@@ -216,21 +217,23 @@ struct ScrollingSettingsPage final : juce::Viewport
 class SettingsDialog final : public juce::DocumentWindow
 {
 public:
-    enum Page { audioPage = 0, generalPage = 1, pluginPage = 2 };
+    enum Page { audioPage = 0, generalPage = 1, pluginPage = 2, updatePage = 3 };
 
     SettingsDialog(juce::AudioDeviceManager& manager, const juce::File& logFile, SettingsActions actions, juce::Component& plugins, std::function<void()> closed,
-                   std::function<void()> runAssistant)
+                   std::function<void()> runAssistant, update::Updater& updater, std::function<void()> quitApp)
         : juce::DocumentWindow("Einstellungen", Theme::surface(), closeButton), onClosed(std::move(closed))
     {
         setUsingNativeTitleBar(true);
         audio = std::make_unique<AudioContent>(manager, logFile, std::move(runAssistant));
         general = std::make_unique<GeneralSettingsPage>(std::move(actions));
         generalScroll = std::make_unique<ScrollingSettingsPage>(*general, GeneralSettingsPage::idealHeight);
+        updates = std::make_unique<nam::ui::UpdatePage>(updater, std::move(quitApp));
         tabs.setTabBarDepth(36);
         tabs.setOutline(0);
         tabs.addTab("Audio", Theme::surface(), audio.get(), false);
         tabs.addTab(uiText("Ordner & Programme"), Theme::surface(), generalScroll.get(), false);
         tabs.addTab("Plugins", Theme::surface(), &plugins, false);
+        tabs.addTab("Updates", Theme::surface(), updates.get(), false);
         // The window keeps its own size; the device panel grows inside a scroll area
         // instead of resizing the window from within whenever devices change.
         setContentNonOwned(&tabs, false);
@@ -241,6 +244,7 @@ public:
     void showPage(Page page) { tabs.setCurrentTabIndex(page); }
     [[nodiscard]] juce::Component& audioContent() { return *audio; }
     [[nodiscard]] juce::Component& generalContent() { return *general; }
+    [[nodiscard]] juce::Component& updateContent() { return *updates; }
 
     void parentHierarchyChanged() override { DocumentWindow::parentHierarchyChanged(); nam::ui::useDarkTitleBar(*this); }
     void closeButtonPressed() override
@@ -293,6 +297,7 @@ private:
     std::unique_ptr<AudioContent> audio;
     std::unique_ptr<GeneralSettingsPage> general;
     std::unique_ptr<ScrollingSettingsPage> generalScroll;
+    std::unique_ptr<nam::ui::UpdatePage> updates;
     std::function<void()> onClosed;
 };
 // A track's own chain remembers which assets it has loaded, so knob edits
@@ -374,7 +379,7 @@ MainComponent::MainComponent()
     Theme::applyTo(lookAndFeel); setLookAndFeel(&lookAndFeel);
     // Separate windows (track effects, plugin rack, call-outs) share the theme.
     juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel);
-    settingsButton.setTooltip(uiText("Einstellungen: Audio, Modellordner, FFmpeg, Aufnahme-Latenz und Plugins"));
+    settingsButton.setTooltip(uiText("Einstellungen: Audio, Modellordner, FFmpeg, Aufnahme-Latenz, Plugins und Updates"));
     shortcutsButton.setTooltip(uiText("Tastenkürzel ansehen und frei belegen (F1)"));
     audioChip.onClick = [this] { showAudioSettings(); };
     audioChip.setTooltip(uiText("Aktuelles Audiogerät – Klick öffnet die Einstellungen"));
@@ -644,6 +649,21 @@ MainComponent::MainComponent()
     setSize(1280, 800);
     if (pluginCatalog.plugins.isEmpty())
         scanPlugins({}, {});
+
+    updater = std::make_unique<update::Updater>(JAMFOUNDRY_VERSION);
+    // After an update the new version (or the old one, if it failed) says how it went.
+    if (const auto outcome = update::Updater::finishedUpdate(JAMFOUNDRY_VERSION); outcome.happened)
+    {
+        audioEngine.diagnosticLog().log(outcome.succeeded ? Logger::Level::info : Logger::Level::warning, "[Update] " + outcome.message);
+        status.setText(outcome.message, juce::dontSendNotification);
+        if (! outcome.succeeded)
+            juce::AlertWindow::showAsync(juce::MessageBoxOptions()
+                                             .withIconType(juce::MessageBoxIconType::WarningIcon)
+                                             .withTitle("Update")
+                                             .withMessage(outcome.message + uiText("\n\nDie bisherige Version läuft weiter. Unter Einstellungen > Updates kannst du es noch einmal versuchen."))
+                                             .withButton("OK"),
+                                         nullptr);
+    }
 }
 
 MainComponent::~MainComponent()
@@ -951,13 +971,18 @@ void MainComponent::showSettings(int page)
         {
             settingsWindow->setVisible(false);
             startSetup(false);
+        }, *updater, [this]
+        {
+            // A normal quit: settings, the open project and the live sound are saved first.
+            audioEngine.diagnosticLog().log(Logger::Level::info, "[Update] quitting for the update");
+            juce::JUCEApplication::getInstance()->systemRequestedQuit();
         }));
         settingsWindow->centreWithSize(820, 760);
     }
     else
         audioEngine.diagnosticLog().log(Logger::Level::info, "[UI] settings shown again");
     pluginManager->refresh();
-    static_cast<SettingsDialog&>(*settingsWindow).showPage(static_cast<SettingsDialog::Page>(juce::jlimit(0, 2, page)));
+    static_cast<SettingsDialog&>(*settingsWindow).showPage(static_cast<SettingsDialog::Page>(juce::jlimit(0, 3, page)));
     settingsWindow->setVisible(true);
     settingsWindow->toFront(true);
 }
@@ -1563,6 +1588,11 @@ void MainComponent::configureArrangement()
     chainStrip.setLayout(currentSound.layout);
 
     arrangementView.onStatus = [this](const juce::String& text) { status.setText(text, juce::dontSendNotification); };
+    arrangementView.setKeyText([this](juce::CommandID id)
+    {
+        const auto keys = commandManager.getKeyMappings()->getKeyPressesAssignedToCommand(id);
+        return keys.isEmpty() ? juce::String() : nam::ui::describeKey(keys.getFirst());
+    });
     arrangementView.createTrackFxEditor = [this](const juce::Uuid& trackId) -> std::unique_ptr<juce::Component>
     {
         return std::make_unique<nam::ui::TrackFxComponent>(arrangementController, trackId, trackFxSources());
@@ -2378,6 +2408,9 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
 
         setView(View::arrangement);
         snapshot(prefix + "arrangement");
+        arrangementView.previewLoop(true);
+        snapshot(prefix + "arrangement-loop");
+        arrangementView.previewLoop(false);
         setView(View::library);
         snapshot(prefix + "library");
     }
@@ -2408,6 +2441,25 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
             snapshotOf(*content, "window-settings-audio");
             dialog.showPage(SettingsDialog::generalPage);
             snapshotOf(*content, "window-settings-general");
+            // The update page with made-up releases (no network in the preview).
+            update::Updater sample(JAMFOUNDRY_VERSION);
+            const auto installed = update::Version::parse(JAMFOUNDRY_VERSION).value_or(update::Version {});
+            std::vector<update::Release> releases;
+            for (int step : { 2, 1 })
+            {
+                update::Release release;
+                release.version = { installed.major, installed.minor + step, 0 };
+                release.tag = "v" + release.version.toString();
+                release.published = juce::Time(2026, 9 + step, 3, 12, 0); // months count from 0
+                release.body = "## New in " + release.version.toString() + "\n\n- **Updates in the app.** Settings > Updates finds, downloads and installs new versions.\n"
+                               "- Faster plugin scan.\n- Fixes for recording with ASIO.\n\n## Download\n\n| | |\n| --- | --- |\n";
+                release.assets.push_back({ "JamFoundry-" + release.tag + "-setup.exe", "https://example.invalid/setup.exe", 182 * 1024 * 1024, {} });
+                releases.push_back(release);
+            }
+            sample.showPreview(releases);
+            nam::ui::UpdatePage page(sample, {});
+            page.setSize(content->getWidth(), content->getHeight() - 36);
+            snapshotOf(page, "window-settings-update");
         }
         settingsWindow->setVisible(false);
         if (! arrangementController.state().tracks.empty())

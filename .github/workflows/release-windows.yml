@@ -80,13 +80,20 @@ jobs:
           Write-Host ("::notice title=Dragonfly Reverb::" + (($bundles | ForEach-Object Name) -join ', '))
 
           # TONE3000 (MIT): the official NAM plugin with the TONE3000 tone library. The release
-          # ships an Inno Setup installer only; innoextract unpacks it without installing.
+          # ships an Inno Setup installer only. It is built with Inno Setup 6.7, which innoextract
+          # cannot read, so it is installed silently on the runner and the bundle copied from there.
           $t3k = 'v0.0.12'
-          choco install innoextract -y --no-progress | Out-Null
           Invoke-WebRequest "https://github.com/tone-3000/tone3000-plugin/releases/download/$t3k/TONE3000-$t3k-windows-x64.exe" -OutFile tone3000.exe
-          innoextract -s -d tone3000 tone3000.exe
-          $t3kBundle = Get-ChildItem tone3000 -Recurse -Directory -Filter 'TONE3000.vst3' | Where-Object { $_.FullName -notmatch 'TONE3000\.vst3\\.+TONE3000\.vst3' } | Select-Object -First 1
-          if (-not $t3kBundle) { throw 'TONE3000: no TONE3000.vst3 bundle in the installer' }
+          $t3kLog = Join-Path $PWD 'tone3000-setup.log'
+          $setup = Start-Process -FilePath (Resolve-Path tone3000.exe) -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=`"$t3kLog`"" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { Get-Content $t3kLog -Tail 40 -ErrorAction SilentlyContinue; throw "TONE3000: installer exited with $($setup.ExitCode)" }
+          # The installer puts the VST3 into Common Files\VST3; else take its path from the setup log.
+          $t3kBundle = Get-ChildItem (Join-Path $env:CommonProgramFiles 'VST3') -Recurse -Directory -Filter 'TONE3000.vst3' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch 'TONE3000\.vst3\\.+TONE3000\.vst3' } | Select-Object -First 1
+          if (-not $t3kBundle) {
+            $line = Select-String -Path $t3kLog -Pattern '([A-Za-z]:\\.*?TONE3000\.vst3)\\Contents\\' | Select-Object -First 1
+            if ($line) { $t3kBundle = Get-Item $line.Matches[0].Groups[1].Value }
+          }
+          if (-not $t3kBundle) { Get-Content $t3kLog -Tail 40 -ErrorAction SilentlyContinue; throw 'TONE3000: no TONE3000.vst3 bundle after installing' }
           Copy-Item $t3kBundle.FullName $pkg -Recurse
           Invoke-WebRequest "https://raw.githubusercontent.com/tone-3000/tone3000-plugin/$t3k/LICENSE" -OutFile "$pkg/licenses/TONE3000-MIT.txt"
           Write-Host "::notice title=TONE3000::$t3k bundled"

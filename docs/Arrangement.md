@@ -34,9 +34,23 @@ Rechtsklick auf den Spurkopf: Umbenennen, Farbe, Spur-Effekte, Spur exportieren,
 - Liegen Takes trotzdem leicht daneben: **Zahnrad → Ordner & Programme → Aufnahme-Latenz**.
 - Neue Takes überschreiben den darunterliegenden Bereich. **Strg+Z** stellt ihn wieder her.
 
+### Einfach losspielen: der erste Loop bestimmt Tempo und Takte
+
+In einem leeren Projekt (noch keine Clips, Akkorde oder Songteile), mit ausgeschaltetem Metronom und ohne von Hand gesetztes Tempo steht im Display **AUTO** statt BPM. Dann gilt:
+
+1. **REC** (F9) – ohne Vorzähler, einfach spielen. Unter der Werkzeugleiste klappt die Loop-Leiste mit **FREIE AUFNAHME** auf.
+2. Am Ende der Runde noch einmal **REC** (oder **Strg+L**): Der Loop ist geschlossen und läuft sofort weiter. **Leertaste** stoppt stattdessen.
+3. Das Programm sucht den ersten Anschlag und das Ende der Runde, zählt die Takte und stellt das Tempo so, dass der Loop genau auf ganzen Takten liegt. Die Aufnahme wird nicht gestreckt.
+
+- Drückst du genau auf die Eins der nächsten Runde, zählt der Abstand vom ersten Anschlag bis zum Druck. Hörst du vorher auf oder drückst später, rundet das Programm über den erkannten Puls auf ganze Takte.
+- Zählst du anders (z. B. 2 statt 4 Takte): in der Loop-Leiste **zählt als 1 · 2 · 4 · 8 Takte** anklicken – das Tempo folgt, die Aufnahme bleibt.
+- **Strg+Z** nimmt alles zurück; das Projekt ist dann wieder leer und frei.
+- Mit Metronom, einem getippten Tempo oder einem eingeschalteten Loop wird wie gewohnt im Raster aufgenommen. Aufnahmen unter einer halben Sekunde oder über zwei Minuten bleiben gewöhnliche Takes ohne Loop.
+- Die Erkennung ist eine Schätzung: Sie bevorzugt mittlere Tempi und 1, 2, 4 oder 8 Takte. Halbes oder doppeltes Tempo korrigierst du mit **zählt als**.
+
 ### Loop-Aufnahme mit Takes
 
-Loop einschalten (**Strg+L**, Bereich oben im Lineal ziehen) und aufnehmen (**F9**): Der Loop läuft weiter und jede Runde wird ein **Take**. Nach dem Stopp liegt ein Clip über dem Loop-Bereich, der den zuletzt vollständig gespielten Take abspielt.
+Loop einschalten (**Strg+L**, Bereich in der Loop-Spur über dem Lineal ziehen) und aufnehmen (**F9**): Der Loop läuft weiter und jede Runde wird ein **Take**. Nach dem Stopp liegt ein Clip über dem Loop-Bereich, der den zuletzt vollständig gespielten Take abspielt.
 
 - Das Feld **TAKE 3/5 ▾** im Clip öffnet die Liste der Takes – einfach den besten anklicken. Während der Loop weiterläuft, hört man den Wechsel sofort.
 - **]** / **[** (frei belegbar): nächster / vorheriger Take der ausgewählten Clips – auf mehreren Spuren zugleich.
@@ -127,6 +141,7 @@ Das Tastatur-Symbol oben rechts in der Kopfzeile oder **F1** öffnet die Übersi
 | --- | --- |
 | Clip verschieben (auch auf andere Spur) | Clip ziehen |
 | Kopie ziehen | **Strg** + ziehen |
+| Wiederholen (mehrmals hintereinander) | Griff unten rechts im Clip nach rechts ziehen – die Blase zeigt **×N**; oder Rechtsklick → **Wiederholen** |
 | Kürzen (Trim) | linke/rechte Clipkante ziehen |
 | Time-Stretch (Rubber Band) | **Strg** + Kante ziehen oder Werkzeug **Stretch (T)** |
 | Fade-In/-Out | kleine Griffe oben links/rechts im Clip ziehen |
@@ -138,16 +153,45 @@ Das Tastatur-Symbol oben rechts in der Kopfzeile oder **F1** öffnet die Übersi
 | Rückgängig / Wiederholen | **Strg+Z** / **Strg+Y** oder **Strg+Umschalt+Z** |
 | Clip-Eigenschaften (Name, Gain, Stretch %, Transponieren) | Doppelklick auf den Clip |
 
+Wiederholungen sind eigene Clips auf derselben Aufnahmedatei: Jede lässt sich einzeln schneiden, verschieben oder löschen, ein **Strg+Z** nimmt alle zurück. Sind mehrere Clips ausgewählt, wird die ganze Gruppe wiederholt.
+
 Rechtsklick auf einen Clip → **Eigenschaften …** enthält neben Gain die Time-Stretch-Vorgaben (50 % … 200 %, **An ganze Takte anpassen**) und **Transponieren** (Tonhöhe ohne Tempoänderung, −12 … +12 Halbtöne); beides gilt für alle ausgewählten Clips.
 Beides rechnet die Rubber Band Library (R3-Engine, Offline-Modus) im Hintergrund. Bis das Ergebnis fertig ist, hörst du eine Varispeed-Vorschau und im Clip steht „Rubber Band rechnet …“.
 
-## Zoom, Navigation, Loop
+## Zoom und Navigation
 
 - **Strg + Mausrad**: horizontal zoomen um die Mausposition, auch per Touchpad-Pinch, **Strg + / Strg -** oder die Lupen-Buttons. Der dritte Zoom-Button bzw. **Z** zeigt das ganze Arrangement.
 - **Mausrad**: Spuren scrollen · **Shift + Mausrad**: horizontal scrollen · **Alt + Mausrad**: Spurhöhe.
-- Klick ins Lineal oder in eine freie Fläche setzt die Abspielposition. **Pos1** springt zum Anfang. **Stop** zweimal = zurück zum Anfang. **F** schaltet das Mitlaufen der Ansicht an/aus.
-- **Loop**: im oberen Lineal-Streifen außerhalb des Balkens ziehen legt einen neuen Bereich an; den Balken in der Mitte ziehen verschiebt ihn, **an Anfang oder Ende ziehen** (Mauszeiger ↔) verändert nur diese Grenze. Alles rastet am Raster ein (Alt: frei). Klick auf den Streifen schaltet an/aus. Der **Loop-Button** bzw. **Strg+L** nimmt beim Einschalten die ausgewählten Clips als Bereich; ohne Auswahl den bisherigen Bereich, wenn er im Bild ist, sonst 4 Takte ab dem Takt der Abspielposition (bzw. ab dem ersten sichtbaren Takt). Auch während einer Aufnahme läuft der Loop weiter – jede Runde wird ein Take. Play außerhalb des Loops springt an den Loop-Anfang.
+- Klick ins Takt-Lineal oder in eine freie Fläche setzt die Abspielposition. **Pos1** springt zum Anfang. **Stop** zweimal = zurück zum Anfang. **F** schaltet das Mitlaufen der Ansicht an/aus.
 - Raster (1 Takt … 1/32 oder aus), Tempo (BPM-Feld: klicken und tippen, nach oben/unten ziehen oder Mausrad), Taktart, Metronom.
+
+## Loop
+
+Über dem Takt-Lineal liegt die **Loop-Spur**. Fährt die Maus darüber, steht dort, was geht; solange ein Loop an ist, klappt unter der Werkzeugleiste die **Loop-Leiste** auf und erklärt in einer Zeile, was zu dem passt, was du gerade tust. Das **?** rechts blendet diese Erklärungen aus und wieder ein.
+
+| Aktion | Bedienung |
+| --- | --- |
+| Neuen Bereich anlegen | in der freien Loop-Spur ziehen |
+| Verschieben | Balken ziehen |
+| Länge ändern | Anfang oder Ende des Balkens ziehen (Mauszeiger ↔) |
+| An / aus | Klick auf den Balken, Loop-Button oder **Strg+L** – der Bereich bleibt stehen |
+| Loop auf Songteil oder Takt | Doppelklick in der Loop-Spur (mit Songteilen: der Teil unter der Maus, sonst der Takt) |
+| Loop auf die ausgewählten Clips | **Umschalt+L** oder Rechtsklick auf den Clip → **Loop auf Auswahl** |
+| Eine Loop-Länge weiter / zurück | **Alt+→ / Alt+←** oder **‹ ›** in der Loop-Leiste |
+| Verdoppeln / halbieren | **Alt+↑ / Alt+↓** oder **×2 / ÷2** |
+| Alles Weitere (Songteil wählen, Tempo aus dem Loop) | Rechtsklick in der Loop-Spur |
+
+- Alles rastet am Raster ein, **Alt** beim Ziehen schaltet es ab. Der Balken zeigt die Länge („4 Takte“), außerhalb des Loops sind die Spuren abgedunkelt.
+- **Parts üben:** Doppelklick auf einen Songteil (oder Bereich ziehen), Play. **Alt+→** springt bei laufender Wiedergabe an dieselbe Stelle des nächsten Abschnitts – Teil für Teil, ohne anzuhalten.
+- **Einschalten ohne sichtbaren Bereich** (Loop-Button, Strg+L): Der Loop legt sich auf die ausgewählten Clips, sonst auf den Songteil an der Abspielposition, sonst auf 4 Takte ab dort. Ein Bereich, der im Bild ist, wird beim Einschalten nie verschoben.
+- **Loop wandert mit:** Liegt der Loop genau über den Clips, die du verschiebst, geht er mit.
+- **Rückgängig lässt den Loop in Ruhe:** Strg+Z nimmt Bearbeitungen zurück, ohne den Übungsbereich zu verstellen – außer der Schritt selbst hat ihn bewegt (freier Loop, Tempo aus dem Loop, Mitwandern).
+- Play außerhalb des Loops springt an den Loop-Anfang. Während einer Aufnahme läuft der Loop weiter (jede Runde ein Take) und lässt sich nicht verändern.
+
+### Loop, Tempo und Takte
+
+- **Nur Audio im Projekt** (keine Akkorde, Drum- oder MIDI-Clips): Der Loop darf das Tempo bestimmen. **zählt als N Takte** in der Loop-Leiste (oder Rechtsklick → **Tempo aus dem Loop**) stellt das Tempo so, dass der Loop genau N Takte lang ist, und schiebt alles so, dass er auf einem Taktstrich beginnt. Die Aufnahmen bleiben unverändert. Ändert man danach Tempo oder Taktart, bleibt der Loop auf der Aufnahme liegen.
+- **Mit Akkorden, Drums oder MIDI:** Das Tempo führt. Bei einer Tempo- oder Taktartänderung behält der Loop seine Takte (er bleibt z. B. Takt 5–8); die Auswahl **zählt als** entfällt.
 
 ## Import
 
