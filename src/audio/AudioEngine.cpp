@@ -270,6 +270,7 @@ void AudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device)
     }
     filePlayer.setOutputSampleRate(rate);
     monoBuffer.setSize(1, block, false, false, true);
+    dryBuffer.setSize(1, block, false, false, true);
     stereoBuffer.setSize(2, block, false, false, true);
     keyboardCollector.reset(rate);
     probe.prepare(rate);
@@ -419,6 +420,9 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
         juce::FloatVectorOperations::clear(mono, numSamples);
     // Re-amping: while the arrangement plays, a recorded track replaces the guitar.
     arrangementEngine.renderReampInput(mono, numSamples);
+    // The rig works in place: a recording of it keeps this dry input as its original.
+    auto* dry = dryBuffer.getWritePointer(0);
+    juce::FloatVectorOperations::copy(dry, mono, numSamples);
 
     auto* left = stereoBuffer.getWritePointer(0);
     auto* right = stereoBuffer.getWritePointer(1);
@@ -437,7 +441,9 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
     // added at the end of the arrangement block.
     crashlog::setAudioStage("arrangement");
     arrangementEngine.setKeyboard(keysToArrangement ? &keyboardMidi : nullptr);
+    arrangementEngine.setRigInput(dry);
     arrangementEngine.process(inputChannelData, numInputChannels, left, right, left, right, numSamples);
+    arrangementEngine.setRigInput(nullptr);
     arrangementEngine.setKeyboard(nullptr);
     crashlog::setAudioStage("output");
 

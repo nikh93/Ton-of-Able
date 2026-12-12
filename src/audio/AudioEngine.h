@@ -172,6 +172,7 @@ private:
     juce::MidiMessageCollector keyboardCollector; // MIDI keyboards -> "keys" in the rig
     juce::MidiBuffer keyboardMidi;
     juce::AudioBuffer<float> monoBuffer;
+    juce::AudioBuffer<float> dryBuffer; // what the rig was fed, kept for recordings of the rig
     juce::AudioBuffer<float> stereoBuffer;
     std::atomic<double> activeSampleRate { 48000.0 };
     std::atomic<SourceMode> sourceMode { SourceMode::live };

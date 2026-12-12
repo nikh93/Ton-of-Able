@@ -78,8 +78,8 @@ public:
             refresh();
         };
         addAndMakeVisible(autoFreezeToggle);
-        freezeHelp.setText(uiText("Aufnahmen und importiertes Audio laufen dann nicht dauernd durch Amp und Effekte: Ruht die Wiedergabe, rechnet JamFoundry die Spur im Hintergrund vor. "
-                                  "Die trockene Aufnahme und die Kette bleiben erhalten. Klick auf ❄ taut auf, die Spur bleibt dann live."), juce::dontSendNotification);
+        freezeHelp.setText(uiText("Aufnahmen spielen dann als fertige Datei statt dauernd durch Amp und Effekte; importiertes Audio rechnet JamFoundry vor, wenn die Wiedergabe ruht. "
+                                  "Das trockene Original und die Kette bleiben erhalten. Klick auf ❄ taut auf, die Spur bleibt dann live."), juce::dontSendNotification);
         for (auto* label : { &folderPath, &ffmpegPath, &imagesSummary })
         {
             label->setFont(Theme::font(13.5f));
@@ -1631,6 +1631,8 @@ void MainComponent::configureArrangement()
                 if (const auto sound = SoundState::fromValueTree(settings))
                     applyTrackSound(*chain, *sound);
         });
+    // A recording of the rig keeps the rig's sound: thawed, its dry original plays through it.
+    arrangementController.setRigSound([this] { return captureSoundState().toValueTree(); });
     arrangementController.setReturnDefaults([](int slot)
     {
         // Returns start 100 % wet: A hall, B delay, C plate, D slapback.

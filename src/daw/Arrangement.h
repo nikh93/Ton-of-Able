@@ -70,6 +70,9 @@ struct TrackFx
     std::shared_ptr<TrackProcessor> processor;
     std::atomic<bool> enabled { false };
     std::atomic<bool> printWhileRecording { false };
+    /** The chain is the sound of the track's dry originals, not an effect on top of its
+        recordings. Always so on a dry-input track; on a Rig track from its first thaw on. */
+    std::atomic<bool> makesSound { false };
     juce::ValueTree settings; // SoundState tree, message thread only
 };
 
@@ -206,6 +209,15 @@ struct Clip
     AudioDataPtr stretched;          // Rubber Band render for renderedRatio/renderedPitch
     double renderedRatio = 1.0;
     double renderedPitch = 0.0;
+    // A recording keeps its dry original beside the sound that was recorded: sample for
+    // sample parallel to file, so every edit of the clip holds for both. file is what
+    // was heard (the print); the original plays through the chain once the track is thawed.
+    juce::File dryFile;
+    AudioDataPtr dry;                // loaded only while the track plays its originals
+    AudioDataPtr dryStretched;
+    double dryRenderedRatio = 1.0;
+    double dryRenderedPitch = 0.0;
+    juce::String soundKey;           // tells recordings made with different sounds apart
 
     juce::int64 start = 0;
     juce::int64 length = 0;
@@ -233,6 +245,8 @@ struct Clip
     [[nodiscard]] juce::int64 end() const noexcept { return start + length; }
     [[nodiscard]] bool needsStretch() const noexcept;
     [[nodiscard]] bool hasCurrentRender() const noexcept;
+    [[nodiscard]] bool hasCurrentDryRender() const noexcept;
+    [[nodiscard]] bool hasOriginal() const noexcept { return dryFile != juce::File(); }
     /** Longest possible timeline length given offset and stretch. */
     [[nodiscard]] juce::int64 maximumLength() const noexcept;
     /** Original-source position that plays at timeline position t. */
@@ -258,6 +272,8 @@ struct Track
     int returnSlot = -1;             // >= 0: return track (send effect A-D), fed only by sends
     std::shared_ptr<const FrozenRender> frozen;
     bool keepLive = false;           // thawed by hand: the automatic freeze leaves the track alone until it is frozen by hand
+    bool originals = false;          // thawed: its recordings play their dry originals through the chain
+    juce::ValueTree recordedSound;   // SoundState of the latest recording (never changed in place): the chain a thaw starts from
     std::optional<Accompaniment> accompaniment; // MIDI track generated from the chords
     std::vector<DrumSection> drumSections;      // drum tracks: the parts of the drum arrangement editor
     std::optional<DrumFollow> drumFollow;       // drum tracks: generated from the song's parts
@@ -269,6 +285,16 @@ struct Track
     [[nodiscard]] bool isFrozen(const ArrangementState& state) const;
     /** An audio track whose clips play through an insert chain: what the automatic freeze takes care of. */
     [[nodiscard]] bool playsThroughChain() const;
+    /** Some recording of the track has its dry original. */
+    [[nodiscard]] bool hasOriginals() const noexcept;
+    /** See TrackFx::makesSound. */
+    [[nodiscard]] bool chainMakesSound() const noexcept { return inputChannel >= 0 || fx->makesSound.load(); }
+    /** The recordings play their dry originals through the chain (thawed), not what was recorded. */
+    [[nodiscard]] bool playsOriginals() const;
+    /** Frozen from the recording on: the track plays what was recorded and keeps the originals for a thaw. */
+    [[nodiscard]] bool restsOnPrints() const { return hasOriginals() && ! playsOriginals(); }
+    /** The chain is skipped on the clips: its sound is in the recordings already. */
+    [[nodiscard]] bool printsCarryChain() const { return restsOnPrints() && chainMakesSound(); }
     /** Armed and listening to its input through the chain: such a track stays live. */
     [[nodiscard]] bool monitorsInput() const noexcept { return armed && inputChannel >= 0 && monitorInput; }
     [[nodiscard]] juce::int64 contentEnd() const noexcept;
@@ -299,6 +325,8 @@ struct ArrangementState
 
     /** The re-amp source track, if set and usable (an audio track). */
     [[nodiscard]] const Track* reampTrack() const noexcept;
+    /** The track's recordings are read as their dry originals: thawed, or feeding the live rig (re-amping). */
+    [[nodiscard]] bool usesOriginals(const Track& track) const { return track.playsOriginals() || (track.hasOriginals() && reampTrack() == &track); }
     /** Where play and record start from: with the loop on, a position outside
         the loop jumps to the loop start; inside it playback starts where it is. */
     [[nodiscard]] juce::int64 playStart(juce::int64 position) const noexcept;

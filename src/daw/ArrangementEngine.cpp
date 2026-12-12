@@ -255,6 +255,9 @@ std::shared_ptr<const ArrangementEngine::Snapshot> ArrangementEngine::buildSnaps
         render.armed = track.armed && ! track.isReturn();
         render.monitorInput = track.monitorInput;
         render.inputChannel = track.inputChannel;
+        // A recording rests on what was recorded; thawed, its dry original plays through the chain.
+        const auto originals = state.usesOriginals(track);
+        render.printed = track.printsCarryChain();
         for (const auto& clip : track.clips)
         {
             if (track.isReturn())
@@ -280,7 +283,9 @@ std::shared_ptr<const ArrangementEngine::Snapshot> ArrangementEngine::buildSnaps
                 render.clips.push_back(c);
                 continue;
             }
-            if (clip.source == nullptr || clip.length <= 0)
+            const auto dry = originals && clip.hasOriginal();
+            const auto& source = dry ? clip.dry : clip.source;
+            if (source == nullptr || clip.length <= 0)
                 continue;
             ClipRender c;
             c.start = clip.start;
@@ -289,12 +294,13 @@ std::shared_ptr<const ArrangementEngine::Snapshot> ArrangementEngine::buildSnaps
             c.fadeOut = clip.fadeOut;
             c.offset = clip.offset;
             c.ratio = clip.stretchRatio;
-            c.original = clip.source.get();
-            c.stretched = clip.needsStretch() && clip.hasCurrentRender() ? clip.stretched.get() : nullptr;
+            c.original = source.get();
+            const auto& stretched = dry ? clip.dryStretched : clip.stretched;
+            c.stretched = clip.needsStretch() && (dry ? clip.hasCurrentDryRender() : clip.hasCurrentRender()) ? stretched.get() : nullptr;
             c.gain = juce::Decibels::decibelsToGain(clip.gainDb, -96.0f);
-            snapshot->retainedAudio.push_back(clip.source);
+            snapshot->retainedAudio.push_back(source);
             if (c.stretched != nullptr)
-                snapshot->retainedAudio.push_back(clip.stretched);
+                snapshot->retainedAudio.push_back(stretched);
             render.clips.push_back(c);
         }
         snapshot->tracks.push_back(std::move(render));
@@ -688,7 +694,13 @@ void ArrangementEngine::renderTracks(const Snapshot& snapshot, const float* cons
                         juce::FloatVectorOperations::copy(right, input, length);
                     }
                     if (recordingNow)
-                        recordTrack(track.id, print ? left : input, print ? right : input, position, length);
+                    {
+                        // With an original beside it, the recording is what the chain plays
+                        // (so it needs no chain afterwards) and the original is the dry input.
+                        const auto played = print || recordsOriginal(track.id);
+                        recordTrack(track.id, false, played ? left : input, played ? right : input, position, length);
+                        recordTrack(track.id, true, input, input, position, length);
+                    }
                     audible = track.monitorInput;
                 }
                 else
@@ -730,11 +742,15 @@ void ArrangementEngine::renderTracks(const Snapshot& snapshot, const float* cons
                     }
                     // Insert mode: the chain runs on the recorded audio and on the drum
                     // instrument, in stereo.
-                    if (fxOn && ! print && audible)
+                    if (fxOn && ! print && audible && ! track.printed)
                         track.processor->processStereo(left, right, mono, length);
                     if (recordingNow && track.armed && track.inputChannel < 0 && ! track.drums)
-                        recordTrack(track.id, rigLeft != nullptr ? rigLeft + inputOffset : silence.data(),
+                    {
+                        recordTrack(track.id, false, rigLeft != nullptr ? rigLeft + inputOffset : silence.data(),
                                     rigRight != nullptr ? rigRight + inputOffset : silence.data(), position, length);
+                        const auto* dry = rigInput != nullptr ? rigInput + inputOffset : silence.data();
+                        recordTrack(track.id, true, dry, dry, position, length);
+                    }
                 }
             }
 
@@ -776,7 +792,15 @@ void ArrangementEngine::renderTracks(const Snapshot& snapshot, const float* cons
         }
 }
 
-void ArrangementEngine::recordTrack(const juce::Uuid& trackId, const float* left, const float* right, juce::int64 position, int length) noexcept
+bool ArrangementEngine::recordsOriginal(const juce::Uuid& trackId) const noexcept
+{
+    for (int index = 0; index < slotCount.load(); ++index)
+        if (const auto& slot = slots[static_cast<size_t>(index)]; slot.target.original && slot.target.trackId == trackId)
+            return slot.writer.load() != nullptr;
+    return false;
+}
+
+void ArrangementEngine::recordTrack(const juce::Uuid& trackId, bool original, const float* left, const float* right, juce::int64 position, int length) noexcept
 {
     const auto punch = punchIn.load();
     const auto started = punchedIn.load();
@@ -787,7 +811,7 @@ void ArrangementEngine::recordTrack(const juce::Uuid& trackId, const float* left
     {
         auto& slot = slots[static_cast<size_t>(index)];
         auto* writer = slot.writer.load();
-        if (writer == nullptr || slot.target.trackId != trackId)
+        if (writer == nullptr || slot.target.trackId != trackId || slot.target.original != original)
             continue;
         const float* channels[2] { left + skip, right + skip };
         if (! writer->write(channels, length - skip))

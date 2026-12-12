@@ -118,3 +118,13 @@ Phase 65 abgeschlossen – Aufnahmen frieren von selbst ein
 - Grenzen: Rig-Spuren ohne eigene Kette brauchen das nicht (der Sound steckt in der Aufnahme, ein trockenes Original gibt es dort nicht). Band-, Drum- und MIDI-Spuren frieren weiter nur von Hand ein. Eine scharfe Spur, die ihren Eingang abhört, bleibt live. Abschaltbar unter Ordner & Programme.
 - Geprüft unter Linux: Build und Tests, darunter ein Durchlauf Aufnahme → Einfrieren → Wiedergabe → erneute Aufnahme → Abbruch durch Wiedergabe mit einer Testkette.
 - Nicht geprüft: Windows-Build, das Verhalten im laufenden Programm mit echten Amp-Modellen und VST3, die neue Einstellungsseite im Bild.
+
+Phase 66 abgeschlossen – Aufnahmen sind von Anfang an eingefroren
+- Jede Aufnahme wird so gespeichert, wie man sie hört (mit Amp und Effekten), und spielt danach als fertige Datei: Der Sound wird nur einmal gerechnet, nämlich beim Einspielen. Der Spurkopf zeigt ❄.
+- Daneben liegt das trockene Gitarrensignal als Original. Bei der Rig-Spur merkt sich das Projekt dazu den Rig-Sound der Aufnahme.
+- Auftauen (Klick auf ❄) spielt das Original durch die Effektkette der Spur; die Rig-Spur bekommt dabei den aufgenommenen Rig-Sound als Kette. Jetzt lässt sich der Sound nachträglich ändern.
+- Wieder einfrieren: unverändert spielt die Spur einfach wieder die Aufnahme, sonst wird das Original einmal durch die geänderte Kette gerechnet. Schneiden, Verschieben und Takes tauen nicht auf.
+- Re-Amp spielt bei solchen Aufnahmen das trockene Original ins Live-Rig.
+- Grenzen: Solange die Spur eingefroren ist, ruht ihre Kette – Änderungen im FX-Fenster hört man erst nach dem Auftauen. Eine Rig-Spur mit eigenen Zusatzeffekten muss diese zum Auftauen erst ausschalten. Aufnahmen aus älteren Projekten und importiertes Audio haben kein Original; pro Aufnahme entsteht eine zweite (Mono-)Datei. Band-, Drum- und MIDI-Spuren frieren weiter nur von Hand ein.
+- Geprüft unter Linux: Build und Tests mit Durchläufen Aufnahme → Wiedergabe ohne Kette → Auftauen → Rückgängig → Einfrieren → Speichern und Öffnen, für Rig-Spur und Spur mit eigener Kette; mit echtem Amp-Modell und Box gemessen, dass das Original durch die Spurkette dasselbe ergibt wie die Aufnahme über das Rig.
+- Nicht geprüft: Windows-Build, das laufende Programm mit Audio-Interface, ob ein aufgetauter Rig-Sound mit VST3-Plugins oder Pedalmodell genauso klingt wie die Aufnahme, die geänderten Texte im Bild.

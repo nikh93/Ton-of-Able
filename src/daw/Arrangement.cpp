@@ -50,6 +50,11 @@ bool Clip::hasCurrentRender() const noexcept
     return stretched != nullptr && std::abs(renderedRatio - stretchRatio) < epsilon && std::abs(renderedPitch - pitchSemitones) < epsilon;
 }
 
+bool Clip::hasCurrentDryRender() const noexcept
+{
+    return dryStretched != nullptr && std::abs(dryRenderedRatio - stretchRatio) < epsilon && std::abs(dryRenderedPitch - pitchSemitones) < epsilon;
+}
+
 juce::int64 Clip::maximumLength() const noexcept
 {
     return static_cast<juce::int64>(std::floor((static_cast<double>(sourceSamples) - offset) * stretchRatio));
@@ -171,16 +176,35 @@ bool Track::isFrozen(const ArrangementState& state) const
 bool Track::playsThroughChain() const
 {
     return ! isReturn() && ! hasInstrument() && ! clips.empty()
-        && fx->processor != nullptr && fx->enabled.load() && ! fx->printWhileRecording.load();
+        && fx->processor != nullptr && fx->enabled.load() && ! fx->printWhileRecording.load()
+        && ! printsCarryChain();
+}
+
+bool Track::hasOriginals() const noexcept
+{
+    return std::any_of(clips.begin(), clips.end(), [](const Clip& clip) { return clip.hasOriginal(); });
+}
+
+bool Track::playsOriginals() const
+{
+    if (! hasOriginals() || ! chainMakesSound() || fx->processor == nullptr)
+        return false; // nothing that could play them
+    if (originals)
+        return true;
+    // On a dry-input track, recordings and other audio (an imported file) cannot share
+    // the chain while only the other audio needs it: then everything plays through it.
+    return inputChannel >= 0 && fx->enabled.load() && ! fx->printWhileRecording.load()
+        && std::any_of(clips.begin(), clips.end(), [](const Clip& clip) { return ! clip.isGenerated() && ! clip.hasOriginal(); });
 }
 
 juce::String freezeSignature(const Track& track, const ArrangementState& state)
 {
     juce::String text;
     text << state.sampleRate << '|' << state.bpm << '|' << (track.drums ? 1 : 0) << (track.midi ? 1 : 0);
+    const auto originals = track.playsOriginals();
     for (const auto& clip : track.clips)
     {
-        text << "|c" << clip.file.getFullPathName() << ',' << clip.start << ',' << clip.length << ',' << clip.offset << ','
+        text << "|c" << (originals && clip.hasOriginal() ? clip.dryFile : clip.file).getFullPathName() << ',' << clip.start << ',' << clip.length << ',' << clip.offset << ','
              << clip.stretchRatio << ',' << clip.pitchSemitones << ',' << clip.gainDb << ',' << clip.fadeIn << ','
              << clip.fadeOut << ',' << clip.pattern;
         if (clip.isMidi())
@@ -195,7 +219,7 @@ juce::String freezeSignature(const Track& track, const ArrangementState& state)
     if (track.hasInstrument())
         text << "|i" << track.instrument->settings.toXmlString(juce::XmlElement::TextFormat().singleLine());
     // Only an active insert chain changes the sound; printed effects are in the recording.
-    if (track.fx->enabled.load() && ! track.fx->printWhileRecording.load() && track.fx->settings.isValid())
+    if (track.fx->enabled.load() && ! track.fx->printWhileRecording.load() && track.fx->settings.isValid() && ! track.printsCarryChain())
         text << "|f" << track.fx->settings.toXmlString(juce::XmlElement::TextFormat().singleLine());
     return juce::String::toHexString(text.hashCode64()) + ":" + juce::String(text.length());
 }
@@ -920,6 +944,14 @@ juce::ValueTree toValueTree(const ArrangementState& state, const juce::File& pro
         }
         if (track.keepLive)
             node.setProperty("keepLive", true, nullptr);
+        if (track.originals)
+            node.setProperty("originals", true, nullptr);
+        if (track.recordedSound.isValid())
+        {
+            juce::ValueTree recorded("RecordedSound");
+            recorded.addChild(track.recordedSound.createCopy(), -1, nullptr);
+            node.addChild(recorded, -1, nullptr);
+        }
         if (track.drums)
         {
             node.setProperty("drums", true, nullptr);
@@ -972,6 +1004,8 @@ juce::ValueTree toValueTree(const ArrangementState& state, const juce::File& pro
             juce::ValueTree fx("Fx");
             fx.setProperty("enabled", track.fx->enabled.load(), nullptr);
             fx.setProperty("print", track.fx->printWhileRecording.load(), nullptr);
+            if (track.fx->makesSound.load())
+                fx.setProperty("makesSound", true, nullptr);
             fx.addChild(track.fx->settings.createCopy(), -1, nullptr);
             node.addChild(fx, -1, nullptr);
         }
@@ -983,6 +1017,13 @@ juce::ValueTree toValueTree(const ArrangementState& state, const juce::File& pro
             const auto relative = projectDirectory != juce::File() && clip.file.isAChildOf(projectDirectory);
             c.setProperty("file", relative ? clip.file.getRelativePathFrom(projectDirectory).replaceCharacter('\\', '/') : clip.file.getFullPathName(), nullptr);
             c.setProperty("relative", relative, nullptr);
+            if (clip.hasOriginal())
+            {
+                const auto dryRelative = projectDirectory != juce::File() && clip.dryFile.isAChildOf(projectDirectory);
+                c.setProperty("dryFile", dryRelative ? clip.dryFile.getRelativePathFrom(projectDirectory).replaceCharacter('\\', '/') : clip.dryFile.getFullPathName(), nullptr);
+                c.setProperty("dryRelative", dryRelative, nullptr);
+                c.setProperty("soundKey", clip.soundKey, nullptr);
+            }
             c.setProperty("sourceSamples", clip.sourceSamples, nullptr);
             c.setProperty("start", clip.start, nullptr);
             c.setProperty("length", clip.length, nullptr);
@@ -1070,6 +1111,9 @@ ArrangementState fromValueTree(const juce::ValueTree& root, const juce::File& pr
                 track.frozen = std::move(render);
         }
         track.keepLive = node.getProperty("keepLive", false);
+        track.originals = node.getProperty("originals", false);
+        if (const auto recorded = node.getChildWithName("RecordedSound"); recorded.isValid() && recorded.getNumChildren() > 0)
+            track.recordedSound = recorded.getChild(0).createCopy();
         track.drums = static_cast<bool>(node.getProperty("drums", false));
         track.midi = ! track.drums && static_cast<bool>(node.getProperty("midi", false));
         track.humanise = track.drums && static_cast<bool>(node.getProperty("humanise", false));
@@ -1114,6 +1158,7 @@ ArrangementState fromValueTree(const juce::ValueTree& root, const juce::File& pr
         {
             track.fx->enabled = static_cast<bool>(fx.getProperty("enabled", false));
             track.fx->printWhileRecording = static_cast<bool>(fx.getProperty("print", false));
+            track.fx->makesSound = static_cast<bool>(fx.getProperty("makesSound", false));
             track.fx->settings = fx.getChild(0).createCopy();
         }
         for (const auto& c : node)
@@ -1126,6 +1171,11 @@ ArrangementState fromValueTree(const juce::ValueTree& root, const juce::File& pr
             clip.name = c.getProperty("name").toString();
             const auto path = c.getProperty("file").toString();
             clip.file = static_cast<bool>(c.getProperty("relative", false)) ? projectDirectory.getChildFile(path) : juce::File(path);
+            if (const auto dryPath = c.getProperty("dryFile").toString(); dryPath.isNotEmpty())
+            {
+                clip.dryFile = static_cast<bool>(c.getProperty("dryRelative", false)) ? projectDirectory.getChildFile(dryPath) : juce::File(dryPath);
+                clip.soundKey = c.getProperty("soundKey").toString();
+            }
             clip.sourceSamples = static_cast<juce::int64>(c.getProperty("sourceSamples", 0));
             clip.start = static_cast<juce::int64>(c.getProperty("start", 0));
             clip.length = static_cast<juce::int64>(c.getProperty("length", 0));
@@ -1193,6 +1243,8 @@ void changeSampleRate(ArrangementState& state, double newRate)
             clip.offset *= factor;
             clip.source.reset();
             clip.stretched.reset();
+            clip.dry.reset();
+            clip.dryStretched.reset();
         }
     state.loopStart = scale(state.loopStart);
     state.loopEnd = scale(state.loopEnd);

@@ -60,6 +60,7 @@ public:
         bool humanise = false;        // drum patterns with small variations of timing and force
         int returnSlot = -1;          // >= 0: return track fed by the sends
         bool frozen = false;          // clips hold the frozen render, chain and instrument are skipped
+        bool printed = false;         // clips hold what was recorded through the chain: it is skipped on them
     };
 
     struct Snapshot
@@ -88,6 +89,9 @@ public:
         int inputChannel = -1; // -1 = processed rig (stereo)
         juce::File file;
         int channels = 2;      // 1 for a dry mono input without printed effects
+        /** The dry original beside the track's recording (mono): the rig's input for a Rig
+            track, the device input for a track that records what its chain plays. */
+        bool original = false;
     };
 
     struct Take
@@ -157,6 +161,9 @@ public:
     [[nodiscard]] bool takesKeyboard() noexcept;
     /** Audio thread, before process(): the MIDI keyboard input of this callback, or null. */
     void setKeyboard(const juce::MidiBuffer* keyboard) noexcept { keyboardInput = keyboard; }
+    /** Audio thread, around process(): what the live rig was fed in this block (its dry
+        input), kept as the original of a recording of the rig. */
+    void setRigInput(const float* dry) noexcept { rigInput = dry; }
     /** Message thread, after stopRecording(): what was played into armed MIDI tracks
         (transport positions, from the punch-in on). */
     [[nodiscard]] std::vector<edit::RecordedMidiEvent> takeRecordedMidi();
@@ -192,7 +199,8 @@ private:
     void renderTracks(const Snapshot&, const float* const* inputs, int numInputs, const float* rigLeft, const float* rigRight,
                       juce::int64 position, int inputOffset, int mixOffset, int length, bool playingNow, bool recordingNow,
                       float* mixLeft, float* mixRight) noexcept;
-    void recordTrack(const juce::Uuid& trackId, const float* left, const float* right, juce::int64 position, int length) noexcept;
+    void recordTrack(const juce::Uuid& trackId, bool original, const float* left, const float* right, juce::int64 position, int length) noexcept;
+    [[nodiscard]] bool recordsOriginal(const juce::Uuid& trackId) const noexcept;
     void renderClick(juce::int64 position, float* outLeft, float* outRight, int length) const noexcept;
     /** Keyboard note-ons/offs inside [inputOffset, inputOffset + length) of the callback as events. */
     int keyboardEvents(int inputOffset, int length, DrumEvent* out, int maxEvents) const noexcept;
@@ -217,6 +225,7 @@ private:
     std::atomic<double> sampleRate { 0.0 };
 
     const juce::MidiBuffer* keyboardInput = nullptr;
+    const float* rigInput = nullptr;
     bool flushNotes = false;   // stop, jump or loop pass: release every instrument note once
     bool wasPlaying = false;
     static constexpr int maximumRecordedMidi = 16384;
@@ -235,7 +244,7 @@ private:
     std::vector<float> silence;
 
     juce::TimeSliceThread diskThread { "Arrangement recorder" };
-    std::array<RecordSlot, maximumRecordTracks> slots;
+    std::array<RecordSlot, 2 * maximumRecordTracks> slots; // a recording and its original
     std::atomic<int> slotCount { 0 };
 };
 } // namespace daw

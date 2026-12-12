@@ -89,7 +89,8 @@ TrackHeaderComponent::TrackHeaderComponent(daw::ArrangementController& c, const 
     send.setTooltip(text("Sends: wie viel dieser Spur in die Return-Spuren (Hall, Delay …) geht"));
     send.onClick = [this] { showSends(); };
     addAndMakeVisible(send);
-    frozenBadge.setTooltip(text("Eingefroren: spielt eine vorberechnete Datei statt Effekten und Instrument. Klick taut auf; die Spur bleibt dann live, bis sie wieder eingefroren wird."));
+    frozenBadge.setTooltip(text("Eingefroren: spielt die fertige Aufnahme (oder eine vorberechnete Datei) statt Effekten und Instrument. "
+                                "Klick taut auf: Das trockene Original spielt dann durch die Spur-Effekte, bis die Spur wieder eingefroren wird."));
     frozenBadge.setIconColour(juce::Colour(0xff9fd8ff));
     frozenBadge.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff23323d));
     frozenBadge.onClick = [this] { if (frozen) controller.unfreezeTrack(id); };
@@ -151,10 +152,11 @@ void TrackHeaderComponent::refresh(const daw::Track& track, const std::vector<da
 {
     mixer = track.mixer;
     colour = track.colour;
-    const auto nowFrozen = track.isFrozen(controller.state());
+    // Frozen: a render plays - or, from the recording on, what was recorded (the dry original rests beside it).
+    const auto nowFrozen = controller.isTrackFrozen(track.id);
     const auto nowFreezing = controller.isFreezing(track.id);
     const auto* source = controller.state().reampTrack();
-    const auto nowReamping = source != nullptr && source->id == track.id && ! nowFrozen;
+    const auto nowReamping = source != nullptr && source->id == track.id && ! track.isFrozen(controller.state());
     if (isDrumTrack != track.drums || isMidiTrack != track.midi || isReturnTrack != track.isReturn() || frozen != nowFrozen
         || freezing != nowFreezing || reamping != nowReamping
         || linkedToChords != ((track.accompaniment && track.accompaniment->linked) || (track.drumFollow && track.drumFollow->linked))
@@ -362,8 +364,10 @@ void TrackHeaderComponent::showMenu()
     if (! isReturnTrack)
     {
         menu.addItem(8, text("Sends …"));
+        const auto* track = controller.state().findTrack(id);
+        const auto rendered = track != nullptr && track->isFrozen(controller.state());
         if (! isDrumTrack && ! isMidiTrack)
-            menu.addItem(10, text("Re-Amp: ins Live-Rig spielen"), ! frozen, reamping);
+            menu.addItem(10, text("Re-Amp: ins Live-Rig spielen"), ! rendered, reamping);
         if (isDrumTrack)
             menu.addItem(14, text("Drum-Arrangement: Editor & Groove-Bibliothek …"));
         if (generated)
@@ -377,10 +381,9 @@ void TrackHeaderComponent::showMenu()
                                              : text("Wieder aus den Akkorden erzeugen (eigene Änderungen gehen verloren)"));
         }
         menu.addSeparator();
-        const auto* track = controller.state().findTrack(id);
-        const auto hasRender = track != nullptr && track->frozen != nullptr;
-        // One entry that toggles: ticked while the track plays its frozen render.
-        menu.addItem(frozen ? 9 : 6, text("Spur eingefroren"), ! freezing && (frozen ? hasRender : true), frozen);
+        const auto canThaw = track != nullptr && (track->frozen != nullptr || track->restsOnPrints());
+        // One entry that toggles: ticked while the track plays its frozen render or what was recorded.
+        menu.addItem(frozen ? 9 : 6, text("Spur eingefroren"), ! freezing && (frozen ? canThaw : true), frozen);
         menu.addItem(7, text("In Audio umwandeln"), ! freezing);
     }
     menu.addSeparator();

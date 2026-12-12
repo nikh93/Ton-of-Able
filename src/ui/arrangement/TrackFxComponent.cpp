@@ -436,6 +436,12 @@ void TrackFxComponent::showState()
     const auto* track = controller.state().findTrack(trackId);
     modeInfo.setText(track != nullptr && track->isReturn()
                          ? text("Return-Spur: die Kette bearbeitet, was die Spuren per SEND schicken – Hall/Delay hier auf 100 % Mix lassen.")
+                         : track != nullptr && track->printsCarryChain()
+                         ? text("Eingefroren: Die Spur spielt die Aufnahme, diese Kette ruht. Auftauen (Schneeflocke im Spurkopf) – dann wirkt jede Änderung hier.")
+                         : track != nullptr && track->playsOriginals()
+                         ? text("Aufgetaut: Das trockene Original spielt durch diese Kette. Unverändert wieder eingefroren, spielt die Spur wieder die Aufnahme.")
+                         : track != nullptr && track->inputChannel < 0 && track->hasOriginals()
+                         ? text("Rig-Spur: Die Kette wirkt zusätzlich auf die Aufnahme. Den aufgenommenen Sound selbst ändern: Spur auftauen (Schneeflocke im Spurkopf).")
                          : track != nullptr && track->inputChannel < 0
                          ? text("Rig-Spur: aufgenommen wird das Live-Rig; diese Kette wirkt zusätzlich als Insert bei der Wiedergabe.")
                          : print ? text("Mit aufnehmen: Effekte werden in die Aufnahme eingerechnet.")

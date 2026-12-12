@@ -75,6 +75,10 @@ public:
 
     // Freeze: renders a track through its instrument and effect chain into a
     // file, which then plays instead of the live chain until the track changes.
+    // A recording is frozen from the start: what was heard is the file that plays,
+    // and its dry original is kept beside it. Thawing such a track plays the
+    // originals through the chain (a Rig track gets the rig's sound of the recording
+    // as its chain); freezing it again unchanged goes back to what was recorded.
     void freezeTrack(const juce::Uuid& trackId);
     void unfreezeTrack(const juce::Uuid& trackId);
     /** Freezes if needed, then replaces the track's clips by the render and switches its chain off. */
@@ -187,6 +191,9 @@ public:
     [[nodiscard]] double manualLatencyMs() const noexcept { return manualLatency(); }
     /** Source of the interface's measured round trip in samples (-1: none, use the driver's values). */
     void setMeasuredDeviceLatency(std::function<int()> source) { measuredDeviceLatency = std::move(source); }
+    /** Source of the live rig's sound (SoundState tree), asked at the start of a recording:
+        the chain a recording of the rig plays through once its track is thawed. */
+    void setRigSound(std::function<juce::ValueTree()> source) { rigSound = std::move(source); }
 
     // Project.
     void newProject();
@@ -227,7 +234,18 @@ private:
     void finishRecording();
     /** A recording in free tempo as the first loop; false if it is none (too long, too short, its tracks gone). */
     using LoadedTakes = std::vector<std::pair<ArrangementEngine::Take, AudioDataPtr>>;
-    bool placeFreeLoop(const LoadedTakes&);
+    /** The dry original recorded beside a take, and the sound the take was made with. */
+    struct RecordedOriginal
+    {
+        juce::File file;
+        juce::ValueTree sound;
+        juce::String key;
+    };
+    using Originals = std::map<juce::String, std::pair<juce::Uuid, RecordedOriginal>>; // by the path of the recording
+    bool placeFreeLoop(const LoadedTakes&, const Originals&);
+    static void attachOriginals(ArrangementState&, const Originals&);
+    /** Thaws a track that rests on its recordings: the originals play through the chain. */
+    void thawRecordings(const juce::Uuid& trackId);
     void pushUndo(ArrangementState before, const juce::String& description);
     /** Turns the notes played during the recording into clips on the armed MIDI tracks; returns the note count. */
     int finishMidiRecording();
@@ -263,6 +281,8 @@ private:
     juce::AudioDeviceManager& devices;
     std::function<int()> rigLatency;
     std::function<int()> measuredDeviceLatency;
+    std::function<juce::ValueTree()> rigSound;
+    std::map<juce::Uuid, RecordedOriginal> takeOriginals; // per track: the original the running recording writes
     ArrangementState current;
     std::vector<ArrangementState> undoStack, redoStack;
     std::vector<juce::String> undoNames, redoNames;
