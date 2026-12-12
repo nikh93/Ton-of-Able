@@ -360,7 +360,7 @@ JamTrackPanel::JamTrackPanel(daw::ArrangementController& c, std::function<juce::
     row(drums, text("Schlagzeug"), text("Eine Drum-Spur, die den Songteilen folgt: Grooves für Strophe und Refrain, Fills und Crashs an den Übergängen, menschlich gespielt."));
     row(rockBass, text("E-Bass"), text("Plektrum-Bass, der mit der Bassdrum der Drum-Spur spielt."));
     row(guitars, text("Rhythmusgitarren"), text("Powerchords, zweimal verschieden eingespielt und hart links/rechts verteilt; jede Spur läuft durch ihr eigenes Verstärker-Modell mit Box."));
-    row(organ, text("Hammond-Orgel"), text("Tonrad-Orgel mit Leslie: Strophe leise und liegend, Refrain voll mit schnellem Leslie."));
+    row(organ, text("Hammond-Orgel"), text("Tonrad-Orgel mit Leslie: leise liegend, lauter mit rhythmischen Stabs, Refrain voll mit Glissando und schnellem Leslie."));
     row(pad, text("Pad"), text("Liegende Flächen: volle Akkorde in offener Lage, gemeinsame Töne klingen weiter."));
     row(subBass, text("Sub-Bass"), text("Grundton oder Slash-Bass tief, weicher Sub-Klang."));
     row(shimmer, text("Shimmer"), text("Glitzer-Arpeggio zwei Oktaven höher, jede Note klingt nach."));
@@ -679,7 +679,7 @@ void JamTrackPanel::refresh()
                                                        : again(drums, genre.getText() + text("-Grooves, folgen Songteilen und Dynamik") + variantWords), on(drums));
     rows[rockBass]->setSummary(again(rockBass, on(drums) || hadDrums ? text("spielt mit der Bassdrum") : text("spielt ein Rock-Muster, bis es eine Drum-Spur gibt")), on(rockBass));
     rows[guitars]->setSummary(again(guitars, text("gedoppelt links/rechts") + dot() + text("Riff: ") + shortName(riff.getText())), on(guitars));
-    rows[organ]->setSummary(again(organ, text("liegende Akkorde") + dot() + shortName(registration.getText())), on(organ));
+    rows[organ]->setSummary(again(organ, text("Akkorde und Stabs") + dot() + shortName(registration.getText())), on(organ));
     rows[pad]->setSummary(again(pad, text("Flächen, Lage ") + padRange.getText().toLowerCase() + (swell.getToggleState() ? text(", anschwellend") : juce::String())), on(pad));
     rows[subBass]->setSummary(again(subBass, text("Grundton tief")), on(subBass));
     rows[shimmer]->setSummary(again(shimmer, text("Arpeggio in ") + (shimmerRhythm.getSelectedItemIndex() == 0 ? text("Vierteln") : shimmerRhythm.getSelectedItemIndex() == 1 ? text("Achteln") : text("Sechzehnteln"))),

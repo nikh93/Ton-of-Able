@@ -67,8 +67,11 @@ constexpr double dynamicsLift = 0.1;     // a part that starts this much louder 
 [[nodiscard]] SongForm songForm(const ArrangementState&);
 /** Organ keys know no force (Organ): a note below organFullFromVelocity pulls the soft registration,
     a louder one the full registration, and one of at least organFastFromVelocity also turns the
-    rotary speaker to fast. The generated part plays the three velocities that follow: the first
-    verse soft, a verse after a chorus with the full registration, the chorus full and fast. */
+    rotary speaker to fast. The generated part plays the three velocities that follow: soft for
+    held chords while the song is quiet (the first verse), the full registration for the stabs of
+    the parts between (a verse after a chorus, a pre-chorus), full and fast for the chorus - held
+    chords that are struck again within the bar - and for the glissando that leads into it. With
+    dynamics the level of each bar chooses between the three. */
 constexpr int organFullFromVelocity = 64, organFastFromVelocity = 96, organSoftVelocity = 48, organSlowVelocity = 80, organFastVelocity = 112;
 /** The riffs of the rock guitar (AccompanimentStyle::riff), for menus. */
 [[nodiscard]] juce::StringArray riffNames();
@@ -137,7 +140,7 @@ struct BandRequest
     bool guitars = true;
     bool bass = true;
     bool drums = true;
-    bool organ = false;                       // a tonewheel organ holding the chords
+    bool organ = false;                       // a tonewheel organ: held chords, stabs and a glissando into the chorus
     int rhythm = 1;                           // guitars: 0 palm mutes, 1 by song part, 2 open
     int riff = 3;                             // guitars: riffNames
     juce::String drumGenre = "Rock";          // drums: a style of grooves::genres
