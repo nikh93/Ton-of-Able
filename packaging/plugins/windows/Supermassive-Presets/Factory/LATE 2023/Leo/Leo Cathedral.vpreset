@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<ValhallaSupermassive pluginVersion="3.0.0" presetName="Leo Cathedral" Mix="1.0" DelaySync="0.25"
+                      DelayNote="0.4490000009536743" Delay_Ms="0.4166666567325592"
+                      DelayWarp="0.6809999942779541" Clear="1.0" Feedback="0.0" Density="0.9100000262260437"
+                      Width="1.0" LowCut="0.0" HighCut="0.2599999904632568" ModRate="0.0820000022649765"
+                      ModDepth="0.0" Mode="0.7916666865348816" Reserved1="0.0" Reserved2="0.0"
+                      Reserved3="0.0" Reserved4="0.0"/>

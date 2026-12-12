@@ -1,0 +1,3 @@
+# Bundled third-party files must reach the release packages byte for byte.
+packaging/plugins/windows/** -text
+packaging/licenses/** -text

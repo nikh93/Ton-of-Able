@@ -24,8 +24,6 @@ jobs:
     env:
       TAG: ${{ github.event.inputs.tag || (github.ref_type == 'tag' && github.ref_name) || format('build-{0}', github.run_number) }}
       GH_TOKEN: ${{ github.token }}
-      # The plugins (BYOD, Valhalla Supermassive) are carried over from this release.
-      PLUGIN_SOURCE_RELEASE: v0.1.0
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,14 +58,11 @@ jobs:
           # Our own tuner plugin.
           Copy-Item 'build/TonTuner_artefacts/Release/VST3/Ton Tuner.vst3' $pkg -Recurse
 
-          # Plugins and their licences from the previous package.
-          gh release download $env:PLUGIN_SOURCE_RELEASE -p '*.zip' -D previous
-          7z x (Get-ChildItem previous/*.zip | Select-Object -First 1).FullName -oprevious/x -y | Out-Null
-          $old = Get-ChildItem previous/x -Directory | Select-Object -First 1
-          foreach ($item in 'BYOD.vst3', 'ValhallaSupermassive.vst3', 'Supermassive-Presets') {
-            Copy-Item (Join-Path $old.FullName $item) $pkg -Recurse
-          }
-          Copy-Item (Join-Path $old.FullName 'licenses/*') "$pkg/licenses" -Recurse
+          # Plugins kept in the repository (BYOD, Valhalla Supermassive and its presets, and any
+          # other VST3 dropped into packaging/plugins/windows) plus licences that are not downloaded.
+          Copy-Item packaging/plugins/windows/* $pkg -Recurse
+          Copy-Item packaging/licenses/* "$pkg/licenses"
+          Write-Host ("::notice title=Plugins from the repository::" + ((Get-ChildItem packaging/plugins/windows -Filter '*.vst3' | ForEach-Object Name) -join ', '))
 
           # BYOD links the VC++ runtime dynamically (MSVCP140, VCRUNTIME140, VCRUNTIME140_1). Without
           # the Visual C++ Redistributable it fails to load (error 126), so its DLLs go next to the plugin
@@ -109,19 +104,6 @@ jobs:
           Copy-Item $t3kBundle.FullName $pkg -Recurse
           Invoke-WebRequest "https://raw.githubusercontent.com/tone-3000/tone3000-plugin/$t3k/LICENSE" -OutFile "$pkg/licenses/TONE3000-MIT.txt"
           Write-Host "::notice title=TONE3000::$t3k bundled"
-
-          # Extra plugins that cannot be downloaded automatically (Valhalla's site blocks
-          # scripts): every *.vst3 inside the ZIPs attached to the release "plugin-extras".
-          if (gh release view plugin-extras 2>$null) {
-            gh release download plugin-extras -p '*.zip' -D extras
-            foreach ($archive in Get-ChildItem extras -Filter '*.zip') { 7z x $archive.FullName "-oextras/x" -y | Out-Null }
-            # Top-level plugins only, not the binaries inside a .vst3 bundle.
-            $extras = Get-ChildItem extras/x -Recurse -Filter '*.vst3' | Where-Object { $_.DirectoryName -notmatch '\.vst3(\\|$)' }
-            foreach ($plugin in $extras) { Copy-Item $plugin.FullName $pkg -Recurse -Force }
-            Write-Host ("::notice title=Plugin extras::" + (($extras | ForEach-Object Name) -join ', '))
-          } else {
-            Write-Host "::notice title=Plugin extras::No release 'plugin-extras' - Valhalla Freq Echo/Space Modulator not bundled"
-          }
 
           # FFmpeg (LGPL, static) for AAC, Opus, MP3 export and audio from video files.
           $assets = gh api repos/BtbN/FFmpeg-Builds/releases/tags/latest --jq '.assets[] | .name + " " + .browser_download_url' | ForEach-Object { $_ -split ' ', 2 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<ValhallaSupermassive pluginVersion="3.0.0" presetName="Virgo Quarter Echo" Mix="1.0"
+                      DelaySync="0.5" DelayNote="0.6489999890327454" Delay_Ms="0.6462500095367432"
+                      DelayWarp="0.2989999949932098" Clear="1.0" Feedback="0.699999988079071"
+                      Density="0.25" Width="1.0" LowCut="0.0" HighCut="0.5959596037864685"
+                      ModRate="0.1759999990463257" ModDepth="0.3490000069141388" Mode="0.8333333134651184"
+                      Reserved1="0.0" Reserved2="0.0" Reserved3="0.0" Reserved4="0.0"/>
