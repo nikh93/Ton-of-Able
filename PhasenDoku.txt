@@ -35,3 +35,13 @@ Phase 56 abgeschlossen – Loop neu bedienen: frei losspielen, Loop-Spur, Loop-L
 - Grenzen: Die Tempo-Erkennung ist eine Schätzung (halbes/doppeltes Tempo per „zählt als“ korrigieren); freie Aufnahmen über zwei Minuten bleiben gewöhnliche Takes. Wiederholungen sind eigene Clips, kein verknüpftes Muster. Kein langsameres Üben im Loop.
 - Geprüft: Build und Tests unter Linux, darunter die Erkennung an erzeugten Aufnahmen und eine freie Aufnahme von REC bis Undo über ein stilles Testgerät; Vorschaubilder; Mausgesten in der Loop-Spur und am Wiederholen-Griff mit simulierten Mausereignissen.
 - Nicht geprüft: echte Gitarre über ein echtes Audiogerät, Bedienung von Hand im laufenden Programm, die Loop-Leiste während einer freien Aufnahme im Bild, Windows-Build.
+
+Phase 57 abgeschlossen – Updates aus den Einstellungen
+- Neuer Reiter „Updates“ in den Einstellungen: installierte und neueste Version, alle Änderungen seit der installierten Version (aus den Release-Notizen auf GitHub), „Update starten“ mit Fortschritt und Abbrechen.
+- Gesucht wird nur beim Öffnen der Seite oder auf Knopfdruck, nie im Hintergrund.
+- „Update starten“ lädt die passende Datei (Installer, ZIP, AppImage, tar.gz), prüft ihre Prüfsumme, beendet das Programm normal und lässt ein Hilfsskript die neue Version einspielen und neu starten.
+- Einstellungen, Projekte, Modelle, Presets und Plugins bleiben; das offene Projekt wird wie beim normalen Beenden gespeichert. Der Installer aktualisiert still im selben Ordner; scheitert er, startet die alte Version wieder.
+- Nach dem Neustart meldet die Statuszeile die neue Version, ein Fehlschlag ein Hinweisfenster.
+- Grenzen: Systeminstallationen, Entwickler-Builds und schreibgeschützte Ordner verweisen nur auf die Release-Seite. Linux braucht libcurl. Das AppImage behält seinen Dateinamen.
+- Geprüft unter Linux: Build und Tests, echte Abfrage bei GitHub, Download und Austausch eines echten AppImage, Vorschaubild der Seite.
+- Nicht geprüft: Windows-Build und die Windows-Wege (Installer, ZIP) im echten Betrieb, Bedienung im laufenden Programm.
