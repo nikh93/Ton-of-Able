@@ -38,6 +38,8 @@ enum class Icon
     pause,
     save,
     chevronRight,
+    amp,
+    collapse,
     chevronLeft
 };
 

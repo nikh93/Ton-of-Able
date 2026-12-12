@@ -45,3 +45,12 @@ Phase 57 abgeschlossen – Updates aus den Einstellungen
 - Grenzen: Systeminstallationen, Entwickler-Builds und schreibgeschützte Ordner verweisen nur auf die Release-Seite. Linux braucht libcurl. Das AppImage behält seinen Dateinamen.
 - Geprüft unter Linux: Build und Tests, echte Abfrage bei GitHub, Download und Austausch eines echten AppImage, Vorschaubild der Seite.
 - Nicht geprüft: Windows-Build und die Windows-Wege (Installer, ZIP) im echten Betrieb, Bedienung im laufenden Programm.
+
+Phase 58 abgeschlossen – Amp-Bilder im Rig
+- Neben „AMP“ sitzt ein kleines Bild des gewählten Amps. Ein Klick klappt es links in der Amp-Karte groß auf, ein weiterer Klick oder der Knopf in der Bildecke klappt es wieder ein; der Zustand bleibt gespeichert.
+- Beim Aufklappen rücken die Felder weich zur Seite, das Bild wächst in den frei werdenden Platz. Wird es eng, wandert die Box unter den Amp und die fünf Regler stellen sich in zwei Reihen (Klang oben, Pegel unten).
+- Die Bilder kommen von den TONE3000-Seiten der Amps: Beim Start wird für jeden Amp ohne Eintrag einmal nachgesehen, das Bild liegt danach auf dem Rechner. Findet sich keins, wird das gemerkt und nicht wieder gesucht. Unter dem Bild stehen TONE3000 und der Urheber, ein Klick öffnet die Seite.
+- Einstellungen → Ordner & Programme → Amp-Bilder: automatisches Laden an/aus, Übersicht, „Nicht gefundene erneut suchen“, Bilderordner öffnen. Rechtsklick auf das Bild: eigenes Bild wählen, erneut suchen, entfernen.
+- Grenzen: Ohne Anmeldung gibt es Bilder nur für Amps mit bekannter TONE3000-Seite – das sind die mitgelieferten, soweit dort ein Bild existiert (für KSR Ceres, KSR Vesta, Splawn und den Hiwatt gibt es keins). Die Suche für eigene Modelle läuft über die TONE3000-API und braucht einen App-Schlüssel beim Bauen sowie eine einmalige Anmeldung; ohne beides bleiben solche Amps offen, bis man selbst ein Bild wählt. Unter Linux wird libcurl gebraucht; fehlt es, bleibt alles ohne Bild.
+- Geprüft unter Linux: Build und Tests; im laufenden Programm das Laden aller 18 bekannten Bilder von TONE3000, Auf- und Einklappen per Klick, Rechtsklick-Menü, Fenstergrößen, Speichern des Zustands; Vorschaubilder der Zwischenstände in vier Fensterbreiten.
+- Nicht geprüft: Suche und Anmeldung über die TONE3000-API gegen den echten Dienst (kein Schlüssel vorhanden, nur mit nachgestellten Antworten getestet), Windows-Build, eigenes Bild wählen im Dateidialog.

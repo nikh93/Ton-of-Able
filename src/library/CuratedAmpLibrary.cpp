@@ -10,7 +10,11 @@ juce::String stringProperty(const juce::DynamicObject& object, const char* name)
 
 bool CuratedAmpLibrary::load(const juce::File& catalogFile, juce::String* error, bool append)
 {
-    if (!append) entries.clear();
+    if (!append)
+    {
+        entries.clear();
+        imagePages.clear();
+    }
     if (! catalogFile.existsAsFile())
     {
         if (error != nullptr) *error = "Curated amp catalog does not exist.";
@@ -50,6 +54,7 @@ bool CuratedAmpLibrary::load(const juce::File& catalogFile, juce::String* error,
         model.namFile = stringProperty(*object, "namFile");
         model.recommendedIrFile = stringProperty(*object, "recommendedIrFile");
         model.description = stringProperty(*object, "description");
+        model.sourceUrl = stringProperty(*object, "sourceUrl");
         model.metadataJson = juce::JSON::toString(value, true);
         if (auto* tags = object->getProperty("tags").getArray())
             for (const auto& tag : *tags)
@@ -58,6 +63,10 @@ bool CuratedAmpLibrary::load(const juce::File& catalogFile, juce::String* error,
         if (model.ampId.isNotEmpty() && model.configurationId.isNotEmpty() && model.namFile.isNotEmpty())
             entries.add(std::move(model));
     }
+
+    if (auto* pages = root->getProperty("ampImages").getDynamicObject())
+        for (const auto& page : pages->getProperties())
+            imagePages.set(page.name.toString(), page.value.toString());
 
     if (entries.isEmpty())
     {
@@ -82,4 +91,14 @@ const CuratedAmpModel* CuratedAmpLibrary::findByFile(const juce::String& fileNam
         if (model.namFile == fileName)
             return &model;
     return nullptr;
+}
+
+juce::String CuratedAmpLibrary::imagePage(const juce::String& ampId) const
+{
+    if (const auto page = imagePages[ampId]; page.isNotEmpty())
+        return page;
+    for (const auto& model : entries)
+        if (model.ampId == ampId && model.sourceUrl.isNotEmpty())
+            return model.sourceUrl;
+    return {};
 }

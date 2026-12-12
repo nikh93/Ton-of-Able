@@ -1,5 +1,20 @@
 {
   "version": 1,
+  "ampImages": {
+    "fender-twin-reverb": "https://www.tone3000.com/tones/fender-twin-reverb-1965-71910",
+    "vox-ac15": "https://www.tone3000.com/tones/vox-ac15c1-96602",
+    "marshall-jcm2000": "https://www.tone3000.com/tones/marshall-jcm2000-tsl100-preamp-48791",
+    "marshall-jvm": "https://www.tone3000.com/tones/marshall-jvm-410h-71221",
+    "mesa-mark": "https://www.tone3000.com/tones/mesa-boogie-mark-iv-1991-108189",
+    "orange-rockerverb": "https://www.tone3000.com/tones/orange-rockerverb-50-mkiii-head-94818",
+    "evh-5150": "https://www.tone3000.com/tones/1992-peavey-5150-evh-block-letter-113080",
+    "peavey-6505": "https://www.tone3000.com/tones/peavey-6505-121062",
+    "jsx": "https://www.tone3000.com/tones/peavey-jsx-head-44378",
+    "sovtek-mig50": "https://www.tone3000.com/tones/sovtek-mig-50-matamp-gt120-preamp-101226",
+    "ceriatone-molecular": "https://www.tone3000.com/tones/ceriatone-molecular-50w-6234",
+    "engl-e530": "https://www.tone3000.com/tones/engl-e530-115583",
+    "bug333": "https://www.tone3000.com/tones/bugera-333-crunch-68562"
+  },
   "models": [
     {"ampId":"fender-twin-reverb","ampName":"Twin Reverb","manufacturer":"Fender","configurationId":"norm-bright","configurationName":"Normal Bright","captureType":"AmpHead","category":"American Clean","gainLevel":"Clean","namFile":"Tim R Fender TwinVerb Norm Bright.nam","recommendedIrFile":"Jester Emerald - Nacho Guacamole 48k.wav","description":"Bright American clean platform.","tags":["American Clean","Clean"]},
     {"ampId":"fender-twin-reverb","ampName":"Twin Reverb","manufacturer":"Fender","configurationId":"vibrato-bright","configurationName":"Vibrato Bright","captureType":"AmpHead","category":"American Clean","gainLevel":"Clean","namFile":"Tim R Fender TwinVerb Vibrato Bright.nam","recommendedIrFile":"Jester Emerald - Nacho Guacamole 48k.wav","description":"Sparkling clean with a slightly more vivid top end.","tags":["American Clean","Clean"]},

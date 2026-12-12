@@ -19,6 +19,10 @@ endif()
 
 add_subdirectory(third_party/JUCE)
 
+# The app's publishable key for the TONE3000 API (tone3000.com, account settings). It only
+# identifies the app and may be public. Empty: the picture search for own models is not offered.
+set(JAMFOUNDRY_TONE3000_CLIENT_ID "" CACHE STRING "TONE3000 publishable key (client_id) of this app")
+
 # NeuralAmpModelerCore currently exposes source files and tools, rather than a
 # consumer library target. Keep this integration local and explicit so its API
 # can be updated independently of the app's DSP architecture.
@@ -109,7 +113,7 @@ juce_add_gui_app(JamFoundry
     # one without it. The small image must stay narrower than 256 px, or JUCE uses it for every size.
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon-small.png"
-    # HTTPS for the update check on Linux. libcurl is loaded only when it is needed
+    # HTTPS for the update check and the amp pictures on Linux. libcurl is loaded only when it is needed
     # (JUCE_LOAD_CURL_SYMBOLS_LAZILY), so the app still starts without it.
     NEEDS_CURL TRUE
 )
@@ -157,6 +161,12 @@ target_sources(JamFoundry PRIVATE
     src/library/IRLibrary.h
     src/library/CuratedAmpLibrary.cpp
     src/library/RigLibrary.cpp
+    src/library/AmpImageStore.cpp
+    src/library/AmpImageStore.h
+    src/library/Tone3000.cpp
+    src/library/Tone3000.h
+    src/library/AmpImageFetcher.cpp
+    src/library/AmpImageFetcher.h
     src/library/CuratedAmpLibrary.h
     src/presets/PresetManager.cpp
     src/presets/PresetManager.h
@@ -201,6 +211,8 @@ target_sources(JamFoundry PRIVATE
     src/ui/rig/ChainBlocks.cpp
     src/ui/rig/ChainBlocks.h
     src/ui/rig/SignalChainStrip.cpp
+    src/ui/rig/AmpImagePanel.cpp
+    src/ui/rig/AmpImagePanel.h
     src/ui/rig/SignalChainStrip.h
     src/ui/shortcuts/Shortcuts.cpp
     src/ui/shortcuts/Shortcuts.h
@@ -266,6 +278,7 @@ target_compile_definitions(JamFoundry PRIVATE
     $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
     JUCE_WEB_BROWSER=0
     JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
+    JAMFOUNDRY_TONE3000_CLIENT_ID="${JAMFOUNDRY_TONE3000_CLIENT_ID}"
     JUCE_MODAL_LOOPS_PERMITTED=1
     NAM_ENABLE_A2_FAST
     NAM_SAMPLE_FLOAT
@@ -321,6 +334,10 @@ if (JAMFOUNDRY_BUILD_TESTS)
         src/library/LibraryManager.cpp
         src/library/ModelFolder.cpp
         src/library/CuratedAmpLibrary.cpp
+        src/library/AmpImageStore.cpp
+        src/library/Tone3000.cpp
+        src/library/AmpImageFetcher.cpp
+        tests/AmpImageTests.cpp
         src/presets/PresetManager.cpp
         src/playback/FilePlayer.cpp
         src/playback/Recorder.cpp
