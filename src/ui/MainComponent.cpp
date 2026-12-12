@@ -3430,10 +3430,10 @@ void MainComponent::exportSetupPreviews(const juce::File& folder, std::function<
         [=] { if (auto* w = wizard()) w->pressPrimary(); },
         [=, &simulation] { shot("setup-3-cable-still-in"); simulation.cableLoop.store(false); simulation.guitarPeak.store(0.22f); if (auto* w = wizard()) w->pressPrimary(); },
         [=] { shot("setup-4-level"); if (auto* w = wizard()) w->pressPrimary(); },
-        [=] { shot("setup-5-done"); if (auto* w = wizard()) w->pressPrimary(); },
+        [=] { shot("setup-5-done"); },
     };
     const auto run = std::make_shared<std::function<void()>>();
-    *run = [self, script, run, shot, done, wizard, folder]
+    *run = [self, script, run, done, wizard, folder, shot]
     {
         if (self == nullptr)
             return;
@@ -3447,25 +3447,82 @@ void MainComponent::exportSetupPreviews(const juce::File& folder, std::function<
         }
         if (script->next < script->steps.size())
         {
+            const auto last = script->next + 1 == script->steps.size();
             script->steps[script->next++]();
-            juce::Timer::callAfterDelay(1700, [run] { (*run)(); });
-            return;
-        }
-        // The closing animation, frozen at its key moments.
-        if (self->intro == nullptr)
-        {
-            juce::Timer::callAfterDelay(200, [run] { (*run)(); });
-            return;
-        }
-        int index = 0;
-        for (const auto time : { 0.15, 0.5, 0.8, 1.1, 1.4, 1.6, 1.66, 1.8, 2.0, 2.3, 2.7, 3.0, 3.2, 3.42, 3.6 })
-        {
-            self->intro->showTime(time);
-            shot("intro-" + juce::String(++index).paddedLeft('0', 2) + "-" + juce::String(juce::roundToInt(time * 1000.0)) + "ms");
+            if (! last)
+            {
+                juce::Timer::callAfterDelay(1700, [run] { (*run)(); });
+                return;
+            }
         }
         if (done)
             done();
     };
     startSetup(true);
     juce::Timer::callAfterDelay(1500, [run] { (*run)(); });
+}
+
+void MainComponent::exportIntroPreviews(const juce::File& folder, std::function<void()> done)
+{
+    folder.createDirectory();
+    juce::Component::SafePointer<MainComponent> self(this);
+    const auto shot = [self, folder](const juce::String& name)
+    {
+        if (self == nullptr)
+            return;
+        const auto file = folder.getChildFile(name + ".png");
+        file.deleteFile();
+        juce::FileOutputStream stream(file);
+        juce::PNGImageFormat().writeImageToStream(self->createComponentSnapshot(self->getLocalBounds(), true, 1.0f), stream);
+    };
+    // The way a user gets there fastest: the assistant of a first start, skipped at once.
+    startSetup(true);
+    if (setupWizard == nullptr)
+    {
+        if (done)
+            done();
+        return;
+    }
+    shot("intro-00-assistant");
+    setupWizard->pressSkip();
+
+    const auto wait = std::make_shared<std::function<void()>>();
+    auto framesTaken = std::make_shared<bool>(false);
+    *wait = [self, wait, framesTaken, shot, done]
+    {
+        if (self == nullptr)
+            return;
+        if (! *framesTaken)
+        {
+            if (self->intro == nullptr)
+            {
+                juce::Timer::callAfterDelay(100, [wait] { (*wait)(); });
+                return;
+            }
+            // The closing animation, frozen at its key moments, then let run to its end.
+            int index = 0;
+            for (const auto time : { 0.15, 0.5, 0.8, 1.1, 1.4, 1.6, 1.66, 1.8, 2.0, 2.3, 2.7, 3.0, 3.2, 3.42, 3.6 })
+            {
+                self->intro->showTime(time);
+                shot("intro-" + juce::String(++index).paddedLeft('0', 2) + "-" + juce::String(juce::roundToInt(time * 1000.0)) + "ms");
+            }
+            *framesTaken = true;
+            self->intro->playFrom(3.6);
+        }
+        // After onFinished: the app as the user sees it once the animation is over.
+        if (self->intro != nullptr)
+        {
+            juce::Timer::callAfterDelay(100, [wait] { (*wait)(); });
+            return;
+        }
+        juce::Timer::callAfterDelay(600, [self, shot, done]
+        {
+            if (self == nullptr)
+                return;
+            shot("intro-end");
+            if (done)
+                done();
+        });
+    };
+    juce::Timer::callAfterDelay(300, [wait] { (*wait)(); });
 }

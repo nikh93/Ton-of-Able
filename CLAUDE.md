@@ -16,7 +16,11 @@ Commits und README englisch.
 - Sichtprüfung: `JamFoundry.exe --design-preview="<absoluter Ordner>"` schreibt PNGs aller
   Ansichten und beendet sich. Treiberwechsel: `--device-test` (`[DeviceTest]` im Log, Exit 1 bei
   Fehler).
-- Beide Schalter schreiben die **echten Einstellungen** in `%APPDATA%\JamFoundry` neu: Ordner
+- Assistent ohne Bildschirmübernahme (Messungen simuliert, das Interface öffnet trotzdem; beendet sich selbst):
+  `--intro-preview="<Ordner>"` öffnet ihn wie beim ersten Start, drückt „Einrichtung überspringen“
+  und schreibt die Schlussanimation (`intro-NN-…ms.png`) und die App danach (`intro-end.png`);
+  `--setup-preview="<Ordner>"` schreibt nur die Seiten des Assistenten (`setup-*.png`).
+- Diese Schalter schreiben die **echten Einstellungen** in `%APPDATA%\JamFoundry` neu: Ordner
   vorher sichern, danach zurückspielen.
 
 ## Wo was liegt

@@ -103,6 +103,14 @@ void IntroAnimation::showTime(double seconds)
     repaint();
 }
 
+void IntroAnimation::playFrom(double seconds)
+{
+    frozenAt = -1.0;
+    now = seconds;
+    startedAt = juce::Time::getMillisecondCounterHiRes() / 1000.0 - realAt(seconds);
+    repaint();
+}
+
 void IntroAnimation::skip()
 {
     if (frozenAt >= 0.0 || finished)

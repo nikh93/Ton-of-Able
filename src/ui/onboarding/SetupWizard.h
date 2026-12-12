@@ -46,6 +46,8 @@ public:
     /** Presses the main button or the secondary one (for the previews). */
     void pressPrimary() { primaryPressed(); }
     void pressSecondary() { secondaryPressed(); }
+    /** Presses "Einrichtung überspringen" (for --intro-preview). */
+    void pressSkip() { finish(false); }
 
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;

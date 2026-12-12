@@ -58,6 +58,8 @@ public:
     double length() const { return pace.back().real; }
     /** Freezes the animation at a time in seconds of the timeline (for previews). */
     void showTime(double seconds);
+    /** Lets a frozen animation run on in real time from a time of the timeline, up to onFinished. */
+    void playFrom(double seconds);
 
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override { skip(); }
