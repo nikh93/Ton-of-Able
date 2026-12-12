@@ -69,6 +69,18 @@ jobs:
           }
           Copy-Item (Join-Path $old.FullName 'licenses/*') "$pkg/licenses" -Recurse
 
+          # BYOD links the VC++ runtime dynamically (MSVCP140, VCRUNTIME140, VCRUNTIME140_1). Without
+          # the Visual C++ Redistributable it fails to load (error 126), so its DLLs go next to the plugin
+          # binary, where Windows looks first. Our own targets link the runtime statically.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1
+          if (-not $crt) { throw 'VC++ redistributable folder not found' }
+          $byodBin = "$pkg/BYOD.vst3/Contents/x86_64-win"
+          foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            Copy-Item (Join-Path $crt.FullName $dll) $byodBin
+          }
+          Write-Host "::notice title=BYOD runtime::$($crt.FullName)"
+
           # Dragonfly Reverb (GPL-3): Hall, Room, Plate and Early Reflections as VST3.
           $dragonfly = '3.2.10'
           Invoke-WebRequest "https://github.com/michaelwillis/dragonfly-reverb/releases/download/$dragonfly/dragonfly-reverb-$dragonfly-win64.zip" -OutFile dragonfly.zip
