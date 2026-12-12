@@ -258,8 +258,20 @@ SetupWizard::SetupWizard(AudioEngine& audio, const juce::String& amp) : engine(a
     back = std::make_unique<Button>(Button::Style::ghost);
     skip = std::make_unique<Button>(Button::Style::ghost);
     rescan = std::make_unique<Button>(Button::Style::secondary);
+    loopPanel = std::make_unique<Button>(Button::Style::secondary);
     for (auto* button : { primary.get(), secondary.get(), back.get(), skip.get(), rescan.get() })
         addAndMakeVisible(*button);
+    addChildComponent(*loopPanel);
+    driverChoice = std::make_unique<Button>(Button::Style::secondary);
+    addChildComponent(*driverChoice);
+    driverChoice->setButtonText(de("Ändern"));
+    driverChoice->onClick = [this] { showDriverMenu(); };
+    loopPanel->setButtonText(de("Treiber-Panel"));
+    loopPanel->onClick = [this]
+    {
+        if (auto* current = engine.deviceManager().getCurrentAudioDevice())
+            current->showControlPanel();
+    };
     for (auto& button : tipButtons)
     {
         button = std::make_unique<Button>(Button::Style::secondary);
@@ -274,13 +286,8 @@ SetupWizard::SetupWizard(AudioEngine& audio, const juce::String& amp) : engine(a
     rescan->onClick = [this] { refreshInterfaces(); };
     back->onClick = [this]
     {
-        if (tuning)
-        {
-            tuner.cancel();
-            tuning = false;
-        }
         if (step != Step::interface)
-            goTo(static_cast<Step>(static_cast<int>(step) - 1));
+            goBackTo(static_cast<Step>(static_cast<int>(step) - 1));
     };
 
     list = std::make_unique<InterfaceList>();
@@ -408,6 +415,9 @@ void SetupWizard::updateButtons()
     back->setButtonText(tuning ? de("Abbrechen") : de("Zurück"));
     skip->setVisible(step != Step::done);
     rescan->setVisible(step == Step::interface);
+    driverChoice->setVisible(step == Step::latency && ! tuning && tuned && outcome.chosen >= 0 && ! wrapperPanelShown
+                             && selectableTrials().size() > 1);
+    loopPanel->setVisible(step == Step::loopback && (loopState == LoopState::idle || loopState == LoopState::failed) && wrapperInDoubt());
     listView.setVisible(step == Step::interface);
     switch (step)
     {
@@ -421,7 +431,7 @@ void SetupWizard::updateButtons()
                 set(*primary, de("Messung läuft …"), true, false);
                 set(*secondary, {}, false);
             }
-            else if (outcome.chosen >= 0)
+            else if (outcome.chosen >= 0 && ! wrapperPanelShown)
             {
                 set(*primary, de("Weiter"), true);
                 set(*secondary, de("Erneut messen"), true);
@@ -506,6 +516,40 @@ void SetupWizard::goTo(Step next)
     repaint();
 }
 
+void SetupWizard::goBackTo(Step earlier)
+{
+    if (static_cast<int>(earlier) >= static_cast<int>(step))
+        return;
+    if (tuning)
+    {
+        tuner.cancel();
+        tuning = false;
+    }
+    restoreWinner();
+    goTo(earlier);
+}
+
+int SetupWizard::finishedStepAt(juce::Point<int> position) const
+{
+    const auto point = (position.toFloat() / scale).toInt();
+    if (! stepper.contains(point) || stepper.getWidth() <= 0)
+        return -1;
+    const auto index = (point.x - stepper.getX()) * 5 / stepper.getWidth();
+    return index < static_cast<int>(step) ? index : -1;
+}
+
+void SetupWizard::mouseUp(const juce::MouseEvent& event)
+{
+    // A finished step in the bar at the top leads back to it.
+    if (const auto index = finishedStepAt(event.getPosition()); index >= 0 && ! event.mouseWasDraggedSinceMouseDown())
+        goBackTo(static_cast<Step>(index));
+}
+
+void SetupWizard::mouseMove(const juce::MouseEvent& event)
+{
+    setMouseCursor(finishedStepAt(event.getPosition()) >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+}
+
 void SetupWizard::primaryPressed()
 {
     if (! primary->isEnabled() || ! primary->isVisible())
@@ -517,7 +561,7 @@ void SetupWizard::primaryPressed()
             startTuning();
             break;
         case Step::latency:
-            if (tuned && outcome.chosen >= 0) goTo(Step::loopback);
+            if (tuned && outcome.chosen >= 0 && ! wrapperPanelShown) goTo(Step::loopback);
             else startTuning();
             break;
         case Step::loopback:
@@ -548,6 +592,7 @@ void SetupWizard::finish(bool completed)
     if (tuner.isRunning())
         tuner.cancel();
     tuning = false;
+    restoreWinner();
     engine.setProbeMode(setup::Probe::Mode::off);
     engine.saveDeviceState();
     if (onFinished)
@@ -572,13 +617,14 @@ void SetupWizard::startTuning()
         return;
     tuning = true;
     tuned = false;
+    wrapperPanelShown = false;
     tips.clear();
     progress = {};
     outcome = {};
     shownMs = 0.0f;
     loopState = LoopState::idle;
     measuredMs = -1.0;
-    tuner.start(*target,
+    tuner.start(*target, otherInterfaceNames(),
                 [this](const setup::DeviceTuner::Progress& update) { progress = update; repaint(scaled(card)); },
                 [this](const setup::DeviceTuner::Outcome& result) { tuningDone(result); });
     updateButtons();
@@ -604,13 +650,24 @@ void SetupWizard::buildTips()
     const auto* target = selectedInterface();
     if (target == nullptr)
         return;
+    // The wrapper was left out because its own panel points at other hardware.
+    for (const auto& trial : outcome.trials)
+        if (trial.misrouted)
+        {
+            const auto wrapper = trial.candidate;
+            tips.push_back({ wrapper.output + de(" steht auf einem anderen Gerät und wurde übersprungen. Im Treiber-Panel nur „")
+                                 + target->name + de("“ einschalten, alles andere aus – dann messen wir von selbst neu."),
+                             de("Treiber-Panel"), [this, wrapper] { showWrapperPanel(wrapper); } });
+            break;
+        }
     if (outcome.chosen < 0)
     {
         tips.push_back({ de("Andere Audio-Programme schließen (DAW, Browser-Tabs mit Ton, Videokonferenz) und erneut messen."), {}, {} });
         tips.push_back({ de("Interface aus- und wieder einstecken, am besten direkt am Rechner statt an einem USB-Hub."), {}, {} });
         return;
     }
-    if (setup::rate(latencyNow()) == Rating::great)
+    // Judged by the winner: after the wrapper's panel was opened, something else is open.
+    if (setup::rate(outcome.trials[static_cast<size_t>(outcome.chosen)].latencyMs) == Rating::great)
         return;
 
     const auto open = [](const juce::String& url) { return [url] { juce::URL(url).launchInDefaultBrowser(); }; };
@@ -649,6 +706,106 @@ void SetupWizard::buildTips()
         tips.resize(tipButtons.size());
 }
 
+juce::String SetupWizard::trialName(const setup::Trial& trial) const
+{
+    auto name = trial.candidate.generic ? trial.candidate.output : setup::driverLabel(trial.candidate.type);
+    if (trial.bufferSize > 0)
+        name << de(" · ") << trial.bufferSize << " Samples";
+    return name;
+}
+
+std::vector<int> SetupWizard::selectableTrials() const
+{
+    // Everything that ran without dropouts, and the current choice whatever it is.
+    std::vector<int> indices;
+    for (int index = 0; index < static_cast<int>(outcome.trials.size()); ++index)
+        if (outcome.trials[static_cast<size_t>(index)].stable() || index == outcome.chosen)
+            indices.push_back(index);
+    return indices;
+}
+
+void SetupWizard::showDriverMenu()
+{
+    juce::PopupMenu menu;
+    menu.addSectionHeader(de("Treiber und Puffer"));
+    for (const auto index : selectableTrials())
+    {
+        const auto& trial = outcome.trials[static_cast<size_t>(index)];
+        menu.addItem(index + 1, trialName(trial) + de("  –  ") + number(trial.latencyMs) + " ms", true, index == outcome.chosen);
+    }
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(driverChoice.get()),
+                       [self = juce::Component::SafePointer<SetupWizard>(this)](int choice)
+                       {
+                           if (self != nullptr && choice > 0)
+                               self->chooseTrial(choice - 1);
+                       });
+}
+
+void SetupWizard::chooseTrial(int index)
+{
+    if (tuning || ! tuned || index == outcome.chosen || ! juce::isPositiveAndBelow(index, static_cast<int>(outcome.trials.size())))
+        return;
+    const auto error = tuner.apply(outcome.trials[static_cast<size_t>(index)]);
+    if (error.isNotEmpty())
+    {
+        // The earlier choice stays open.
+        if (outcome.chosen >= 0)
+            juce::ignoreUnused(tuner.apply(outcome.trials[static_cast<size_t>(outcome.chosen)]));
+        return;
+    }
+    outcome.chosen = index;
+    // The cable measurement belonged to the other driver.
+    loopState = LoopState::idle;
+    measuredMs = -1.0;
+    engine.setProbeMode(setup::Probe::Mode::mute);
+    engine.saveDeviceState();
+    buildTips();
+    updateButtons();
+    repaint();
+}
+
+juce::StringArray SetupWizard::otherInterfaceNames() const
+{
+    juce::StringArray names;
+    const auto* chosen = selectedInterface();
+    for (const auto& entry : interfaces)
+        if (&entry != chosen)
+            names.add(entry.name);
+    return names;
+}
+
+void SetupWizard::showWrapperPanel(const setup::Candidate& wrapper)
+{
+    if (tuning)
+        return;
+    // The panel belongs to the open driver: the wrapper replaces the winner until the next search.
+    if (! tuner.showControlPanel(wrapper))
+        return;
+    engine.setProbeMode(setup::Probe::Mode::mute);
+    wrapperPanelShown = true;
+    wrapperShown = wrapper;
+    wrapperCheckIn = 1.0f;
+    updateButtons();
+    repaint();
+}
+
+void SetupWizard::restoreWinner()
+{
+    if (! wrapperPanelShown)
+        return;
+    wrapperPanelShown = false;
+    if (tuned && outcome.chosen >= 0)
+        juce::ignoreUnused(tuner.apply(outcome.trials[static_cast<size_t>(outcome.chosen)]));
+}
+
+bool SetupWizard::wrapperInDoubt() const
+{
+    // A wrapper plays through whatever is switched on in its own panel; its
+    // channel names are a hint at best, so the panel is always within reach.
+    auto* device = engine.deviceManager().getCurrentAudioDevice();
+    return device != nullptr && device->hasControlPanel() && setup::isGenericAsio(device->getName());
+}
+
 void SetupWizard::startLoopback(bool quickCheck)
 {
     auto* device = engine.deviceManager().getCurrentAudioDevice();
@@ -672,6 +829,18 @@ void SetupWizard::loopbackDone()
 {
     const auto finished = engine.loopbackFinished();
     const auto result = finished ? engine.loopbackResult() : setup::LoopbackResult {};
+    {
+        auto* open = engine.deviceManager().getCurrentAudioDevice();
+        engine.diagnosticLog().log(Logger::Level::info, juce::String("[Setup] loopback ") + (loopState == LoopState::checking ? "check" : "measurement")
+                                   + (finished ? "" : " timed out") + ": " + (result.detected ? "detected" : "not detected")
+                                   + ", delay " + juce::String(result.delaySamples) + " samples, confidence " + juce::String(result.confidence, 2)
+                                   + ", idle " + juce::String(result.idleDb, 1) + " dB, input peaks " + juce::String(engine.loopbackPeakDb(0), 1) + " / "
+                                   + juce::String(engine.loopbackPeakDb(1), 1) + " dBFS, device "
+                                   + (open != nullptr ? open->getTypeName() + " \"" + open->getName() + "\", outputs "
+                                                            + juce::String(open->getActiveOutputChannels().countNumberOfSetBits()) + ", inputs "
+                                                            + juce::String(open->getActiveInputChannels().countNumberOfSetBits())
+                                                      : juce::String("none")));
+    }
     if (loopState == LoopState::checking)
     {
         if (result.detected)
@@ -762,6 +931,16 @@ void SetupWizard::tick()
         if (std::abs(target - shownMs) < 0.02f)
             shownMs = target;
     }
+    // The wrapper's panel is open: once it drives the chosen interface, measure again.
+    if (wrapperPanelShown && ! tuning && step == Step::latency && (wrapperCheckIn -= seconds) <= 0.0f)
+    {
+        wrapperCheckIn = 0.5f;
+        auto* device = engine.deviceManager().getCurrentAudioDevice();
+        const auto* target = selectedInterface();
+        if (device != nullptr && device->isOpen() && target != nullptr && device->getName() == wrapperShown.output
+            && tuner.routingOfOpenDevice(*target, otherInterfaceNames()) == setup::WrapperRouting::target)
+            startTuning();
+    }
     if ((loopState == LoopState::running || loopState == LoopState::checking)
         && (engine.loopbackFinished() || now - loopStarted > 3000))
         loopbackDone();
@@ -822,6 +1001,10 @@ void SetupWizard::layoutStep()
         const auto tipRow = juce::Rectangle<int>(right.getX(), right.getY() + 180 + static_cast<int>(index) * 58, right.getWidth(), 50);
         tipButtons[index]->setBounds(tipRow.withTrimmedLeft(tipRow.getWidth() - 148).reduced(0, 9));
     }
+    // Latency: another driver, at the right end of the "Treiber" row.
+    driverChoice->setBounds(card.getRight() - 26 - 84, card.getY() + 24 + 71, 84, 27);
+    // Loopback: a wrapper driver's panel, in the card's top right corner.
+    loopPanel->setBounds(card.getRight() - 26 - 148, card.getY() + 22, 148, 32);
 }
 
 void SetupWizard::paint(juce::Graphics& g)
@@ -1055,12 +1238,9 @@ void SetupWizard::paintLatencyStep(juce::Graphics& g, juce::Rectangle<float> sur
         auto value = row.removeFromRight(126);
         g.setFont(Theme::font(14.0f, winner));
         g.setColour(winner ? Theme::text() : stable ? Theme::subduedText().brighter(0.2f) : Theme::faintText().brighter(0.2f));
-        auto name = trial.candidate.generic ? trial.candidate.output : setup::driverLabel(trial.candidate.type);
-        if (trial.bufferSize > 0)
-            name << de(" · ") << trial.bufferSize << " Samples";
-        g.drawText(name, row, juce::Justification::centredLeft, true);
+        g.drawText(trialName(trial), row, juce::Justification::centredLeft, true);
         g.setColour(stable ? (winner ? Theme::positive() : Theme::subduedText()) : Theme::danger().withAlpha(0.85f));
-        g.drawText(! trial.opened ? de("nicht verfügbar") : ! trial.running ? de("kein Ton") : stable ? number(trial.latencyMs) + " ms" : de("Aussetzer"),
+        g.drawText(trial.misrouted ? de("anderes Gerät") : ! trial.opened ? de("nicht verfügbar") : ! trial.running ? de("kein Ton") : stable ? number(trial.latencyMs) + " ms" : de("Aussetzer"),
                    value, juce::Justification::centredRight, false);
     };
 
@@ -1112,7 +1292,7 @@ void SetupWizard::paintLatencyStep(juce::Graphics& g, juce::Rectangle<float> sur
         g.drawFittedText(ratingSentence(rating), column.removeFromTop(44), juce::Justification::topLeft, 2, 1.0f);
         column.removeFromTop(4);
         const auto& winner = outcome.trials[static_cast<size_t>(outcome.chosen)];
-        const auto detail = [&](const juce::String& label, const juce::String& value)
+        const auto detail = [&](const juce::String& label, const juce::String& value, int trim = 0)
         {
             auto row = column.removeFromTop(25);
             g.setColour(Theme::faintText().brighter(0.25f));
@@ -1120,9 +1300,9 @@ void SetupWizard::paintLatencyStep(juce::Graphics& g, juce::Rectangle<float> sur
             g.drawText(label, row.removeFromLeft(118), juce::Justification::centredLeft, false);
             g.setColour(Theme::text());
             g.setFont(Theme::font(14.0f, true));
-            g.drawText(value, row, juce::Justification::centredLeft, true);
+            g.drawText(value, row.withTrimmedRight(trim), juce::Justification::centredLeft, true);
         };
-        detail("Treiber", driverSummary());
+        detail("Treiber", driverSummary(), driverChoice->isVisible() ? 92 : 0);
         detail("Reserve", juce::String(juce::roundToInt(100.0 * (1.0 - juce::jlimit(0.0, 1.0, winner.peakLoad)))) + de(" % Rechenzeit frei")
                           + (winner.stable() ? juce::String() : de(" · mit Aussetzern")));
     }
@@ -1262,6 +1442,17 @@ void SetupWizard::paintLoopbackStep(juce::Graphics& g, juce::Rectangle<float> su
                              ? de("Steht FX/THRU auf FX (Knopf drücken bis FX/THRU, nach links drehen)? In THRU kommt am Amp Out nur die Gitarre an, nicht der Messton. Kabel vom Amp Out in den Eingang, dann noch einmal messen.")
                              : de("Steckt das Kabel in einem Ausgang und in Eingang 1 oder 2? Gain am Eingang auf etwa die Hälfte, Lautstärke des Ausgangs aufdrehen und noch einmal messen."),
                          text.removeFromTop(50).reduced(60, 0), juce::Justification::centred, 2);
+        if (! loopDisturbed && wrapperInDoubt())
+        {
+            // A wrapper plays through whatever is switched on in its own panel.
+            const auto* chosen = selectedInterface();
+            auto* device = engine.deviceManager().getCurrentAudioDevice();
+            text.removeFromTop(8);
+            g.setColour(Theme::amberBright());
+            g.drawFittedText((device != nullptr ? device->getName() : juce::String("ASIO")) + de(" spielt über das Gerät, das in seinem eigenen Panel eingeschaltet ist. „Treiber-Panel“ oben rechts öffnen, nur „")
+                                 + (chosen != nullptr ? chosen->name : de("dein Interface")) + de("“ einschalten, alles andere aus – dann noch einmal messen."),
+                             text.removeFromTop(40).reduced(60, 0), juce::Justification::centred, 2);
+        }
         return;
     }
     if (running)
@@ -1274,7 +1465,7 @@ void SetupWizard::paintLoopbackStep(juce::Graphics& g, juce::Rectangle<float> su
     // Idle: what to do, step by step.
     // The iRig HD X has one knob for everything; its Amp Out only carries the
     // computer's signal in FX mode (IK Multimedia, iRig HD X user manual).
-    const std::vector<juce::String> steps = irig
+    auto steps = irig
         ? std::vector<juce::String> {
               de("Knopf drücken, bis FX/THRU blau leuchtet, dann nach links drehen (FX). Direct Monitoring geht dabei aus."),
               de("Knopf drücken, bis Loopback+ blau leuchtet, dann nach links drehen (aus)."),
@@ -1286,6 +1477,13 @@ void SetupWizard::paintLoopbackStep(juce::Graphics& g, juce::Rectangle<float> su
               de("Lautstärke am Interface herunterdrehen und Kopfhörer absetzen – es klickt dreimal kurz."),
               de("Ein Klinkenkabel (kein XLR) von einem Ausgang (Line Out oder Kopfhörer) in Eingang 1 stecken."),
               de("„Messung starten“ drücken. Das dauert eine Sekunde.") };
+    if (wrapperInDoubt())
+    {
+        // ASIO4ALL and its kind: the device is chosen in the driver's own window.
+        const auto* chosen = selectedInterface();
+        steps.insert(steps.begin(), de("„Treiber-Panel“ oben rechts öffnen und dort nur „") + (chosen != nullptr ? chosen->name : de("dein Interface"))
+                                        + de("“ einschalten, alles andere aus."));
+    }
     auto rows = text.withSizeKeepingCentre(juce::jmin(640, text.getWidth()), text.getHeight());
     const auto rowHeight = juce::jmin(38, rows.getHeight() / static_cast<int>(steps.size()));
     for (int index = 0; index < static_cast<int>(steps.size()); ++index)

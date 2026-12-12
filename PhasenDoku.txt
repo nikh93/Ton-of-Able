@@ -72,3 +72,30 @@ Phase 60 abgeschlossen – Feinschliff der Startanimation
 - Die Animation beim normalen Start dauert 3 statt 2 Sekunden.
 - Geprüft unter Windows: Build und Tests; die Animation selbst hat der Nutzer im laufenden Programm beurteilt.
 - Nicht geprüft: Vorschaubilder, die lange Fassung nach dem Assistenten.
+
+Phase 61 abgeschlossen – Assistent erkennt falsch eingestelltes ASIO4ALL
+- ASIO4ALL und ähnliche Universal-Treiber spielen über das Gerät, das in ihrem eigenen Panel eingeschaltet ist. Zeigt das Panel auf ein anderes Gerät als das gewählte Interface, wurde bisher trotzdem damit gemessen, und die Kabelmessung meldete „Am Eingang kam nichts an“.
+- Der Assistent liest jetzt an den Kanalnamen ab, wohin der Treiber zeigt. Passt es nicht, wird er übersprungen (in der Liste „anderes Gerät“) und der nächstbeste Treiber des Interfaces gewinnt.
+- Dazu erscheint ein Tipp mit Knopf „Treiber-Panel“: dort nur das eigene Interface einschalten. Sobald der Treiber auf das Interface zeigt, misst der Assistent von selbst neu.
+- Von selbst umstellen kann JamFoundry das Panel nicht: ASIO4ALL bietet dafür keine Schnittstelle.
+- Sagen die Kanalnamen nichts aus, bleibt der Treiber im Rennen. Bei der Kabelmessung stehen für ASIO4ALL und ähnliche Treiber immer ein Schritt „nur das eigene Interface einschalten“ und oben rechts der Knopf „Treiber-Panel“.
+- Geprüft unter Windows: Build und Tests (Erkennung an Kanalnamen), --setup-preview unverändert.
+- Nicht geprüft: Durchlauf mit echtem ASIO4ALL und iRig HD X, die neuen Hinweise im Bild.
+
+Phase 62 abgeschlossen – Treiber im Assistenten selbst wählen, Schritte anklickbar
+- Im Latenz-Ergebnis steht neben dem Treiber ein Knopf „Ändern“: Er listet alle Treiber und Puffergrößen, die ohne Aussetzer liefen, mit ihrer Latenz. Die Wahl wird sofort geöffnet und gespeichert.
+- Der Assistent schlägt weiter die schnellste stabile Einstellung vor; wer z. B. ASIO4ALL statt WASAPI will, stellt es dort um.
+- Nach einem Wechsel gilt eine frühere Kabelmessung nicht mehr und wird neu verlangt.
+- Erledigte Schritte in der Leiste oben sind anklickbar und führen zurück zu diesem Schritt. Vorwärts springen geht nicht.
+- Grenze: Zur Wahl steht nur, was die Messung getestet hat; ein übersprungener oder instabiler Treiber fehlt in der Liste.
+- Geprüft unter Windows: Build und Tests, --setup-preview mit dem neuen Knopf im Bild.
+- Nicht geprüft: das Menü und der Klick auf die Leiste im laufenden Programm, Wechsel mit echtem Interface.
+
+Phase 63 abgeschlossen – Kabelmessung weckt stumm geschaltete Ausgänge
+- Am iRig HD X meldete die Kabelmessung „Am Eingang kam nichts an“, obwohl Kabel und Einstellung stimmten.
+- Ursache, unabhängig von der App über Windows nachgemessen: Der Ausgang schaltet bei digitaler Stille stumm und braucht rund 150 ms zum Aufwachen; die kurzen Messtöne gingen darin unter.
+- Während der Messung läuft jetzt ein unhörbar leises Rauschen mit, und der erste Messton kommt später. Die Messung dauert dadurch etwa eine Drittelsekunde länger.
+- Jedes Ergebnis der Kabelmessung steht mit den Pegeln am Eingang im Log.
+- Geprüft unter Windows: Build und Tests, --setup-preview; die Wirkung des Rauschens am echten iRig HD X mit einem eigenen Testskript (Messtöne kommen mit Rauschen voll an, ohne gar nicht).
+- Die Messung in der App am iRig HD X mit ASIO4ALL hat der Nutzer bestätigt.
+- Nicht geprüft: andere Interfaces.

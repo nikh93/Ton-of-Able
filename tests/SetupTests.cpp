@@ -106,6 +106,27 @@ public:
             expectEquals(vendorDriverPage("UMC204HD 192k").vendor, juce::String("Behringer"));
         }
 
+        beginTest("A wrapper driver's channel names tell which hardware it drives");
+        {
+            const juce::StringArray others { "Realtek(R) Audio", "NVIDIA High Definition Audio" };
+            const juce::StringArray irig { "iRig HD X 1", "iRig HD X 2" }, onboard { "Realtek(R) Audio 1", "Realtek(R) Audio 2" };
+            expect(wrapperRouting("iRig HD X", others, irig, irig, true) == WrapperRouting::target);
+            // ASIO4ALL as installed: the onboard sound is switched on, the interface is not.
+            expect(wrapperRouting("iRig HD X", others, onboard, onboard, true) == WrapperRouting::elsewhere);
+            expect(wrapperRouting("iRig HD X", others, { "Realtek HD Audio output 1" }, { "Realtek HD Audio Mic input 1" }, true) == WrapperRouting::elsewhere);
+            // Both switched on: the first channels are the onboard sound's.
+            juce::StringArray both = onboard;
+            both.addArray(irig);
+            expect(wrapperRouting("iRig HD X", others, both, both, true) == WrapperRouting::elsewhere);
+            // The interface plays, but its input is off.
+            expect(wrapperRouting("iRig HD X", others, irig, onboard, true) == WrapperRouting::elsewhere);
+            expect(wrapperRouting("iRig HD X", others, irig, {}, true) == WrapperRouting::elsewhere);
+            expect(wrapperRouting("iRig HD X", others, irig, {}, false) == WrapperRouting::target);
+            // Names that say nothing (FlexASIO) are no reason to leave the driver out.
+            expect(wrapperRouting("iRig HD X", others, { "Output 0", "Output 1" }, { "Input 0", "Input 1" }, true) == WrapperRouting::unknown);
+            expect(wrapperRouting("Scarlett 2i2 USB", others, irig, irig, true) == WrapperRouting::unknown);
+        }
+
         beginTest("An ASIO driver without a matching endpoint is its own entry; Linux devices are listed as they are");
         {
             auto drivers = windowsMachine(false, false);

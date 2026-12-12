@@ -54,6 +54,8 @@ public:
     void resized() override;
     bool keyPressed(const juce::KeyPress&) override;
     void mouseDown(const juce::MouseEvent&) override {}
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseMove(const juce::MouseEvent&) override;
 
 private:
     class Button;
@@ -74,6 +76,17 @@ private:
     void startTuning();
     void tuningDone(const setup::DeviceTuner::Outcome&);
     void buildTips();
+    void showWrapperPanel(const setup::Candidate&);
+    void goBackTo(Step);
+    /** The finished step of the bar at the top under a point of this component, or -1. */
+    [[nodiscard]] int finishedStepAt(juce::Point<int>) const;
+    void showDriverMenu();
+    void chooseTrial(int index);
+    [[nodiscard]] std::vector<int> selectableTrials() const;
+    [[nodiscard]] juce::String trialName(const setup::Trial&) const;
+    void restoreWinner();
+    [[nodiscard]] juce::StringArray otherInterfaceNames() const;
+    [[nodiscard]] bool wrapperInDoubt() const;
     void startLoopback(bool quickCheck);
     void loopbackDone();
     void updateLevel(float seconds);
@@ -115,6 +128,11 @@ private:
     setup::DeviceTuner::Outcome outcome;
     std::vector<Tip> tips;
     float shownMs = 0.0f; // the gauge's needle, easing towards the result
+    // A wrapper driver's panel was opened from a tip: it is open instead of the
+    // winner, and the search starts again once it drives the chosen interface.
+    bool wrapperPanelShown = false;
+    setup::Candidate wrapperShown;
+    float wrapperCheckIn = 0.0f;
 
     // Loopback.
     LoopState loopState = LoopState::idle;
@@ -138,7 +156,7 @@ private:
     float leavingAlpha = 0.0f;
     int direction = 1;
 
-    std::unique_ptr<Button> primary, secondary, back, skip, rescan;
+    std::unique_ptr<Button> primary, secondary, back, skip, rescan, loopPanel, driverChoice;
     std::array<std::unique_ptr<Button>, 3> tipButtons;
     std::unique_ptr<InterfaceList> list;
     juce::Viewport listView;

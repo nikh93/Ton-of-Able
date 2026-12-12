@@ -68,6 +68,18 @@ struct Interface
 std::vector<Interface> groupInterfaces(const std::vector<DriverDevices>& drivers);
 int preferredIndex(const std::vector<Interface>& interfaces);
 
+/** A wrapper such as ASIO4ALL drives whatever is switched on in its own panel,
+    which need not be the interface the user chose. Its channel names tell:
+    ASIO4ALL calls them "iRig HD X 1", "Realtek(R) Audio 2". */
+enum class WrapperRouting
+{
+    unknown,  // the channel names say nothing about hardware ("Input 0")
+    target,   // the first output and input belong to the interface
+    elsewhere // they belong to other hardware, or to several devices at once
+};
+WrapperRouting wrapperRouting(const juce::String& hardware, const juce::StringArray& otherHardware,
+                              const juce::StringArray& outputChannels, const juce::StringArray& inputChannels, bool needsInput);
+
 /** Buffer sizes worth a trial, largest first: at most four between 64 and 256
     samples, or the smallest one the driver offers if it has none in that range. */
 std::vector<int> bufferSizesToTry(const juce::Array<int>& available);
@@ -86,6 +98,7 @@ struct Trial
     double peakLoad = 0.0;    // longest callback (bar one stray block) relative to the time of one block
     int dropouts = 0;         // driver xruns and late callbacks
     bool opened = false, running = false;
+    bool misrouted = false;   // a wrapper that is set to other hardware: not tried
     juce::String error;
 
     [[nodiscard]] bool stable() const { return opened && running && dropouts == 0 && peakLoad < 0.8; }

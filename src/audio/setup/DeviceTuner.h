@@ -41,10 +41,19 @@ public:
     explicit DeviceTuner(AudioEngine&);
     ~DeviceTuner() override;
 
-    void start(const Interface&, std::function<void(const Progress&)> progress, std::function<void(const Outcome&)> done);
+    /** otherHardware: the names of the other interfaces, to tell where a wrapper driver points. */
+    void start(const Interface&, const juce::StringArray& otherHardware,
+               std::function<void(const Progress&)> progress, std::function<void(const Outcome&)> done);
     /** Stops the search and reopens what was open before it. */
     void cancel();
     [[nodiscard]] bool isRunning() const noexcept { return phase != Phase::idle; }
+
+    /** Where the open device plays and records, judged by its channel names. */
+    [[nodiscard]] WrapperRouting routingOfOpenDevice(const Interface&, const juce::StringArray& otherHardware) const;
+    /** Opens a driver and shows its own settings window (ASIO). False if it has none. */
+    bool showControlPanel(const Candidate&);
+    /** Reopens the setup of a finished trial. Returns an error or nothing. */
+    juce::String apply(const Trial&);
 
 private:
     enum class Phase { idle, open, settle, measure };
@@ -60,6 +69,7 @@ private:
 
     AudioEngine& engine;
     Interface target;
+    juce::StringArray others;
     std::function<void(const Progress&)> onProgress;
     std::function<void(const Outcome&)> onDone;
     Phase phase = Phase::idle;

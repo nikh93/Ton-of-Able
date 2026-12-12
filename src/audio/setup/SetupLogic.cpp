@@ -41,7 +41,8 @@ juce::String hardwareOf(const juce::String& endpoint)
 juce::StringArray significantWords(const juce::String& name)
 {
     juce::StringArray words;
-    words.addTokens(name.toLowerCase().retainCharacters("abcdefghijklmnopqrstuvwxyz0123456789 "), " ", {});
+    // "Realtek(R) Audio" is the same hardware as "Realtek HD Audio output".
+    words.addTokens(name.toLowerCase().replace("(r)", " ").replace("(tm)", " ").retainCharacters("abcdefghijklmnopqrstuvwxyz0123456789 "), " ", {});
     words.removeEmptyStrings();
     for (const auto* filler : { "asio", "usb", "audio", "driver", "device", "the", "and", "high", "definition", "interface",
                                 "thunderbolt", "firewire", "streaming", "wdm", "series", "generation", "gen" })
@@ -291,6 +292,28 @@ std::vector<Interface> groupInterfaces(const std::vector<DriverDevices>& drivers
     return interfaces;
 }
 
+WrapperRouting wrapperRouting(const juce::String& hardware, const juce::StringArray& otherHardware,
+                              const juce::StringArray& outputChannels, const juce::StringArray& inputChannels, bool needsInput)
+{
+    // The engine plays and records through the first channels.
+    const auto firstIs = [](const juce::StringArray& channels, const juce::String& name)
+    {
+        return ! channels.isEmpty() && shareHardware(channels[0], name);
+    };
+    if (firstIs(outputChannels, hardware) && (! needsInput || firstIs(inputChannels, hardware)))
+        return WrapperRouting::target;
+
+    // Only with a name to go by: a driver that calls its channels "Input 0" may well be right.
+    for (const auto* channels : { &outputChannels, &inputChannels })
+        for (const auto& channel : *channels)
+            if (shareHardware(channel, hardware))
+                return WrapperRouting::elsewhere;
+    for (const auto& other : otherHardware)
+        if (firstIs(outputChannels, other) || firstIs(inputChannels, other))
+            return WrapperRouting::elsewhere;
+    return WrapperRouting::unknown;
+}
+
 int preferredIndex(const std::vector<Interface>& interfaces)
 {
     // A real interface before onboard sound, anything before Bluetooth.
@@ -412,7 +435,9 @@ LoopbackTiming loopbackTiming(double sampleRate, int bursts)
 {
     LoopbackTiming timing;
     timing.bursts = std::max(1, bursts);
-    timing.firstBurst = static_cast<int>(std::lround(sampleRate * 0.12));
+    // Long enough for an output that mutes itself on digital silence to wake up
+    // under the probe's keep-awake noise (iRig HD X: about 150 ms).
+    timing.firstBurst = static_cast<int>(std::lround(sampleRate * 0.45));
     timing.interval = static_cast<int>(std::lround(sampleRate * 0.33));
     // After the last burst: room for the longest delay that is searched for.
     timing.total = timing.firstBurst + timing.interval * timing.bursts;
