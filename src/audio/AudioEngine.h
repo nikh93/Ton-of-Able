@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 
@@ -11,8 +12,10 @@
 #include "config/AppSettings.h"
 #include "daw/ArrangementEngine.h"
 #include "diagnostics/DeviceLogging.h"
+#include "diagnostics/FlightRecorder.h"
 #include "diagnostics/Logger.h"
 #include "diagnostics/PerformanceMonitor.h"
+#include "diagnostics/SystemProbe.h"
 #include "playback/FilePlayer.h"
 #include "playback/Recorder.h"
 
@@ -74,7 +77,18 @@ public:
     void setWahPosition(float position) noexcept { rig.setWahPosition(position); }
     MeterSnapshot meterSnapshot() const noexcept;
     double estimatedLatencyMilliseconds() const;
-    PerformanceMonitor::Snapshot performanceSnapshot() const noexcept { return performanceMonitor.snapshot(); }
+    /** The callback's timing. xruns also counts the blocks that took longer than they last: certain dropouts. */
+    PerformanceMonitor::Snapshot performanceSnapshot() const noexcept
+    {
+        auto snapshot = performanceMonitor.snapshot();
+        snapshot.xruns += flight.counters().overruns;
+        return snapshot;
+    }
+    /** Block-by-block record of the callback and of what was heard, for problem reports. */
+    FlightRecorder& flightRecorder() noexcept { return flight; }
+    SystemProbe& systemProbe() noexcept { return machine; }
+    /** Driver, device, rate, buffer, channels and latencies as one line. Message thread. */
+    juce::String describeAudioSetup() { return manager.describeCurrentSetup(); }
     std::vector<Logger::Entry> recentLogEntries() const { return logger.recentEntries(); }
     Logger& diagnosticLog() noexcept { return logger; }
     const std::atomic<float>& inputPeakSource() const noexcept { return inputPeak; }
@@ -181,6 +195,9 @@ private:
     double recordingSampleRate = 0.0; // rate in the header of the running rig recording
     daw::ArrangementEngine arrangementEngine;
     PerformanceMonitor performanceMonitor;
+    FlightRecorder flight;
+    SystemProbe machine;
+    std::uint64_t lastOverrunLogNs = 0; // audio thread
     setup::Probe probe;
     std::atomic<int> liveInput { 0 };
     int xrunBaseline = 0;                // driver xruns at the last resetStability()

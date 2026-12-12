@@ -1,5 +1,7 @@
 #include "ArrangementEngine.h"
 
+#include <chrono>
+
 #include <algorithm>
 #include <cmath>
 
@@ -553,6 +555,8 @@ void ArrangementEngine::process(const float* const* inputs, int numInputs, const
                                 float* outLeft, float* outRight, int numSamples) noexcept
 {
     callbacksInFlight.fetch_add(1);
+    trackNanos.fill(0);
+    timedTrackCount = 0;
     for (int offset = 0; offset < numSamples && maximumBlock > 0; offset += maximumBlock)
         processChunk(inputs, numInputs, rigLeft, rigRight, outLeft, outRight, offset, std::min(maximumBlock, numSamples - offset));
     callbacksInFlight.fetch_sub(1);
@@ -659,6 +663,19 @@ void ArrangementEngine::renderTracks(const Snapshot& snapshot, const float* cons
             const auto isReturn = track.returnSlot >= 0;
             if (isReturn != (pass == 1))
                 continue;
+            // Diagnostics: what this track costs, added up over the parts of the block.
+            struct TrackTimer
+            {
+                std::uint32_t* total;
+                std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+                ~TrackTimer()
+                {
+                    if (total != nullptr)
+                        *total += static_cast<std::uint32_t>(std::min<long long>(0x7fffffff,
+                            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count()));
+                }
+            } timer { trackIndex < trackNanos.size() ? &trackNanos[trackIndex] : nullptr };
+            timedTrackCount = std::max(timedTrackCount, static_cast<int>(std::min(trackIndex + 1, trackNanos.size())));
             auto& mixer = *track.mixer;
             const auto fxOn = track.processor != nullptr && track.fx->enabled.load(std::memory_order_relaxed);
             const auto print = fxOn && ! isReturn && track.fx->printWhileRecording.load(std::memory_order_relaxed);

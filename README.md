@@ -51,6 +51,10 @@ arrangement view. The interface is in German.
   fetched once at start and kept on the computer; an amp without a picture is remembered and only
   looked up again on request (Einstellungen → Amp-Bilder). A right-click sets an own picture
 - ASIO first, WASAPI exclusive as fallback; meters, latency and CPU diagnostics
+- **Problem reports**: capture up to three minutes of a sound problem (or save the last 30 seconds
+  after the fact) as one ZIP to send by mail or messenger – what was heard, the dry input, the
+  timing of every audio block per track, the machine's load, the program's state and the log, with
+  a summary that names the likely cause. Nothing is uploaded
 
 **Arrangement (multitrack)**
 - Record several tracks at once from the processed rig or dry interface inputs,
@@ -132,6 +136,7 @@ On first start a setup assistant picks your audio interface, tries the available
 - [Arrangement, recording, mixing, freeze, sends, compressor, wah, shortcuts](docs/Arrangement.md)
 - [NAM pedals](docs/NAM-Pedals.md) · [Signal chain, VST3 and routing](docs/VST3-Rack.md) · [Complete rigs](docs/CompleteRigs.md) · [Drive voicing](docs/Drive-Voicing.md)
 - [Real-time rules of the rig path](docs/architecture.md) · [UI design](docs/UI-Design.md) · [Tests](tests/README.md)
+- [Problem reports (German)](docs/Problembericht.md)
 - Bundled models and IRs: [resources/defaults/README.md](resources/defaults/README.md),
   [resources/DEFAULT_ASSETS.md](resources/DEFAULT_ASSETS.md)
 - Development log (German): [PhasenDoku.txt](PhasenDoku.txt)

@@ -497,6 +497,7 @@ MainComponent::MainComponent()
     addAndMakeVisible(diagnosticsToggle);
     addAndMakeVisible(diagnosticsPanel);
     diagnosticsPanel.setVisible(false);
+    diagnosticsPanel.setReporter(&problemReporter);
     for (auto* c : { &inputGain, &bass, &mid, &treble, &outputGain }) addAndMakeVisible(*c);
     inputMeter.setLabel("IN"); outputMeter.setLabel("OUT"); addAndMakeVisible(inputMeter); addAndMakeVisible(outputMeter);
     levelHistory.setLabels("Eingang", "Ausgang");
@@ -687,6 +688,85 @@ MainComponent::MainComponent()
                                              .withButton("OK"),
                                          nullptr);
     }
+}
+
+namespace
+{
+/** A sound's tree as text, without the long opaque values (plugin states). */
+juce::String readableTree(const juce::ValueTree& tree)
+{
+    if (! tree.isValid())
+        return "(keiner)";
+    auto copy = tree.createCopy();
+    const std::function<void(juce::ValueTree&)> shorten = [&shorten](juce::ValueTree& node)
+    {
+        for (int index = 0; index < node.getNumProperties(); ++index)
+        {
+            const auto name = node.getPropertyName(index);
+            if (const auto value = node[name].toString(); value.length() > 300)
+                node.setProperty(name, "(" + juce::String(value.length()) + " Zeichen)", nullptr);
+        }
+        for (auto child : node)
+            shorten(child);
+    };
+    shorten(copy);
+    return copy.toXmlString(juce::XmlElement::TextFormat().withoutHeader()).trim();
+}
+}
+
+juce::String MainComponent::problemReportState()
+{
+    juce::StringArray lines;
+    lines.add("JamFoundry " + juce::String(JAMFOUNDRY_VERSION) + ", Build " + juce::String(__DATE__) + " " + juce::String(__TIME__));
+    lines.add("System: " + juce::SystemStats::getOperatingSystemName() + (juce::SystemStats::isOperatingSystem64Bit() ? " (64 Bit)" : " (32 Bit)")
+              + ", " + juce::SystemStats::getCpuModel() + ", " + juce::String(juce::SystemStats::getNumPhysicalCpus()) + " Kerne / "
+              + juce::String(juce::SystemStats::getNumCpus()) + " Threads, " + juce::String(juce::SystemStats::getMemorySizeInMegabytes()) + " MB RAM");
+    lines.add("Audio: " + audioEngine.describeAudioSetup());
+    lines.add(uiText("Latenz (geschätzt): ") + juce::String(audioEngine.estimatedLatencyMilliseconds(), 1) + " ms, davon Rig "
+              + juce::String(audioEngine.rigLatencySamples()) + " Samples");
+    const auto load = audioEngine.performanceSnapshot();
+    lines.add("Audiothread seit dem Start: Auslastung " + juce::String(load.realtimeLoad * 100.0, 1) + " %, Block im Mittel "
+              + juce::String(load.averageMilliseconds, 2) + " ms, Spitze " + juce::String(load.peakMilliseconds, 2) + " ms, "
+              + juce::String(load.processedBlocks) + uiText(" Blöcke, ") + juce::String(load.xruns) + " Aussetzer");
+    if (const auto error = audioEngine.lastError(); error.isNotEmpty())
+        lines.add("Letzter Fehler: " + error);
+
+    lines.add({});
+    lines.add("LIVE-RIG");
+    lines.add("Amp-Modell: " + audioEngine.activeNamName() + ", Box/IR: " + audioEngine.activeIrName()
+              + (audioEngine.activeNamPedalName().isNotEmpty() ? ", Pedal-Modell: " + audioEngine.activeNamPedalName() : juce::String()));
+    lines.add(readableTree(captureSoundState(false).toValueTree()));
+
+    const auto& state = arrangementController.state();
+    lines.add({});
+    lines.add("PROJEKT");
+    const auto project = arrangementController.projectFile();
+    lines.add("Datei: " + (project == juce::File() ? juce::String("(ungespeichert)") : project.getFullPathName()));
+    lines.add(juce::String(state.sampleRate, 0) + " Hz, " + juce::String(state.bpm, 2) + " BPM, " + juce::String(state.beatsPerBar) + "/" + juce::String(state.beatUnit)
+              + (state.loopEnabled ? ", Schleife an" : "") + (audioEngine.arrangement().isPlaying() ? uiText(", läuft") : ", steht")
+              + (audioEngine.arrangement().isRecording() ? ", nimmt auf" : ""));
+    int number = 0;
+    for (const auto& track : state.tracks)
+    {
+        ++number;
+        const auto kind = track.isReturn() ? juce::String("Return") : track.drums ? juce::String("Drums") : track.midi ? juce::String("MIDI")
+                        : track.inputChannel >= 0 ? "Audio, Eingang " + juce::String(track.inputChannel + 1) : juce::String("Audio, Rig");
+        const auto chainOn = track.fx->processor != nullptr && track.fx->enabled.load();
+        const auto condition = track.isFrozen(state) ? juce::String("eingefroren (gerendert)")
+                             : track.restsOnPrints() ? juce::String("eingefroren (spielt die Aufnahmen mit Sound)")
+                             : track.playsOriginals() ? juce::String("aufgetaut (trockene Originale durch die Kette)")
+                             : juce::String("live");
+        lines.add({});
+        lines.add("Spur " + juce::String(number) + uiText(" „") + track.name + uiText("“: ") + kind + ", " + juce::String(static_cast<int>(track.clips.size())) + " Clips, "
+                  + condition + ", Kette " + (chainOn ? "an" : "aus") + (track.accompaniment.has_value() ? ", Begleitung (generiert)" : "")
+                  + (track.armed ? ", scharf" : "") + (track.mixer->muted.load() ? ", stumm" : "") + (track.mixer->soloed.load() ? ", solo" : "")
+                  + ", " + juce::String(track.mixer->volumeDb.load(), 1) + " dB");
+        if (track.hasInstrument())
+            lines.add("  Instrument: " + readableTree(track.instrument->settings));
+        if (track.fx->settings.isValid())
+            lines.add("  Kette: " + readableTree(track.fx->settings));
+    }
+    return lines.joinIntoString("\n") + "\n";
 }
 
 MainComponent::~MainComponent()
@@ -2702,7 +2782,7 @@ void MainComponent::resized()
         status.setBounds(bar.withTrimmedLeft(-4));
     }
     if (diagnosticsPanel.isVisible())
-        diagnosticsPanel.setBounds(area.reduced(16, 10).removeFromBottom(juce::jmin(260, area.getHeight() - 20)).removeFromRight(juce::jmin(640, area.getWidth() - 32)));
+        diagnosticsPanel.setBounds(area.reduced(16, 10).removeFromBottom(juce::jmin(diagnosticsPanel.preferredHeight(), area.getHeight() - 20)).removeFromRight(juce::jmin(640, area.getWidth() - 32)));
 
     soundBar = chainCard = ampCard = sourceCard = ampCaption = selectorArrow = {};
     ampDividers.clear();

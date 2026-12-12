@@ -99,6 +99,8 @@ private:
     void followMouseWithWah();
     void toggleMouseWah();
     [[nodiscard]] SoundState captureSoundState(bool includePlugins = true);
+    /** Program, device, rig and project as text, for a problem report. */
+    [[nodiscard]] juce::String problemReportState();
     void applySoundState(const SoundState& state);
     void configurePresetBrowser();
     void persistPresetState();
@@ -270,6 +272,17 @@ private:
     nam::ui::AudioMeter outputMeter { &audioEngine.outputPeakSource() };
     /** Live mode: what arrives from the guitar and what leaves the rig. */
     nam::ui::LevelHistory levelHistory { &audioEngine.inputPeakSource(), &audioEngine.outputPeakSource() };
+    // Before the panel that shows its buttons.
+    nam::ui::ProblemReporter problemReporter { audioEngine,
+        { [this] { return problemReportState(); },
+          [this]
+          {
+              juce::StringArray names;
+              for (const auto& track : arrangementController.state().tracks)
+                  names.add(track.name);
+              return names;
+          } },
+        this };
     nam::ui::DiagnosticsPanel diagnosticsPanel {
         [this] { return audioEngine.performanceSnapshot(); },
         [this] { return audioEngine.recentLogEntries(); }

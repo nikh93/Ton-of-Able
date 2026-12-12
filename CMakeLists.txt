@@ -182,6 +182,12 @@ target_sources(JamFoundry PRIVATE
     src/diagnostics/CrashHandler.h
     src/diagnostics/DeviceLogging.cpp
     src/diagnostics/DeviceLogging.h
+    src/diagnostics/FlightRecorder.cpp
+    src/diagnostics/FlightRecorder.h
+    src/diagnostics/SystemProbe.cpp
+    src/diagnostics/SystemProbe.h
+    src/diagnostics/ProblemReport.cpp
+    src/diagnostics/ProblemReport.h
     src/config/AppSettings.cpp
     src/config/AppSettings.h
     src/ui/MainComponent.cpp
@@ -200,6 +206,8 @@ target_sources(JamFoundry PRIVATE
     src/ui/components/AudioMeter.h
     src/ui/diagnostics/DiagnosticsPanel.cpp
     src/ui/diagnostics/DiagnosticsPanel.h
+    src/ui/diagnostics/ProblemReporter.cpp
+    src/ui/diagnostics/ProblemReporter.h
     src/ui/library/LibraryBrowser.cpp
     src/ui/library/LibraryBrowser.h
     src/ui/effects/EffectParameterPanel.cpp
@@ -286,6 +294,11 @@ target_compile_definitions(JamFoundry PRIVATE
     WIN32_LEAN_AND_MEAN
 )
 
+# SystemProbe reads Windows' performance counters and process list.
+if (WIN32)
+    target_link_libraries(JamFoundry PRIVATE pdh psapi)
+endif()
+
 target_link_libraries(JamFoundry PRIVATE
     setbfree_core
     juce::juce_audio_basics
@@ -343,6 +356,10 @@ if (JAMFOUNDRY_BUILD_TESTS)
         src/playback/FilePlayer.cpp
         src/playback/Recorder.cpp
         src/diagnostics/PerformanceMonitor.cpp
+        src/diagnostics/FlightRecorder.cpp
+        src/diagnostics/SystemProbe.cpp
+        src/diagnostics/ProblemReport.cpp
+        tests/DiagnosticsTests.cpp
         src/audio/effects/DriveProcessor.cpp
         tests/ArrangementTests.cpp
         tests/LoopTests.cpp
@@ -371,6 +388,9 @@ if (JAMFOUNDRY_BUILD_TESTS)
     # JUCE_MODAL_LOOPS_PERMITTED: tests that wait for work handed to the message thread run its loop themselves.
     target_compile_definitions(JamFoundryTests PRIVATE JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST NOMINMAX WIN32_LEAN_AND_MEAN
         JAMFOUNDRY_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources")
+    if (WIN32)
+        target_link_libraries(JamFoundryTests PRIVATE pdh psapi)
+    endif()
     target_link_libraries(JamFoundryTests PRIVATE
         setbfree_core
         juce::juce_audio_devices

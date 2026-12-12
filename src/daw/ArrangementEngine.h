@@ -2,6 +2,7 @@
 
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <set>
@@ -164,6 +165,11 @@ public:
     /** Audio thread, around process(): what the live rig was fed in this block (its dry
         input), kept as the original of a recording of the rig. */
     void setRigInput(const float* dry) noexcept { rigInput = dry; }
+    /** Audio thread, after process(): how long each track of the snapshot took in that call
+        (clips, instrument, chain and mixing), in nanoseconds - for the diagnostics. */
+    static constexpr int maximumTimedTracks = 64;
+    [[nodiscard]] const std::uint32_t* trackTimes() const noexcept { return trackNanos.data(); }
+    [[nodiscard]] int timedTracks() const noexcept { return timedTrackCount; }
     /** Message thread, after stopRecording(): what was played into armed MIDI tracks
         (transport positions, from the punch-in on). */
     [[nodiscard]] std::vector<edit::RecordedMidiEvent> takeRecordedMidi();
@@ -226,6 +232,8 @@ private:
 
     const juce::MidiBuffer* keyboardInput = nullptr;
     const float* rigInput = nullptr;
+    std::array<std::uint32_t, maximumTimedTracks> trackNanos {};
+    int timedTrackCount = 0;
     bool flushNotes = false;   // stop, jump or loop pass: release every instrument note once
     bool wasPlaying = false;
     static constexpr int maximumRecordedMidi = 16384;

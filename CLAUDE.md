@@ -37,7 +37,8 @@ Commits und README englisch.
 
 Doku, nur bei Bedarf: `docs/Arrangement.md` (Benutzerhandbuch, 54 KB), `docs/VST3-Rack.md`
 (Signalkette, Routing), `docs/UI-Design.md` und `src/ui/components/README.md` (Gestaltung),
-`docs/architecture.md` (Echtzeitregeln des Audiothreads).
+`docs/architecture.md` (Echtzeitregeln des Audiothreads), `docs/Problembericht.md` (Diagnose-Export:
+`FlightRecorder`, `SystemProbe`, `ProblemReport` in `src/diagnostics`).
 
 ## Sparsam lesen
 

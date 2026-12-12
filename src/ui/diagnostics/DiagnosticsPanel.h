@@ -2,6 +2,7 @@
 
 #include "../../diagnostics/Logger.h"
 #include "../../diagnostics/PerformanceMonitor.h"
+#include "ProblemReporter.h"
 
 #include <functional>
 
@@ -34,6 +35,11 @@ public:
     /** Immediately refreshes the rendered values; must run on the message thread. */
     void refresh();
 
+    /** Adds the problem report's buttons. The reporter must outlive the panel. */
+    void setReporter(ProblemReporter* newReporter);
+    /** The height the panel wants (taller with the report's buttons). */
+    [[nodiscard]] int preferredHeight() const noexcept { return reporter != nullptr ? 330 : 260; }
+
 private:
     void timerCallback() override;
     static juce::String formatEntry(const Logger::Entry& entry);
@@ -45,6 +51,9 @@ private:
     juce::Label timingLabel;
     juce::Label blockLabel;
     juce::TextEditor logView;
+    ProblemReporter* reporter = nullptr;
+    juce::TextButton captureButton, lastButton, logButton;
+    juce::Label reportLabel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DiagnosticsPanel)
 };

@@ -12,6 +12,17 @@ juce::String formatMilliseconds(double value)
 {
     return juce::String(value, value < 10.0 ? 2 : 1) + " ms";
 }
+
+juce::String text(const char* utf8)
+{
+    return juce::String(juce::CharPointer_UTF8(utf8));
+}
+
+juce::String clockTime(double seconds)
+{
+    const auto whole = static_cast<int>(seconds);
+    return juce::String(whole / 60) + ":" + juce::String(whole % 60).paddedLeft('0', 2);
+}
 }
 
 DiagnosticsPanel::DiagnosticsPanel(PerformanceProvider newPerformanceProvider,
@@ -39,6 +50,45 @@ DiagnosticsPanel::DiagnosticsPanel(PerformanceProvider newPerformanceProvider,
     logView.setColour(juce::TextEditor::textColourId, AmberTheme::subduedText());
     logView.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain)));
     addAndMakeVisible(logView);
+
+    // The problem report (shown once a reporter is set).
+    for (auto* button : { &captureButton, &lastButton, &logButton })
+    {
+        button->setWantsKeyboardFocus(false);
+        addChildComponent(*button);
+    }
+    reportLabel.setColour(juce::Label::textColourId, AmberTheme::subduedText());
+    reportLabel.setJustificationType(juce::Justification::centredLeft);
+    reportLabel.setFont(AmberTheme::font(12.5f));
+    reportLabel.setMinimumHorizontalScale(0.7f);
+    addChildComponent(reportLabel);
+    captureButton.onClick = [this]
+    {
+        if (reporter == nullptr)
+            return;
+        if (reporter->isCapturing())
+            reporter->finishCapture();
+        else
+            reporter->startCapture();
+        refresh();
+    };
+    lastButton.onClick = [this]
+    {
+        if (reporter == nullptr)
+            return;
+        // While a capture runs this button marks the spot.
+        if (reporter->isCapturing())
+            reporter->mark();
+        else
+            reporter->reportLast();
+        refresh();
+    };
+    logButton.onClick = [this]
+    {
+        if (reporter != nullptr)
+            reporter->exportLog();
+        refresh();
+    };
 
     refresh();
     startTimer(juce::jmax(100, refreshIntervalMs));
@@ -72,7 +122,30 @@ void DiagnosticsPanel::resized()
     timingLabel.setBounds(readings.removeFromLeft(third + 30));
     blockLabel.setBounds(readings);
     bounds.removeFromTop(8);
+    if (reporter != nullptr)
+    {
+        auto buttons = bounds.removeFromTop(26);
+        const auto gap = 8;
+        const auto width = (buttons.getWidth() - 2 * gap) / 3;
+        captureButton.setBounds(buttons.removeFromLeft(width + 30));
+        buttons.removeFromLeft(gap);
+        lastButton.setBounds(buttons.removeFromLeft(width));
+        buttons.removeFromLeft(gap);
+        logButton.setBounds(buttons);
+        bounds.removeFromTop(4);
+        reportLabel.setBounds(bounds.removeFromTop(20));
+        bounds.removeFromTop(6);
+    }
     logView.setBounds(bounds);
+}
+
+void DiagnosticsPanel::setReporter(ProblemReporter* newReporter)
+{
+    reporter = newReporter;
+    for (auto* component : std::initializer_list<juce::Component*> { &captureButton, &lastButton, &logButton, &reportLabel })
+        component->setVisible(reporter != nullptr);
+    resized();
+    refresh();
 }
 
 void DiagnosticsPanel::refresh()
@@ -87,6 +160,34 @@ void DiagnosticsPanel::refresh()
         blockLabel.setText(juce::String(juce::CharPointer_UTF8("Bl\xc3\xb6" "cke: ")) + juce::String(snapshot.processedBlocks)
                                + juce::String(juce::CharPointer_UTF8("   Aussetzer: ")) + juce::String(snapshot.xruns),
                            juce::dontSendNotification);
+    }
+
+    if (reporter != nullptr)
+    {
+        const auto capturing = reporter->isCapturing();
+        const auto busy = reporter->isBusy();
+        const auto limit = clockTime(FlightRecorder::maximumCaptureSeconds);
+        captureButton.setButtonText(capturing ? "Aufnahme beenden  " + clockTime(reporter->capturedSeconds()) + " / " + limit
+                                              : juce::String("Soundproblem aufnehmen"));
+        captureButton.setTooltip(capturing ? text("Beendet die Aufnahme und speichert den Bericht. Nach ") + limit + text(" Minuten endet sie von selbst.")
+                                           : text("Nimmt bis zu ") + limit + text(" Minuten auf, was zu hören ist, und misst dabei jeden Audioblock, die Spuren und den Rechner. "
+                                                  "Starten, das Problem vorführen, beenden."));
+        if (capturing)
+            captureButton.setColour(juce::TextButton::buttonColourId, AmberTheme::danger().withAlpha(0.75f));
+        else
+            captureButton.removeColour(juce::TextButton::buttonColourId);
+        lastButton.setButtonText(capturing ? text("Jetzt ist es zu hören") : juce::String("Die letzten 30 s melden"));
+        lastButton.setTooltip(capturing ? text("Setzt eine Marke an diese Stelle der Aufnahme.")
+                                        : text("Das Problem war gerade eben zu hören? JamFoundry schreibt immer die letzten 30 Sekunden mit und speichert sie als Bericht."));
+        logButton.setButtonText("Nur Protokoll exportieren");
+        logButton.setTooltip(text("Speichert Protokoll, Zustand und Rechnerauslastung ohne Tonaufnahme."));
+        captureButton.setEnabled(capturing || ! busy);
+        lastButton.setEnabled(capturing || ! busy);
+        logButton.setEnabled(! capturing && ! busy);
+        const auto status = reporter->status();
+        reportLabel.setText(status.isNotEmpty() ? status
+                                                : text("Etwas klingt falsch? Nimm es auf oder melde die letzten 30 Sekunden: Es entsteht eine Datei zum Verschicken."),
+                            juce::dontSendNotification);
     }
 
     if (logProvider != nullptr)

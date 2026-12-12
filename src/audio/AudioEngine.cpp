@@ -11,6 +11,7 @@
 AudioEngine::AudioEngine()
 {
     keyboardMidi.ensureSize(4096);
+    machine.start();
     const auto dataDirectory = apppaths::folderIn(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory));
     dataDirectory.createDirectory();
     logger.start(dataDirectory.getChildFile("JamFoundry.log"));
@@ -271,6 +272,7 @@ void AudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device)
     filePlayer.setOutputSampleRate(rate);
     monoBuffer.setSize(1, block, false, false, true);
     dryBuffer.setSize(1, block, false, false, true);
+    flight.prepare(rate, block);
     stereoBuffer.setSize(2, block, false, false, true);
     keyboardCollector.reset(rate);
     probe.prepare(rate);
@@ -360,6 +362,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
     // them costs several times its normal load. Flush them to zero in everything
     // this callback runs, hosted plugins included.
     const juce::ScopedNoDenormals noDenormals;
+    const auto blockStartNs = FlightRecorder::now();
 
     if (scope.previous > 0 && ! concurrentCallbackLogged.exchange(true))
         logger.logRealtime(Logger::Level::error, "[Device] two audio callbacks run at the same time (e.g. an old driver thread still active)");
@@ -431,7 +434,9 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
     crashlog::setAudioStage("rig");
     // An armed MIDI track takes the keyboards; otherwise they play the rig's instruments.
     const auto keysToArrangement = arrangementEngine.takesKeyboard();
+    const auto rigStartNs = FlightRecorder::now();
     inPeak = rig.processWithInputPeak(mono, left, right, numSamples, keysToArrangement ? nullptr : &keyboardMidi);
+    const auto rigNs = FlightRecorder::now() - rigStartNs;
     crashlog::setAudioStage("recorder");
     float* stereoChannels[] { left, right };
     juce::AudioBuffer<float> stereoView(stereoChannels, 2, numSamples);
@@ -442,7 +447,9 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
     crashlog::setAudioStage("arrangement");
     arrangementEngine.setKeyboard(keysToArrangement ? &keyboardMidi : nullptr);
     arrangementEngine.setRigInput(dry);
+    const auto arrangementStartNs = FlightRecorder::now();
     arrangementEngine.process(inputChannelData, numInputChannels, left, right, left, right, numSamples);
+    const auto arrangementNs = FlightRecorder::now() - arrangementStartNs;
     arrangementEngine.setRigInput(nullptr);
     arrangementEngine.setKeyboard(nullptr);
     crashlog::setAudioStage("output");
@@ -461,7 +468,24 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
     probe.finishOutput(inputChannelData, numInputChannels, outputChannelData, numOutputChannels, numSamples);
     inputPeak.store(inPeak, std::memory_order_relaxed);
     outputPeak.store(outPeak, std::memory_order_relaxed);
-    performanceMonitor.endBlock(numSamples, activeSampleRate.load(std::memory_order_relaxed));
+
+    // The flight recorder: how this block ran and what was heard.
+    crashlog::setAudioStage("flight recorder");
+    const auto clampNs = [](std::uint64_t value) { return static_cast<std::uint32_t>(std::min<std::uint64_t>(value, 0xffffffffu)); };
+    flight.endBlock(blockStartNs, clampNs(rigNs), clampNs(arrangementNs), left, right, dry, numSamples, outPeak,
+                    arrangementEngine.trackTimes(), arrangementEngine.timedTracks(), arrangementEngine.isPlaying(), arrangementEngine.isRecording());
+    // A block that took longer than it lasts is a dropout: say so in the log, at most once a second.
+    const auto rate = activeSampleRate.load(std::memory_order_relaxed);
+    const auto tookNs = FlightRecorder::now() - blockStartNs;
+    if (rate > 0.0 && static_cast<double>(tookNs) > 1.0e9 * numSamples / rate && blockStartNs - lastOverrunLogNs > 1000000000ull)
+    {
+        lastOverrunLogNs = blockStartNs;
+        char text[160];
+        std::snprintf(text, sizeof(text), "[Audio] dropout: block took %.2f ms of %.2f ms (rig %.2f ms, tracks %.2f ms)",
+                      static_cast<double>(tookNs) / 1.0e6, 1000.0 * numSamples / rate, static_cast<double>(rigNs) / 1.0e6, static_cast<double>(arrangementNs) / 1.0e6);
+        logger.logRealtime(Logger::Level::warning, text);
+    }
+    performanceMonitor.endBlock(numSamples, rate);
 }
 
 struct AudioEngine::DeviceTestRun
