@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(JamFoundry VERSION 0.2.2 LANGUAGES C CXX)
+project(JamFoundry VERSION 0.4.0 LANGUAGES C CXX)
 
 # Keep the standalone application portable: embed the MSVC runtime instead of
 # requiring the Visual C++ Redistributable on the target machine. Third-party
@@ -241,6 +241,7 @@ target_include_directories(JamFoundry PRIVATE
 )
 
 target_compile_definitions(JamFoundry PRIVATE
+    JAMFOUNDRY_VERSION="${PROJECT_VERSION}"
     JUCE_PLUGINHOST_VST3=1
     $<$<PLATFORM_ID:Windows>:JUCE_ASIO=1>
     # ASIO driver diagnostics go to the log file (see AudioEngine).
