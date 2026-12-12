@@ -116,6 +116,7 @@ public:
     void startLoopback(int bursts, float gain) noexcept { probe.startLoopback(bursts, gain); }
     [[nodiscard]] bool loopbackFinished() const noexcept { return probe.loopbackFinished(); }
     [[nodiscard]] setup::LoopbackResult loopbackResult() const { return probe.loopbackResult(); }
+    [[nodiscard]] double loopbackPeakDb(int channel) const { return probe.loopbackPeakDb(channel); }
 
     /** Loudest raw sample on one of the first two inputs since the last call. */
     [[nodiscard]] float takeInputPeak(int channel) noexcept { return probe.takeInputPeak(channel); }

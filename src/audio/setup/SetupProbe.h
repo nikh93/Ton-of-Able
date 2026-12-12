@@ -75,6 +75,19 @@ public:
         return best;
     }
 
+    /** After loopbackFinished(): the loudest sample an input recorded, in dBFS. */
+    [[nodiscard]] double loopbackPeakDb(int channel) const
+    {
+        if (! juce::isPositiveAndBelow(channel, channels))
+            return -120.0;
+        float peak = 0.0f;
+        const auto& samples = recording[static_cast<size_t>(channel)];
+        const auto total = std::min(loopTiming.total, static_cast<int>(samples.size()));
+        for (int i = 0; i < total; ++i)
+            peak = std::max(peak, std::abs(samples[static_cast<size_t>(i)]));
+        return 20.0 * std::log10(std::max(1.0e-6, static_cast<double>(peak)));
+    }
+
     /** Loudest raw sample on an input since the last call. */
     [[nodiscard]] float takeInputPeak(int channel) noexcept
     {
@@ -174,6 +187,14 @@ public:
         const auto total = std::min(loopTiming.total, static_cast<int>(recording[0].size()));
         for (int i = 0; i < numSamples && position + i < total; ++i)
         {
+            // Some interfaces mute their output on digital silence and wake too slowly
+            // for a 12 ms burst (measured on an iRig HD X: the bursts never arrived).
+            // Noise at -74 dBFS, far below hearing, keeps the output open.
+            noiseState = noiseState * 1664525u + 1013904223u;
+            const auto keepAwake = (static_cast<float>(noiseState >> 8) * (1.0f / 8388608.0f) - 1.0f) * keepAwakeGain;
+            for (int channel = 0; channel < numOutputs; ++channel)
+                if (outputs[channel] != nullptr)
+                    outputs[channel][i] += keepAwake;
             const auto offset = position + i - loopTiming.firstBurst;
             if (offset >= 0 && offset / loopTiming.interval < loopTiming.bursts && offset % loopTiming.interval < length)
             {
@@ -202,6 +223,8 @@ private:
     std::array<std::vector<float>, channels> recording;
     LoopbackTiming loopTiming;
     float loopGain = 0.25f;
+    static constexpr float keepAwakeGain = 0.0002f;
+    juce::uint32 noiseState = 0x2545f491u;
     std::atomic<int> loopPosition { -1 };
     std::atomic<bool> loopDone { false };
     std::array<std::atomic<float>, channels> inputPeaks { 0.0f, 0.0f };

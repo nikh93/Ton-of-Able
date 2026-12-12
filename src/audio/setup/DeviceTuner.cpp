@@ -38,11 +38,13 @@ DeviceTuner::~DeviceTuner()
         cancel();
 }
 
-void DeviceTuner::start(const Interface& interfaceToTune, std::function<void(const Progress&)> progress, std::function<void(const Outcome&)> done)
+void DeviceTuner::start(const Interface& interfaceToTune, const juce::StringArray& otherHardware,
+                        std::function<void(const Progress&)> progress, std::function<void(const Outcome&)> done)
 {
     if (isRunning())
         cancel();
     target = interfaceToTune;
+    others = otherHardware;
     onProgress = std::move(progress);
     onDone = std::move(done);
     trials.clear();
@@ -92,6 +94,37 @@ juce::String DeviceTuner::open(const Candidate& candidate, int bufferSize, doubl
     if (error.isEmpty() && (device == nullptr || ! device->isOpen()))
         error = device != nullptr && device->getLastError().isNotEmpty() ? device->getLastError() : juce::String("device did not open");
     return error;
+}
+
+WrapperRouting DeviceTuner::routingOfOpenDevice(const Interface& hardware, const juce::StringArray& otherHardware) const
+{
+    auto* device = engine.deviceManager().getCurrentAudioDevice();
+    if (device == nullptr)
+        return WrapperRouting::unknown;
+    return wrapperRouting(hardware.name, otherHardware, device->getOutputChannelNames(), device->getInputChannelNames(), hardware.hasInput);
+}
+
+bool DeviceTuner::showControlPanel(const Candidate& candidate)
+{
+    if (isRunning())
+        return false;
+    auto* device = engine.deviceManager().getCurrentAudioDevice();
+    if (device == nullptr || ! device->isOpen() || device->getTypeName() != candidate.type || device->getName() != candidate.output)
+    {
+        if (open(candidate, 0, 0.0).isNotEmpty())
+            return false;
+        device = engine.deviceManager().getCurrentAudioDevice();
+    }
+    if (device == nullptr || ! device->hasControlPanel())
+        return false;
+    engine.diagnosticLog().log(Logger::Level::info, "[Setup] showing the control panel of \"" + candidate.output + "\"");
+    device->showControlPanel();
+    return true;
+}
+
+juce::String DeviceTuner::apply(const Trial& trial)
+{
+    return isRunning() ? juce::String("busy") : open(trial.candidate, trial.bufferSize, trial.sampleRate);
 }
 
 void DeviceTuner::timerCallback()
@@ -157,6 +190,25 @@ void DeviceTuner::openNextCandidate()
         failed.error = error;
         trials.push_back(failed);
         engine.diagnosticLog().log(Logger::Level::warning, "[Setup] " + candidate.type + " \"" + candidate.output + "\": " + error);
+        ++candidateIndex;
+        report();
+        return;
+    }
+    if (candidate.generic)
+        engine.diagnosticLog().log(Logger::Level::info, "[Setup] " + candidate.output + " channels: outputs ["
+                                   + device->getOutputChannelNames().joinIntoString(", ") + "], inputs ["
+                                   + device->getInputChannelNames().joinIntoString(", ") + "]");
+    // A wrapper that is set to other hardware would measure that hardware.
+    if (candidate.generic && routingOfOpenDevice(target, others) == WrapperRouting::elsewhere)
+    {
+        Trial skipped;
+        skipped.candidate = candidate;
+        skipped.misrouted = true;
+        skipped.error = candidate.output + " is set to another device";
+        trials.push_back(skipped);
+        engine.diagnosticLog().log(Logger::Level::warning, "[Setup] " + candidate.output + " does not drive \"" + target.name + "\" (outputs: "
+                                   + device->getOutputChannelNames().joinIntoString(", ") + "; inputs: "
+                                   + device->getInputChannelNames().joinIntoString(", ") + "), skipped");
         ++candidateIndex;
         report();
         return;
