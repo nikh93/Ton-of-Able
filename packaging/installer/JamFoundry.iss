@@ -13,8 +13,6 @@
   #define OutputName "JamFoundry-setup"
 #endif
 #define AppExe "JamFoundry.exe"
-; ASIO4ALL is optional: the task only exists when the CI found the installer.
-#define HaveAsio4All FileExists(SourceDir + "\Treiber\ASIO4ALL-setup.exe")
 
 [Setup]
 ; Never change the AppId: updates and the uninstaller find earlier installs by it.
@@ -59,12 +57,6 @@ de.PresetTask=Werks-Presets für Valhalla Supermassive installieren
 en.PresetTask=Install the factory presets for Valhalla Supermassive
 de.PluginGroup=Plugins:
 en.PluginGroup=Plugins:
-de.DriverGroup=Treiber:
-en.DriverGroup=Drivers:
-de.AsioTask=ASIO4ALL installieren (ASIO-Treiber für Interfaces ohne eigenen ASIO-Treiber)
-en.AsioTask=Install ASIO4ALL (ASIO driver for interfaces without their own)
-de.AsioStatus=ASIO4ALL wird installiert …
-en.AsioStatus=Installing ASIO4ALL …
 de.ProjectType=JamFoundry Projekt
 en.ProjectType=JamFoundry project
 de.ReadMe=JamFoundry – Liesmich
@@ -74,10 +66,6 @@ en.ReadMe=JamFoundry – Read me
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "tonproj"; Description: "{cm:AssocTask}"; GroupDescription: "{cm:AssocGroup}"
 Name: "presets"; Description: "{cm:PresetTask}"; GroupDescription: "{cm:PluginGroup}"
-#if HaveAsio4All
-; Off by default: interfaces with their own ASIO driver (Focusrite, Steinberg, RME …) do not need it.
-Name: "asio4all"; Description: "{cm:AsioTask}"; GroupDescription: "{cm:DriverGroup}"; Flags: unchecked
-#endif
 
 [Files]
 ; The app finds its resources, FFmpeg and the bundled VST3 plugins next to the exe.
