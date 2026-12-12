@@ -18,7 +18,7 @@ ExportRangeBar::ExportRangeBar(daw::ArrangementController& c, const TimelineComp
     : controller(c), timeline(t), labelWidth(width)
 {
     setTooltip(text("Eigener Export-Bereich: Anfang und Ende ziehen, Mitte verschiebt, Doppelklick = wieder ganzer Song (der Balken verschwindet). "
-                    "Gilt für Mix, Stems und einzelne Spuren."));
+                    "Gilt für Mix, Stems, einzelne Spuren und MIDI."));
 }
 
 float ExportRangeBar::toX(juce::int64 sample) const

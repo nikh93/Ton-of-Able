@@ -99,3 +99,12 @@ Phase 63 abgeschlossen – Kabelmessung weckt stumm geschaltete Ausgänge
 - Geprüft unter Windows: Build und Tests, --setup-preview; die Wirkung des Rauschens am echten iRig HD X mit einem eigenen Testskript (Messtöne kommen mit Rauschen voll an, ohne gar nicht).
 - Die Messung in der App am iRig HD X mit ASIO4ALL hat der Nutzer bestätigt.
 - Nicht geprüft: andere Interfaces.
+
+Phase 64 abgeschlossen – MIDI-Export
+- Export → „MIDI-Datei (MIDI- und Drum-Spuren) …“ schreibt eine Standard-MIDI-Datei (Typ 1), die andere DAWs direkt öffnen.
+- Ein Fenster listet die MIDI- und Drum-Spuren mit Clips, alle angehakt; jede angehakte wird eine eigene MIDI-Spur mit ihrem Namen.
+- Spuren mit Audio nennt das Fenster mit einer Warnung, sie können nicht als MIDI exportiert werden. Leere Spuren und Return-Spuren erscheinen nicht.
+- Tempo und Taktart stehen in der Datei; Drums liegen auf Kanal 10 mit General-MIDI-Noten, mit Swing und „Menschlich“ wie gespielt.
+- Es gilt derselbe Export-Bereich wie für Audio. Klang, Instrument und Effekte stecken nicht in der Datei.
+- Geprüft unter Linux: Build von App und Tests, alle Tests grün (neue Tests für Noten, Drums, Bereich, Datei).
+- Nicht geprüft: das Fenster im laufenden Programm, Build unter Windows, Import in andere DAWs.

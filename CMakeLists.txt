@@ -88,6 +88,8 @@ set(DAW_SOURCES
     src/daw/Harmony.h
     src/daw/LoopTempo.cpp
     src/daw/LoopTempo.h
+    src/daw/MidiExport.cpp
+    src/daw/MidiExport.h
     src/daw/Accompaniment.cpp
     src/daw/Accompaniment.h
     src/daw/Synth.cpp
@@ -346,6 +348,7 @@ if (JAMFOUNDRY_BUILD_TESTS)
         src/audio/effects/DriveProcessor.cpp
         tests/ArrangementTests.cpp
         tests/LoopTests.cpp
+        tests/MidiExportTests.cpp
         src/daw/ArrangementController.cpp
         tests/BundledModelTests.cpp
         tests/MixingTests.cpp

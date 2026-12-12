@@ -204,17 +204,20 @@ FFmpeg wird nicht mitgeliefert. JamFoundry findet `ffmpeg.exe` neben `JamFoundry
 
 ## Export
 
-**Bereich:** Das Menü **Export** fragt zuerst, was exportiert wird – für Mix, Stems und einzelne Spuren: **Ganzer Song**, **Loop-Bereich** (der Loop, wie er beim Export steht) oder **Eigener Bereich**. Nur beim eigenen Bereich erscheint unter den Spuren der Balken **EXPORT-BEREICH**: Anfang und Ende ziehen (Mauszeiger ↔), die Mitte verschiebt den Bereich, außerhalb des Balkens ziehen legt einen neuen an; alles rastet am Raster ein (Alt: frei). Doppelklick = wieder ganzer Song, der Balken verschwindet. Der Bereich wird mit dem Projekt gespeichert.
+**Bereich:** Das Menü **Export** fragt zuerst, was exportiert wird – für Mix, Stems, einzelne Spuren und MIDI: **Ganzer Song**, **Loop-Bereich** (der Loop, wie er beim Export steht) oder **Eigener Bereich**. Nur beim eigenen Bereich erscheint unter den Spuren der Balken **EXPORT-BEREICH**: Anfang und Ende ziehen (Mauszeiger ↔), die Mitte verschiebt den Bereich, außerhalb des Balkens ziehen legt einen neuen an; alles rastet am Raster ein (Alt: frei). Doppelklick = wieder ganzer Song, der Balken verschwindet. Der Bereich wird mit dem Projekt gespeichert.
 
 **Export** bietet darunter:
 
 - **Mix**
 - **Alle Spuren einzeln (Stems)** in einen Ordner. Stems enthalten Lautstärke und Panorama der Spur und ignorieren Mute/Solo. Return-Spuren erscheinen als eigene Stems.
+- **MIDI-Datei (MIDI- und Drum-Spuren)**: eine Standard-MIDI-Datei (Typ 1, `.mid`) für andere DAWs. Ein Fenster listet die MIDI- und Drum-Spuren mit Clips, alle angehakt; nur die angehakten kommen in die Datei, jede als eigene MIDI-Spur mit ihrem Namen. Spuren mit Audio können nicht als MIDI exportiert werden: Das Fenster nennt sie mit einer Warnung. Leere Spuren und Return-Spuren erscheinen nicht.
 - **Ausgewählte Spur** (auch per Rechtsklick auf den Spurkopf)
 
 Formate: WAV 16/24/32-Bit-Float, AIFF 24, FLAC 24, Ogg Vorbis sowie MP3 320 kbps, AAC/M4A 256 kbps und Opus 192 kbps über FFmpeg.
 Ein Export ist erst möglich, wenn alle Rubber-Band-Berechnungen fertig sind.
 Die Effektketten der Spuren (Insert) und der Return-Spuren werden mitgerendert. Solange der Export läuft, spielen diese Spuren live ohne Effekte.
+
+**MIDI-Datei im Detail:** Die erste Spur trägt Tempo und Taktart. MIDI-Spuren spielen auf Kanal 1, Drum-Spuren auf Kanal 10 mit General-MIDI-Noten (wie sie auch JamFoundrys Drum-Instrumente bekommen), mit Swing und „Menschlich“ wie gespielt. Drum-Schläge sind eine Sechzehntel lang. Es gilt derselbe Bereich wie für Audio: Zeit 0 der Datei ist der Anfang des Bereichs, Noten davor fehlen, Noten über das Ende hinaus enden dort. Der Klang (Instrument, Effekte, Lautstärke) steckt nicht in der MIDI-Datei.
 
 Während des Exports ersetzt ein Fortschrittsbalken die Buttons Import/Export (bei MP3, AAC und Opus folgt „Konvertiere …“ mit FFmpeg). **Abbrechen** stoppt den Export und löscht die angefangenen Dateien.
 
