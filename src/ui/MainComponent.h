@@ -108,6 +108,8 @@ private:
     void finishSetup(bool completed);
     /** Writes the live rig and whether the amp picture is open, so the next start shows them as they are. */
     void saveRigState();
+    /** The closing animation is over: the app takes over again. */
+    void introFinished();
     /** The assistant turns into the app while the logo is forged. */
     void playIntro(const juce::Image& assistant, juce::Rectangle<int> assistantCard,
                    nam::ui::IntroAnimation::Style = nam::ui::IntroAnimation::Style::full);
