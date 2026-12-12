@@ -48,7 +48,7 @@ IntroAnimation::IntroAnimation(Scene sceneToPlay, Style style) : scene(std::move
     if (style == Style::full)
         pace = { { 0.0, 0.0 }, { 7.5, duration } };
     else // forged in a moment, a breath for the sparks, then home
-        pace = { { 0.0, 0.2 }, { 0.6, strike }, { 1.2, flightStart }, { 1.85, landing }, { 2.0, duration } };
+        pace = { { 0.0, 0.2 }, { 0.9, strike }, { 1.8, flightStart }, { 2.5, landing }, { 3.0, duration } };
     setOpaque(true);
     setWantsKeyboardFocus(true);
     // The same sparks every time. Scale bursts out sideways from under the hammer, low over the
@@ -71,10 +71,6 @@ IntroAnimation::IntroAnimation(Scene sceneToPlay, Style style) : scene(std::move
         sparks.push_back({ Spark::Kind::ember, juce::jmap(random.nextFloat(), -2.7f, -0.45f), juce::jmap(random.nextFloat(), 90.0f, 420.0f),
                            juce::jmap(random.nextFloat(), 1.1f, 2.3f), juce::jmap(random.nextFloat(), 1.3f, 2.3f), random.nextFloat() * 0.08f,
                            juce::jmap(random.nextFloat(), 3.0f, 4.5f), random.nextFloat() * 2.0f * pi, false });
-    for (int index = 0; index < 26; ++index)
-        sparks.push_back({ Spark::Kind::landing, random.nextFloat() * 2.0f * pi, juce::jmap(random.nextFloat(), 80.0f, 340.0f),
-                           juce::jmap(random.nextFloat(), 0.2f, 0.5f), juce::jmap(random.nextFloat(), 0.8f, 1.5f), random.nextFloat() * 0.03f,
-                           2.6f, random.nextFloat() * 2.0f * pi, false });
     frames = std::make_unique<juce::VBlankAttachment>(this, [this] { tick(); });
 }
 
@@ -230,15 +226,14 @@ void IntroAnimation::paintApp(juce::Graphics& g, double t) const
     drawApp(g, smooth(unit(t, 2.05, 0.55)));
 }
 
-void IntroAnimation::paintSparks(juce::Graphics& g, double t, juce::Point<float> origin, bool atLanding, float brightness) const
+void IntroAnimation::paintSparks(juce::Graphics& g, double t, juce::Point<float> origin, float brightness) const
 {
-    const auto base = atLanding ? landing - 0.03 : strike;
-    if (t < base || brightness <= 0.0f)
+    if (t < strike || brightness <= 0.0f)
         return;
     // Sparks fall as fast as sparks fall, however slowly the rest plays.
-    const auto since = static_cast<float>(realAt(t) - realAt(base));
+    const auto since = static_cast<float>(realAt(t) - realAt(strike));
     constexpr float gravity = 980.0f, exposure = 0.028f, starTime = 0.2f;
-    const auto scale = atLanding ? 1.0f : juce::jmax(0.7f, static_cast<float>(getHeight()) / 900.0f);
+    const auto scale = juce::jmax(0.7f, static_cast<float>(getHeight()) / 900.0f);
     // From white heat through yellow and orange to a dying red.
     const auto glow = [](float cooled)
     {
@@ -250,8 +245,6 @@ void IntroAnimation::paintSparks(juce::Graphics& g, double t, juce::Point<float>
     };
     for (const auto& spark : sparks)
     {
-        if ((spark.kind == Spark::Kind::landing) != atLanding)
-            continue;
         const auto age = since - spark.delay;
         if (age <= 0.0f || age >= spark.life + (spark.bursts ? starTime : 0.0f))
             continue;
@@ -342,17 +335,31 @@ void IntroAnimation::paintLogo(juce::Graphics& g, double t) const
     const auto sinceBlow = static_cast<float>(realAt(t) - realAt(strike));
     const auto struck = sinceStrike >= 0.0f;
     const auto jolt = struck ? std::exp(-sinceBlow * 9.0f) : 0.0f;
+    // It locks into place with a small jolt of its own.
+    const auto sinceLanding = static_cast<float>(realAt(t) - realAt(landing));
+    const auto landed = t >= landing;
+    const auto grow = 1.0f + 0.07f * jolt + (landed ? 0.16f * std::exp(-sinceLanding * 13.0f) : 0.0f);
     auto mark = between(bigMark, homeMark, flight);
-    mark = mark.withSizeKeepingCentre(mark.getWidth() * (1.0f + 0.07f * jolt), mark.getHeight() * (1.0f + 0.07f * jolt));
+    mark = mark.withSizeKeepingCentre(mark.getWidth() * grow, mark.getHeight() * grow);
 
     BrandLogo::Pose pose;
     pose.alpha = smooth(unit(t, 0.2, 0.3));
     pose.outline = easeInOut(unit(t, outlineStart, outlineTime));
     pose.anvil = easeOut(unit(t, anvilStart, anvilTime));
+    // Once the pick is drawn, the light wanders around the metal: half a turn, done before the
+    // logo leaves, so it flies as it always looks.
+    const auto outlineEnd = outlineStart + outlineTime;
+    pose.sheen = juce::MathConstants<float>::pi * easeInOut(unit(t, outlineEnd, flightStart - outlineEnd));
     // Molten while it fills, white at the blow, cold on arrival.
     const auto molten = 0.4f * smooth(unit(t, anvilStart, anvilTime));
     pose.heat = (struck ? juce::jmax(molten * std::exp(-sinceStrike * 1.3f), std::exp(-sinceStrike * 2.6f)) : molten) * (1.0f - flight);
-    const auto lively = BrandLogo::livelyBars(realAt(t) * 1.5, struck ? 1.6f * std::exp(-sinceStrike * 1.5f) * (1.0f - flight) : 0.0f);
+    // The blow sets the bars going like a real level meter: fast and in green, yellow and red.
+    // Then they slow down (the extra time is the integral of that speed) and turn to gold.
+    const auto meterTime = static_cast<float>(realAt(strike + 0.9) - realAt(strike));
+    const auto meterPast = struck ? juce::jmin(1.0f, sinceBlow / meterTime) : 0.0f;
+    const auto rush = 8.0f * meterTime / 3.0f * (1.0f - std::pow(1.0f - meterPast, 3.0f));
+    pose.meter = struck ? smooth(unit(sinceBlow, 0.03, 0.1)) * (1.0f - smooth(unit(meterPast, 0.5, 0.5))) * (1.0f - flight) : 0.0f;
+    const auto lively = BrandLogo::livelyBars((realAt(t) + rush) * 1.5, struck ? 1.6f * std::exp(-sinceStrike * 1.2f) * (1.0f - flight) : 0.0f);
     for (int index = 0; index < BrandLogo::barCount; ++index)
     {
         const auto raw = unit(t, barsStart + barStagger * index, barTime);
@@ -383,20 +390,40 @@ void IntroAnimation::paintLogo(juce::Graphics& g, double t) const
         }
     }
 
-    // In flight the logo draws a short trail of itself.
-    if (flight > 0.0f && flight < 1.0f)
-        for (int ghost = 3; ghost >= 1; --ghost)
-        {
-            auto trail = pose;
-            trail.alpha = 0.16f / static_cast<float>(ghost) * std::sin(flight * juce::MathConstants<float>::pi);
-            trail.heat = 0.6f;
-            BrandLogo::drawMark(g, between(bigMark, homeMark, easeInOut(unit(t - 0.04 * ghost, flightStart, flightTime))), trail);
-        }
     BrandLogo::drawMark(g, mark, pose);
     // Whatever still glows goes out as the logo leaves.
-    paintSparks(g, t, origin, false, 1.0f - flight);
+    paintSparks(g, t, origin, 1.0f - flight);
     BrandLogo::drawWordmark(g, between(bigWord, homeWord, flight), easeOut(unit(t, nameStart, nameTime)), smooth(unit(t, nameStart + 0.3, 0.4)));
-    paintSparks(g, t, homeMark.getCentre(), true, 1.0f);
+
+    // A light passes from left to right: it shows in the logo only, not on what lies behind it.
+    const auto glint = landed ? unit(sinceLanding, 0.05, 0.42) : 0.0f;
+    if (glint > 0.0f && glint < 1.0f)
+    {
+        const auto area = homeMark.getUnion(homeWord).expanded(3.0f).getSmallestIntegerContainer();
+        const auto pixels = g.getInternalContext().getPhysicalPixelScaleFactor();
+        if (logoMask.isNull() || std::abs(logoMaskScale - pixels) > 0.001f)
+        {
+            logoMaskScale = pixels;
+            logoMask = juce::Image(juce::Image::ARGB, juce::jmax(1, juce::roundToInt(static_cast<float>(area.getWidth()) * pixels)),
+                                   juce::jmax(1, juce::roundToInt(static_cast<float>(area.getHeight()) * pixels)), true);
+            juce::Graphics mask(logoMask);
+            mask.addTransform(juce::AffineTransform::translation(static_cast<float>(-area.getX()), static_cast<float>(-area.getY())).scaled(pixels));
+            BrandLogo::drawMark(mask, homeMark);
+            BrandLogo::drawWordmark(mask, homeWord);
+        }
+        juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(logoMask, juce::AffineTransform::scale(1.0f / pixels).translated(static_cast<float>(area.getX()), static_cast<float>(area.getY())));
+        constexpr float reach = 24.0f; // half the width of the light, slanted like a reflection
+        const auto centre = static_cast<float>(area.getX()) - reach + (static_cast<float>(area.getWidth()) + 2.0f * reach) * smooth(glint);
+        const auto middle = static_cast<float>(area.getCentreY());
+        juce::ColourGradient light(juce::Colour(0x00ffffff), centre - reach, middle - reach * 0.35f,
+                                   juce::Colour(0x00ffffff), centre + reach, middle + reach * 0.35f, false);
+        light.addColour(0.35, juce::Colour(0xfffff3c9).withAlpha(0.25f));
+        light.addColour(0.5, juce::Colours::white.withAlpha(0.95f));
+        light.addColour(0.65, juce::Colour(0xfffff3c9).withAlpha(0.25f));
+        g.setGradientFill(light);
+        g.fillRect(area);
+    }
 }
 
 void IntroAnimation::paint(juce::Graphics& g)

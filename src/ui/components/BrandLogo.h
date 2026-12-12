@@ -26,6 +26,8 @@ public:
         float anvil = 1.0f;                       // 0..1: the anvil filling from its foot
         std::array<float, barCount> bars { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f }; // height of each bar, 1 = as in the logo
         float heat = 0.0f;                        // 0..1: white-hot glow
+        float meter = 0.0f;                       // 0..1: the bars in the colours of a level meter, green to red
+        float sheen = 0.0f;                       // radians: the reflection in the metal, turned around the middle
         float alpha = 1.0f;
     };
 

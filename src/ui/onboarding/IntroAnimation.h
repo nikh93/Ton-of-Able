@@ -43,7 +43,7 @@ public:
     enum class Style
     {
         full, // after the assistant: 7.5 seconds
-        quick // an ordinary start: 2 seconds
+        quick // an ordinary start: 3 seconds
     };
 
     explicit IntroAnimation(Scene, Style = Style::full);
@@ -68,8 +68,8 @@ public:
 private:
     struct Spark
     {
-        enum class Kind { scale, ember, landing };
-        Kind kind;       // glowing scale thrown from the anvil, an ember that drifts, the small burst in the top bar
+        enum class Kind { scale, ember };
+        Kind kind;       // glowing scale thrown from the anvil, an ember that drifts
         float angle, speed, life, size, delay;
         float drag;      // air resistance: the small ones stop sooner
         float phase;     // of its flicker
@@ -85,7 +85,7 @@ private:
     void skip();
     void paintApp(juce::Graphics&, double t) const;
     void paintLogo(juce::Graphics&, double t) const;
-    void paintSparks(juce::Graphics&, double t, juce::Point<float> origin, bool landing, float brightness) const;
+    void paintSparks(juce::Graphics&, double t, juce::Point<float> origin, float brightness) const;
     void drawApp(juce::Graphics&, float opacity) const;
 
     Scene scene;
@@ -93,6 +93,8 @@ private:
     std::vector<Spark> sparks;
     double startedAt = -1.0, frozenAt = -1.0, now = 0.0;
     bool finished = false;
+    mutable juce::Image logoMask; // the landed logo's own shape: the passing light shows only there
+    mutable float logoMaskScale = 0.0f;
     std::unique_ptr<juce::VBlankAttachment> frames;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(IntroAnimation)
