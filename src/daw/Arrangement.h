@@ -273,6 +273,8 @@ struct ArrangementState
     double bpm = 120.0;
     int beatsPerBar = 4;
     int beatUnit = 4;
+    /** The tempo was set by hand. Without that, an empty project takes it from the first recording (see looptempo). */
+    bool tempoSet = false;
     bool loopEnabled = false;
     juce::int64 loopStart = 0;
     juce::int64 loopEnd = 0;
@@ -292,6 +294,12 @@ struct ArrangementState
     /** Where play and record start from: with the loop on, a position outside
         the loop jumps to the loop start; inside it playback starts where it is. */
     [[nodiscard]] juce::int64 playStart(juce::int64 position) const noexcept;
+    [[nodiscard]] bool hasLoop() const noexcept { return loopEnd > loopStart; }
+    /** Nothing recorded, imported or written yet: no clips and no chords. */
+    [[nodiscard]] bool isBlank() const noexcept;
+    /** Chords, drum patterns or MIDI clips: content that is counted in bars and moves with the tempo.
+        Without it the tempo may follow the audio (a loop counted as so many bars). */
+    [[nodiscard]] bool followsTempo() const noexcept;
     [[nodiscard]] bool hasExportRange() const noexcept { return exportEnd > exportStart; }
     /** What an export renders: the export range, or the whole song without one. */
     [[nodiscard]] std::pair<juce::int64, juce::int64> exportRange() const noexcept;
@@ -405,6 +413,36 @@ bool dropOtherTakes(ArrangementState&, const juce::Uuid& clipId);
 std::vector<Clip> clipsFromLoopRecording(const juce::File&, AudioDataPtr source, juce::int64 recordedSamples,
                                          juce::int64 punch, juce::int64 loopStart, juce::int64 loopEnd,
                                          juce::int64 latency, const juce::String& name);
+/** Sets copies of these clips behind them, count times: every copy starts where
+    the one before ends; several clips repeat as one block. Returns the copies. */
+std::vector<juce::Uuid> repeat(ArrangementState&, const std::vector<juce::Uuid>& clipIds, int count);
+
+/** The loop sets the tempo: it becomes bars bars long in the time signature given.
+    All clips, the loop and the export range move together by the returned number of
+    samples, so that the loop starts on a bar line. Only for content that does not
+    follow the tempo (see ArrangementState::followsTempo); nothing changes otherwise. */
+std::optional<juce::int64> fitTempoToLoop(ArrangementState&, int bars, int beatsPerBar, int beatUnit);
+
+/** After a change of tempo or time signature: a loop that lay on the bar lines
+    (or beats) of the grid before keeps its bars (or beats) - unless the project
+    holds only audio, where the loop stays on what it plays. */
+void keepLoopOnGrid(ArrangementState&, const TimeGrid& before);
+
+/** A take of a recording made without click or tempo (see looptempo). */
+struct FreeTake
+{
+    int trackIndex = 0;
+    juce::File file;
+    AudioDataPtr source;
+    juce::int64 loopStart = 0; // source sample where the loop begins
+    juce::String name;
+};
+/** The first loop of a project: the tempo at which length samples are bars bars,
+    the takes as clips (length samples from their loopStart, with short fades) from
+    the bar line at or before position, and the loop over them, switched on.
+    Returns the loop start. */
+juce::int64 placeFreeLoop(ArrangementState&, const std::vector<FreeTake>&, juce::int64 length, int bars, juce::int64 position);
+
 /** Inserts a copy (with a fresh id) and lets it overwrite what is below. */
 juce::Uuid insert(ArrangementState&, Clip clip, int trackIndex);
 /** Like insert(), but keeps the clip's id. */

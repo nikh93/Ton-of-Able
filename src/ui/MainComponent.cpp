@@ -1426,6 +1426,11 @@ void MainComponent::configureArrangement()
     chainStrip.setLayout(currentSound.layout);
 
     arrangementView.onStatus = [this](const juce::String& text) { status.setText(text, juce::dontSendNotification); };
+    arrangementView.setKeyText([this](juce::CommandID id)
+    {
+        const auto keys = commandManager.getKeyMappings()->getKeyPressesAssignedToCommand(id);
+        return keys.isEmpty() ? juce::String() : nam::ui::describeKey(keys.getFirst());
+    });
     arrangementView.createTrackFxEditor = [this](const juce::Uuid& trackId) -> std::unique_ptr<juce::Component>
     {
         return std::make_unique<nam::ui::TrackFxComponent>(arrangementController, trackId, trackFxSources());
@@ -2227,6 +2232,9 @@ void MainComponent::exportDesignPreviews(const juce::File& folder, std::function
 
         setView(View::arrangement);
         snapshot(prefix + "arrangement");
+        arrangementView.previewLoop(true);
+        snapshot(prefix + "arrangement-loop");
+        arrangementView.previewLoop(false);
         setView(View::library);
         snapshot(prefix + "library");
     }

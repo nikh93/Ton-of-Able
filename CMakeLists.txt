@@ -82,6 +82,8 @@ set(DAW_SOURCES
     src/daw/DrumStyles.h
     src/daw/Harmony.cpp
     src/daw/Harmony.h
+    src/daw/LoopTempo.cpp
+    src/daw/LoopTempo.h
     src/daw/Accompaniment.cpp
     src/daw/Accompaniment.h
     src/daw/Synth.cpp
@@ -216,6 +218,8 @@ target_sources(JamFoundry PRIVATE
     src/ui/arrangement/TrackHeaderComponent.cpp
     src/ui/arrangement/ExportRangeBar.cpp
     src/ui/arrangement/ExportRangeBar.h
+    src/ui/arrangement/LoopBar.cpp
+    src/ui/arrangement/LoopBar.h
     src/ui/arrangement/ChordTrackBar.cpp
     src/ui/arrangement/ChordTrackBar.h
     src/ui/arrangement/ChordProgressionEditor.cpp
@@ -310,6 +314,8 @@ if (JAMFOUNDRY_BUILD_TESTS)
         src/diagnostics/PerformanceMonitor.cpp
         src/audio/effects/DriveProcessor.cpp
         tests/ArrangementTests.cpp
+        tests/LoopTests.cpp
+        src/daw/ArrangementController.cpp
         tests/BundledModelTests.cpp
         tests/MixingTests.cpp
         tests/DrumKitTests.cpp
@@ -329,7 +335,8 @@ if (JAMFOUNDRY_BUILD_TESTS)
     )
     target_include_directories(JamFoundryTests PRIVATE src third_party/rubberband third_party/NeuralAmpModelerCore
         third_party/NeuralAmpModelerCore/Dependencies/eigen third_party/NeuralAmpModelerCore/Dependencies/nlohmann)
-    target_compile_definitions(JamFoundryTests PRIVATE JUCE_USE_CURL=0 NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST NOMINMAX WIN32_LEAN_AND_MEAN
+    # JUCE_MODAL_LOOPS_PERMITTED: tests that wait for work handed to the message thread run its loop themselves.
+    target_compile_definitions(JamFoundryTests PRIVATE JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST NOMINMAX WIN32_LEAN_AND_MEAN
         JAMFOUNDRY_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources")
     target_link_libraries(JamFoundryTests PRIVATE
         setbfree_core
