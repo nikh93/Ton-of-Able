@@ -86,3 +86,20 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "Supermassive-Presets"; Fl
 Source: "{#SourceDir}\Supermassive-Presets\Factory\*"; DestDir: "{commonappdata}\Valhalla DSP, LLC\ValhallaSupermassive\Presets\Factory"; \
     Tasks: presets; Flags: recursesubdirs createallsubdirs onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 
+[Icons]
+Name: "{autoprograms}\JamFoundry"; Filename: "{app}\{#AppExe}"
+Name: "{autoprograms}\{cm:ReadMe}"; Filename: "{app}\LIESMICH.txt"
+Name: "{autodesktop}\JamFoundry"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[Registry]
+Root: HKA; Subkey: "Software\Classes\.tonproj"; ValueType: string; ValueName: ""; ValueData: "JamFoundry.Project"; Flags: uninsdeletevalue; Tasks: tonproj
+Root: HKA; Subkey: "Software\Classes\JamFoundry.Project"; ValueType: string; ValueName: ""; ValueData: "{cm:ProjectType}"; Flags: uninsdeletekey; Tasks: tonproj
+Root: HKA; Subkey: "Software\Classes\JamFoundry.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"; Tasks: tonproj
+Root: HKA; Subkey: "Software\Classes\JamFoundry.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: tonproj
+
+[Run]
+#if HaveAsio4All
+; The driver installer (NSIS) runs silently; shellexec lets it ask for admin rights in a per-user install.
+Filename: "{app}\Treiber\ASIO4ALL-setup.exe"; Parameters: "/S"; StatusMsg: "{cm:AsioStatus}"; Tasks: asio4all; Flags: shellexec waituntilterminated skipifdoesntexist
+#endif
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,JamFoundry}"; Flags: nowait postinstall skipifsilent
