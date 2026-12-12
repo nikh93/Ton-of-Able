@@ -60,5 +60,6 @@ Phase 59 abgeschlossen – Amp-Bild nach dem Einrichtungsassistenten
 - Rig und Bildzustand werden schon beim Ende des Assistenten gespeichert, nicht erst beim Beenden; ein späterer Start zeigt das Rig wie zuletzt.
 - Jedes Auf- und Einklappen von Hand wird sofort gespeichert und beim nächsten Start übernommen.
 - Wird der Assistent später aus den Audio-Einstellungen geöffnet, bleibt der Bildzustand, wie er ist.
-- Geprüft unter Windows: Build und Tests; nach dem Assistenten steht der aufgeklappte Zustand in den Einstellungen, ein Neustart behält ihn.
-- Nicht geprüft: Durchlauf von Hand mit --setup und „Einrichtung überspringen“, echtes Interface, Neustart nach einem Absturz.
+- Geprüft unter Windows: Build und Tests; mit --intro-preview (aus PR #26) Assistent übersprungen, nach der Animation ist das Bild aufgeklappt; ein Neustart öffnet das Rig ohne Assistent mit aufgeklapptem Bild.
+- Behoben: Am Ende der Animation griff das Programm auf schon freigegebenen Speicher zu; mit dem Aufklappen führte das zum Absturz.
+- Nicht geprüft: Durchlauf mit echtem Interface, Neustart nach einem Absturz.
