@@ -85,6 +85,9 @@ private:
     void chooseImport();
     void showExportMenu();
     void exportTo(bool stems, const juce::Uuid& singleTrack = juce::Uuid::null());
+    /** Asks which MIDI and drum tracks go into the file (all ticked), names the tracks that cannot. */
+    void exportMidi();
+    void chooseMidiFile(std::vector<juce::Uuid> trackIds);
     void showProjectMenu();
     void showAddTrackMenu(juce::Component& target);
     void addNewTrackItems(juce::PopupMenu& menu);

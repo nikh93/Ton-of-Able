@@ -2,6 +2,7 @@
 #include "DrumMachineComponent.h"
 
 #include "daw/DawText.h"
+#include "daw/MidiExport.h"
 #include "ui/components/AmberTheme.h"
 #include "ui/shortcuts/Shortcuts.h"
 
@@ -23,6 +24,44 @@ juce::String formatTime(juce::int64 samples, double rate)
     const auto minutes = static_cast<int>(seconds / 60.0);
     return juce::String(minutes).paddedLeft('0', 2) + ":" + juce::String(seconds - minutes * 60.0, 3).paddedLeft('0', 6);
 }
+
+// The tracks of a MIDI export, one tick box each, all ticked.
+class MidiTrackPicker final : public juce::Component
+{
+public:
+    MidiTrackPicker(const daw::ArrangementState& state, const std::vector<int>& indices)
+    {
+        for (const auto index : indices)
+        {
+            const auto& track = state.tracks[static_cast<size_t>(index)];
+            auto box = std::make_unique<juce::ToggleButton>(track.name + (track.drums ? text("  (Drums, Kanal 10)") : juce::String()));
+            box->setToggleState(true, juce::dontSendNotification);
+            addAndMakeVisible(*box);
+            boxes.push_back({ track.id, std::move(box) });
+        }
+        setSize(360, rowHeight * static_cast<int>(boxes.size()));
+    }
+
+    [[nodiscard]] std::vector<juce::Uuid> chosen() const
+    {
+        std::vector<juce::Uuid> ids;
+        for (const auto& [id, box] : boxes)
+            if (box->getToggleState())
+                ids.push_back(id);
+        return ids;
+    }
+
+    void resized() override
+    {
+        auto area = getLocalBounds();
+        for (auto& entry : boxes)
+            entry.second->setBounds(area.removeFromTop(rowHeight));
+    }
+
+private:
+    static constexpr int rowHeight = 26;
+    std::vector<std::pair<juce::Uuid, std::unique_ptr<juce::ToggleButton>>> boxes;
+};
 } // namespace
 
 class ArrangementView::HeaderColumn final : public juce::Component
@@ -899,6 +938,7 @@ void ArrangementView::showExportMenu()
     menu.addSeparator();
     menu.addItem(text("Mix exportieren …"), [this] { exportTo(false); });
     menu.addItem(text("Alle Spuren einzeln (Stems) …"), [this] { exportTo(true); });
+    menu.addItem(text("MIDI-Datei (MIDI- und Drum-Spuren) …"), [this] { exportMidi(); });
     if (const auto track = timeline.selectedTrack(); track >= 0 && track < static_cast<int>(controller.state().tracks.size()))
         menu.addItem(text("Ausgewählte Spur \"") + controller.state().tracks[static_cast<size_t>(track)].name + text("\" …"),
                      [this, id = controller.state().tracks[static_cast<size_t>(track)].id] { exportTo(false, id); });
@@ -938,6 +978,72 @@ void ArrangementView::exportTo(bool stems, const juce::Uuid& singleTrack)
                 safe->status(result.wasOk() ? text("Export fertig: ") + target.getFullPathName() : result.getErrorMessage());
         }, singleTrack);
     });
+}
+
+void ArrangementView::exportMidi()
+{
+    // "Loop-Bereich" means the loop as it is now.
+    if (exportScope == ExportScope::loop && controller.state().loopEnd > controller.state().loopStart)
+        controller.setExportRange(controller.state().loopStart, controller.state().loopEnd);
+    const auto& state = controller.state();
+    const auto found = daw::midiexport::candidates(state);
+    juce::String warning;
+    if (! found.notExportable.empty())
+    {
+        juce::StringArray names;
+        for (const auto index : found.notExportable)
+            names.add(text("„") + state.tracks[static_cast<size_t>(index)].name + text("“"));
+        warning = (found.notExportable.size() == 1 ? text("Diese Spur enthält Audio und kann nicht als MIDI exportiert werden: ")
+                                                   : text("Diese Spuren enthalten Audio und können nicht als MIDI exportiert werden: "))
+                + names.joinIntoString(", ") + ".";
+    }
+    if (found.exportable.empty())
+    {
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, text("MIDI exportieren"),
+                                               text("Keine Spur enthält MIDI- oder Drum-Clips.") + (warning.isEmpty() ? juce::String() : "\n\n" + warning));
+        return;
+    }
+
+    auto picker = std::make_shared<MidiTrackPicker>(state, found.exportable);
+    auto* window = new juce::AlertWindow(text("MIDI exportieren"),
+                                         (warning.isEmpty() ? juce::String() : warning + "\n\n") + text("Welche Spuren sollen in die MIDI-Datei?"),
+                                         warning.isEmpty() ? juce::MessageBoxIconType::NoIcon : juce::MessageBoxIconType::WarningIcon, this);
+    window->addCustomComponent(picker.get());
+    window->addButton(text("Exportieren …"), 1, juce::KeyPress(juce::KeyPress::returnKey));
+    window->addButton("Abbrechen", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    window->enterModalState(true, juce::ModalCallbackFunction::create([safe = juce::Component::SafePointer<ArrangementView>(this), window, picker](int result)
+    {
+        auto chosen = picker->chosen();
+        window->removeCustomComponent(0);
+        if (safe == nullptr || result != 1)
+            return;
+        if (chosen.empty())
+            safe->status(text("MIDI-Export: keine Spur angehakt."));
+        else
+            safe->chooseMidiFile(std::move(chosen));
+    }), true);
+}
+
+void ArrangementView::chooseMidiFile(std::vector<juce::Uuid> trackIds)
+{
+    const auto directory = lastExportDirectory.isDirectory() ? lastExportDirectory : controller.projectFile().getParentDirectory();
+    chooser = std::make_shared<juce::FileChooser>(text("MIDI-Datei speichern als"),
+                                                  directory.getChildFile(controller.projectFile().getFileNameWithoutExtension() + ".mid"), "*.mid");
+    chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+        [safe = juce::Component::SafePointer<ArrangementView>(this), trackIds = std::move(trackIds)](const juce::FileChooser& fileChooser)
+        {
+            if (safe == nullptr)
+                return;
+            auto target = fileChooser.getResult();
+            safe->chooser.reset();
+            if (target == juce::File())
+                return;
+            if (! target.hasFileExtension(".mid;.midi"))
+                target = target.withFileExtension(".mid");
+            safe->lastExportDirectory = target.getParentDirectory();
+            const auto result = daw::midiexport::write(safe->controller.state(), trackIds, target);
+            safe->status(result.wasOk() ? text("MIDI-Export fertig: ") + target.getFullPathName() : result.getErrorMessage());
+        });
 }
 
 void ArrangementView::showProjectMenu()
