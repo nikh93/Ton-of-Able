@@ -12,6 +12,7 @@
 #include "ChordTrackBar.h"
 #include "DrumArrangementEditor.h"
 #include "ExportRangeBar.h"
+#include "LoopBar.h"
 #include "PianoRollComponent.h"
 #include "ui/components/Icons.h"
 #include "TrackHeaderComponent.h"
@@ -56,6 +57,10 @@ public:
     /** The drum arrangement editor of a drum track, starting at bar. */
     void openDrumArrangement(const juce::Uuid& trackId, int bar);
     void openPianoRoll(const juce::Uuid& clipId);
+    /** The keys of a command as the user has set them ("Strg + L"), for the hints of the loop bar. */
+    void setKeyText(std::function<juce::String(juce::CommandID)> source) { loopBar.keyText = std::move(source); }
+    /** Design previews: a loop over bars 3-6 with the loop bar open, or the state before. */
+    void previewLoop(bool shown);
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -89,6 +94,10 @@ private:
     daw::ArrangementController& controller;
     TimelineComponent timeline { controller };
     ExportRangeBar exportRange { controller, timeline, headerWidth };
+    /** Folds out below the toolbar while the loop is in use. */
+    LoopBar loopBar { controller, timeline, headerWidth };
+    int loopBarHeight = 0;
+    std::tuple<bool, juce::int64, juce::int64> loopBeforePreview {};
     /** What an export renders; the bar shows only for a range of its own. */
     enum class ExportScope { song, loop, custom };
     ExportScope exportScope = ExportScope::song;
@@ -132,6 +141,7 @@ private:
         bool dragging = false;
     };
     juce::Label position, clock, bpmLabel { {}, "BPM" }, masterLabel { {}, "MASTER" };
+    bool tempoShownFree = false; // the label reads AUTO: the first recording sets the tempo
     TempoField bpm;
     double tempoDragOrigin = 120.0;
     juce::ComboBox signature, snap;

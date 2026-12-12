@@ -80,6 +80,23 @@ std::pair<juce::int64, juce::int64> ArrangementState::exportRange() const noexce
     return hasExportRange() ? std::make_pair(exportStart, exportEnd) : std::make_pair(juce::int64 { 0 }, endSample());
 }
 
+bool ArrangementState::isBlank() const noexcept
+{
+    return chords.empty() && chordSections.empty()
+        && std::all_of(tracks.begin(), tracks.end(), [](const Track& track) { return track.clips.empty(); });
+}
+
+bool ArrangementState::followsTempo() const noexcept
+{
+    if (! chords.empty())
+        return true;
+    for (const auto& track : tracks)
+        for (const auto& clip : track.clips)
+            if (clip.isGenerated())
+                return true;
+    return false;
+}
+
 juce::int64 ArrangementState::playStart(juce::int64 position) const noexcept
 {
     const auto inside = position >= loopStart && position < loopEnd;
@@ -676,6 +693,118 @@ std::vector<Clip> clipsFromLoopRecording(const juce::File& file, AudioDataPtr so
     return clips;
 }
 
+std::vector<juce::Uuid> repeat(ArrangementState& state, const std::vector<juce::Uuid>& clipIds, int count)
+{
+    std::vector<std::pair<Clip, int>> originals;
+    juce::int64 first = std::numeric_limits<juce::int64>::max(), last = 0;
+    for (const auto& id : clipIds)
+    {
+        int track = -1;
+        if (const auto* clip = state.findClip(id, &track))
+        {
+            originals.emplace_back(*clip, track);
+            first = std::min(first, clip->start);
+            last = std::max(last, clip->end());
+        }
+    }
+    std::vector<juce::Uuid> copies;
+    const auto period = last - first;
+    if (originals.empty() || period <= 0)
+        return copies;
+    for (int round = 1; round <= count; ++round)
+        for (const auto& [clip, track] : originals)
+        {
+            auto copy = clip;
+            copy.start += period * round;
+            copies.push_back(insert(state, std::move(copy), track));
+        }
+    return copies;
+}
+
+std::optional<juce::int64> fitTempoToLoop(ArrangementState& state, int bars, int beatsPerBar, int beatUnit)
+{
+    const auto length = state.loopEnd - state.loopStart;
+    if (length <= 0 || bars <= 0 || beatsPerBar <= 0 || beatUnit <= 0 || state.followsTempo())
+        return std::nullopt;
+    const auto bar = static_cast<double>(length) / bars;
+    const auto bpm = state.sampleRate * 60.0 * beatsPerBar * 4.0 / beatUnit / bar;
+    if (bpm < 20.0 || bpm > 300.0)
+        return std::nullopt;
+    state.bpm = bpm;
+    state.beatsPerBar = beatsPerBar;
+    state.beatUnit = beatUnit;
+    // The loop start on the nearest bar line; nothing may end up before the song start.
+    auto earliest = state.loopStart;
+    for (const auto& track : state.tracks)
+        if (! track.clips.empty())
+            earliest = std::min(earliest, track.clips.front().start);
+    auto line = std::round(static_cast<double>(state.loopStart) / bar);
+    while (static_cast<juce::int64>(std::llround(line * bar)) - state.loopStart + earliest < 0)
+        line += 1.0;
+    const auto shift = static_cast<juce::int64>(std::llround(line * bar)) - state.loopStart;
+    for (auto& track : state.tracks)
+        for (auto& clip : track.clips)
+            clip.start += shift;
+    state.loopStart += shift;
+    state.loopEnd += shift;
+    if (state.hasExportRange())
+    {
+        state.exportStart += shift;
+        state.exportEnd += shift;
+    }
+    return shift;
+}
+
+void keepLoopOnGrid(ArrangementState& state, const TimeGrid& before)
+{
+    if (! state.hasLoop())
+        return;
+    const auto now = TimeGrid::of(state);
+    const auto onlyAudio = ! state.followsTempo() && ! state.isBlank();
+    if (onlyAudio || (before.samplesPerBar() == now.samplesPerBar() && before.samplesPerQuarter() == now.samplesPerQuarter()))
+        return;
+    // Whole bars stay whole bars (also in another time signature), else the loop keeps its place in quarter notes.
+    for (const auto [unitBefore, unitNow] : { std::make_pair(before.samplesPerBar(), now.samplesPerBar()),
+                                              std::make_pair(before.samplesPerQuarter(), now.samplesPerQuarter()),
+                                              std::make_pair(before.samplesPerQuarter() / 4.0, now.samplesPerQuarter() / 4.0) })
+    {
+        const auto start = static_cast<double>(state.loopStart) / unitBefore, end = static_cast<double>(state.loopEnd) / unitBefore;
+        const auto onLine = [unitBefore](double units) { return std::abs(units - std::round(units)) * unitBefore < 2.0; };
+        if (! onLine(start) || ! onLine(end))
+            continue;
+        state.loopStart = static_cast<juce::int64>(std::llround(std::round(start) * unitNow));
+        state.loopEnd = static_cast<juce::int64>(std::llround(std::round(end) * unitNow));
+        return;
+    }
+}
+
+juce::int64 placeFreeLoop(ArrangementState& state, const std::vector<FreeTake>& takes, juce::int64 length, int bars, juce::int64 position)
+{
+    const auto bar = static_cast<double>(length) / std::max(1, bars);
+    state.bpm = juce::jlimit(20.0, 300.0, state.sampleRate * 60.0 * state.beatsPerBar * 4.0 / state.beatUnit / bar);
+    const auto start = static_cast<juce::int64>(std::llround(std::floor(static_cast<double>(std::max<juce::int64>(0, position)) / bar + 1.0e-9) * bar));
+    const auto fade = static_cast<juce::int64>(state.sampleRate * 0.003); // no click where the loop turns
+    for (const auto& take : takes)
+    {
+        if (! juce::isPositiveAndBelow(take.trackIndex, static_cast<int>(state.tracks.size())) || take.source == nullptr)
+            continue;
+        auto clip = makeClip(take.file, take.source, start);
+        const auto from = juce::jlimit<juce::int64>(0, std::max<juce::int64>(0, clip.sourceSamples - 1), take.loopStart);
+        clip.offset = static_cast<double>(from);
+        clip.length = std::min(length, clip.sourceSamples - from);
+        clip.name = take.name;
+        if (clip.length <= 0)
+            continue;
+        if (clip.length > fade * 8)
+            clip.fadeIn = clip.fadeOut = fade;
+        insert(state, std::move(clip), take.trackIndex);
+    }
+    state.loopEnabled = true;
+    state.loopStart = start;
+    state.loopEnd = start + length;
+    return start;
+}
+
 juce::Uuid insert(ArrangementState& state, Clip clip, int trackIndex)
 {
     if (! canHold(state, trackIndex, clip))
@@ -723,6 +852,7 @@ juce::ValueTree toValueTree(const ArrangementState& state, const juce::File& pro
     root.setProperty("version", 1, nullptr);
     root.setProperty("sampleRate", state.sampleRate, nullptr);
     root.setProperty("bpm", state.bpm, nullptr);
+    root.setProperty("tempoSet", state.tempoSet, nullptr);
     root.setProperty("beatsPerBar", state.beatsPerBar, nullptr);
     root.setProperty("beatUnit", state.beatUnit, nullptr);
     root.setProperty("loopEnabled", state.loopEnabled, nullptr);
@@ -888,6 +1018,7 @@ ArrangementState fromValueTree(const juce::ValueTree& root, const juce::File& pr
     state.bpm = juce::jlimit(20.0, 300.0, static_cast<double>(root.getProperty("bpm", 120.0)));
     state.beatsPerBar = juce::jlimit(1, 16, static_cast<int>(root.getProperty("beatsPerBar", 4)));
     state.beatUnit = juce::jlimit(1, 16, static_cast<int>(root.getProperty("beatUnit", 4)));
+    state.tempoSet = root.getProperty("tempoSet", false);
     state.loopEnabled = root.getProperty("loopEnabled", false);
     state.loopStart = static_cast<juce::int64>(root.getProperty("loopStart", 0));
     state.loopEnd = static_cast<juce::int64>(root.getProperty("loopEnd", 0));

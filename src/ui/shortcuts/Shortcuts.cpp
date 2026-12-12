@@ -24,7 +24,12 @@ const std::vector<CommandDefinition>& commandDefinitions()
         { playStop, "Wiedergabe / Stopp", "Startet oder stoppt die Wiedergabe", "Transport", { key(juce::KeyPress::spaceKey) } },
         { record, "Aufnahme", "Startet oder beendet die Aufnahme auf den scharfen Spuren", "Transport", { key(juce::KeyPress::F9Key) } },
         { toStart, "Zum Anfang", "Setzt die Abspielposition an den Anfang", "Transport", { key(juce::KeyPress::homeKey) } },
-        { loop, "Loop an/aus", "Schaltet den Loop-Bereich an oder aus", "Transport", { key('L', ctrl) } },
+        { loop, "Loop an/aus", "Schaltet den Loop-Bereich an oder aus; schließt bei einer freien Aufnahme den Loop", "Transport", { key('L', ctrl) } },
+        { loopSelection, "Loop auf Auswahl", "Legt den Loop über die ausgewählten Clips, ohne Auswahl über den Songteil oder vier Takte an der Abspielposition", "Transport", { key('L', shift) } },
+        { loopNext, "Loop eine Länge weiter", "Verschiebt den Loop um seine eigene Länge nach rechts, zum Üben Teil für Teil", "Transport", { key(juce::KeyPress::rightKey, juce::ModifierKeys::altModifier) } },
+        { loopPrevious, "Loop eine Länge zurück", "Verschiebt den Loop um seine eigene Länge nach links", "Transport", { key(juce::KeyPress::leftKey, juce::ModifierKeys::altModifier) } },
+        { loopDouble, "Loop verdoppeln", "Verdoppelt die Länge des Loops", "Transport", { key(juce::KeyPress::upKey, juce::ModifierKeys::altModifier) } },
+        { loopHalve, "Loop halbieren", "Halbiert die Länge des Loops", "Transport", { key(juce::KeyPress::downKey, juce::ModifierKeys::altModifier) } },
         { metronome, "Metronom an/aus", "Schaltet den Klick an oder aus", "Transport", {} },
         { countIn, "Vorzähler an/aus", "Schaltet den Vorzähler vor der Aufnahme an oder aus", "Transport", {} },
         // Bearbeiten
@@ -194,6 +199,8 @@ ShortcutEditor::ShortcutEditor(juce::KeyPressMappingSet& mappings) : editor(std:
         "Strg + Mausrad – Zoom um die Mausposition (auch Touchpad-Pinch)\n"
         "Mausrad / Umschalt + Mausrad – Spuren scrollen / horizontal scrollen\n"
         "Alt + Mausrad – Spurhöhe ändern\n"
+        "Loop-Spur über dem Taktlineal – ziehen: neuer Bereich · Balken ziehen: verschieben · Enden ziehen: Länge · Klick: an/aus · Doppelklick: Songteil oder Takt · Rechtsklick: mehr\n"
+        "Griff unten rechts im Clip ziehen – Clip wiederholen\n"
         "Strg + Clip ziehen – Kopie ziehen\n"
         "Strg + Clipkante ziehen – Time-Stretch (Rubber Band)\n"
         "Alt beim Ziehen – ohne Raster\n"

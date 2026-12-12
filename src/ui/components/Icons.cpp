@@ -233,6 +233,11 @@ IconPaths makePaths(Icon icon)
             s.lineTo(15.0f, 12.0f);
             s.lineTo(9.0f, 18.0f);
             break;
+        case Icon::chevronLeft:
+            s.startNewSubPath(15.0f, 6.0f);
+            s.lineTo(9.0f, 12.0f);
+            s.lineTo(15.0f, 18.0f);
+            break;
     }
     return p;
 }

@@ -9,14 +9,19 @@
 
 namespace nam::ui
 {
-/** The arrangement canvas: ruler with loop brace, track lanes, clips with
-    waveforms, playhead and all mouse editing (move, copy, trim, stretch,
-    fades, split, marquee selection, file drops, zoom and scroll). */
+/** The arrangement canvas: ruler with the loop lane on top, track lanes, clips
+    with waveforms, playhead and all mouse editing (move, copy, repeat, trim,
+    stretch, fades, split, marquee selection, file drops, zoom and scroll).
+
+    The loop lane: drag in the empty lane for a new range, drag the bar to move
+    it and its ends to resize, click the bar to switch the loop on or off,
+    double-click for the song part (or bar) below the mouse, right-click for the
+    rest. A loop that lies exactly over the clips being moved moves with them. */
 class TimelineComponent final : public juce::Component, public juce::FileDragAndDropTarget
 {
 public:
     enum class Tool { pointer, split, stretch };
-    static constexpr int rulerHeight = 34;
+    static constexpr int loopLaneHeight = 18, rulerHeight = 44;
 
     explicit TimelineComponent(daw::ArrangementController&);
 
@@ -62,6 +67,18 @@ public:
     void paste();
     void stateChanged();
 
+    // Loop.
+    /** The loop over the selected clips; without a selection over the song part
+        at the playhead, else over four bars from the playhead's bar. */
+    void loopSelection();
+    /** The range a newly switched-on loop gets (see loopSelection). */
+    [[nodiscard]] std::pair<juce::int64, juce::int64> suggestedLoop() const;
+    /** "4 Takte", "2,5 Takte": a length in bars of the current grid. */
+    [[nodiscard]] static juce::String barsText(const daw::TimeGrid&, juce::int64 length);
+    /** What was just done with the loop, for the hints of the loop bar. */
+    enum class LoopCue { ranged, part, repeated, movedWithClips };
+    std::function<void(LoopCue, int value)> onLoopCue;
+
     std::function<void()> onViewChanged;
     /** Fills a menu with the "new track" entries of the "+ Spur" button. */
     std::function<void(juce::PopupMenu&)> addNewTrackItems;
@@ -73,8 +90,7 @@ public:
 
     void paint(juce::Graphics&) override;
     void mouseMove(const juce::MouseEvent&) override;
-    /** In the loop strip: -1 near the loop start, 1 near its end, 0 elsewhere. */
-    [[nodiscard]] int loopEdgeAt(float x) const;
+    void mouseExit(const juce::MouseEvent&) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
@@ -87,8 +103,10 @@ public:
     void filesDropped(const juce::StringArray&, int x, int y) override;
 
 private:
-    enum class Zone { none, body, leftEdge, rightEdge, fadeIn, fadeOut };
-    enum class Drag { none, move, trimStart, trimEnd, stretchStart, stretchEnd, fadeIn, fadeOut, marquee, scrub, loopCreate, loopMove, loopStart, loopEnd };
+    enum class Zone { none, body, leftEdge, rightEdge, fadeIn, fadeOut, repeat };
+    enum class Drag { none, move, trimStart, trimEnd, stretchStart, stretchEnd, fadeIn, fadeOut, repeat, marquee, scrub, loopCreate, loopMove, loopStart, loopEnd };
+    /** Where the mouse is in the loop lane. */
+    enum class LoopPart { none, lane, body, start, end };
 
     struct Hit
     {
@@ -113,6 +131,17 @@ private:
     [[nodiscard]] bool isSelected(const juce::Uuid& id) const { return selection.contains(id); }
     [[nodiscard]] double gridStepBars() const;
 
+    [[nodiscard]] LoopPart loopPartAt(juce::Point<float>) const;
+    /** The grip at a clip's lower right corner: dragging it to the right repeats the clip. */
+    [[nodiscard]] juce::Rectangle<float> repeatHandle(juce::Rectangle<float> clipBounds) const;
+    [[nodiscard]] bool hasRepeatHandle(juce::Rectangle<float> clipBounds) const;
+    /** The song part (of the chord progression editor) that holds this position. */
+    [[nodiscard]] std::optional<std::pair<juce::int64, juce::int64>> partRangeAt(juce::int64 position) const;
+    void setHover(LoopPart part, const juce::Uuid& clip, bool onRepeatHandle, float x);
+    void cue(LoopCue kind, int value = 0) { if (onLoopCue) onLoopCue(kind, value); }
+    void showLoopMenu(juce::int64 at);
+    void repeatSelection(int copies);
+    void paintLoopLane(juce::Graphics&);
     void paintRuler(juce::Graphics&);
     void paintGrid(juce::Graphics&, juce::Rectangle<int> lanes);
     void paintClip(juce::Graphics&, const daw::Clip&, int track, const daw::Track&);
@@ -143,6 +172,14 @@ private:
     int dragAnchorTrack = 0;
     juce::int64 dragClipStart = 0;
     juce::int64 loopDragStart = 0, loopDragEnd = 0;
+    bool loopFollowsClips = false;   // the loop lies exactly over the clips being moved
+    juce::int64 repeatFrom = 0, repeatPeriod = 0;
+    int repeatCount = 0;
+    // What the mouse is over, to light it up.
+    LoopPart loopHover = LoopPart::none;
+    juce::Uuid hoverClip;
+    bool hoverRepeat = false;
+    float hoverX = 0.0f;
     std::vector<Origin> origins;
     juce::Rectangle<float> marquee;
     juce::Point<float> mouseDownPosition;
