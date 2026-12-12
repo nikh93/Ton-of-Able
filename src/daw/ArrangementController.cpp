@@ -81,21 +81,39 @@ void ArrangementController::forEachState(const std::function<void(ArrangementSta
     if (gestureOrigin != nullptr) visit(*gestureOrigin);
 }
 
-void ArrangementController::perform(const juce::String& description, const std::function<void(ArrangementState&)>& change)
+namespace
 {
-    if (gestureOrigin != nullptr)
-        cancelGesture();
-    undoStack.push_back(current);
+auto loopOf(const ArrangementState& state) { return std::make_tuple(state.loopEnabled, state.loopStart, state.loopEnd); }
+void setLoopOf(ArrangementState& state, const std::tuple<bool, juce::int64, juce::int64>& loop)
+{
+    std::tie(state.loopEnabled, state.loopStart, state.loopEnd) = loop;
+}
+} // namespace
+
+void ArrangementController::pushUndo(ArrangementState before, const juce::String& description)
+{
+    undoMovesLoop.push_back(loopOf(before) != loopOf(current) ? 1 : 0);
+    undoStack.push_back(std::move(before));
     undoNames.push_back(description);
     if (undoStack.size() > undoLimit)
     {
         undoStack.erase(undoStack.begin());
         undoNames.erase(undoNames.begin());
+        undoMovesLoop.erase(undoMovesLoop.begin());
     }
     redoStack.clear();
     redoNames.clear();
+    redoMovesLoop.clear();
+}
+
+void ArrangementController::perform(const juce::String& description, const std::function<void(ArrangementState&)>& change)
+{
+    if (gestureOrigin != nullptr)
+        cancelGesture();
+    auto before = current;
     change(current);
     accompaniment::update(current);
+    pushUndo(std::move(before), description);
     afterChange(true);
 }
 
@@ -123,17 +141,9 @@ void ArrangementController::endGesture(const juce::String& description)
 {
     if (gestureOrigin == nullptr)
         return;
-    undoStack.push_back(std::move(*gestureOrigin));
-    undoNames.push_back(description);
-    if (undoStack.size() > undoLimit)
-    {
-        undoStack.erase(undoStack.begin());
-        undoNames.erase(undoNames.begin());
-    }
-    gestureOrigin.reset();
-    redoStack.clear();
-    redoNames.clear();
     accompaniment::update(current);
+    pushUndo(std::move(*gestureOrigin), description);
+    gestureOrigin.reset();
     afterChange(true);
 }
 
@@ -150,10 +160,17 @@ bool ArrangementController::undo()
 {
     if (undoStack.empty() || gestureOrigin != nullptr)
         return false;
+    // The loop is not part of the history: it stays, unless this step moved it.
+    const auto loop = loopOf(current);
+    const auto movesLoop = undoMovesLoop.back();
     redoStack.push_back(std::move(current));
     redoNames.push_back(undoNames.back());
+    redoMovesLoop.push_back(movesLoop);
     current = std::move(undoStack.back());
+    if (! movesLoop)
+        setLoopOf(current, loop);
     undoStack.pop_back();
+    undoMovesLoop.pop_back();
     message(text("Rückgängig: ") + undoNames.back());
     undoNames.pop_back();
     afterChange(true);
@@ -164,10 +181,16 @@ bool ArrangementController::redo()
 {
     if (redoStack.empty() || gestureOrigin != nullptr)
         return false;
+    const auto loop = loopOf(current);
+    const auto movesLoop = redoMovesLoop.back();
     undoStack.push_back(std::move(current));
     undoNames.push_back(redoNames.back());
+    undoMovesLoop.push_back(movesLoop);
     current = std::move(redoStack.back());
+    if (! movesLoop)
+        setLoopOf(current, loop);
     redoStack.pop_back();
+    redoMovesLoop.pop_back();
     message("Wiederholen: " + redoNames.back());
     redoNames.pop_back();
     afterChange(true);
@@ -1011,12 +1034,77 @@ void ArrangementController::locate(juce::int64 position)
 
 void ArrangementController::setLoop(bool enabled, juce::int64 start, juce::int64 end)
 {
-    modify([&](ArrangementState& state)
+    if (audio.isRecording())
+    {
+        message(text("Während der Aufnahme bleibt der Loop, wie er ist."));
+        return;
+    }
+    const auto apply = [&](ArrangementState& state)
     {
         state.loopEnabled = enabled;
         state.loopStart = std::max<juce::int64>(0, std::min(start, end));
         state.loopEnd = std::max(start, end);
-    });
+    };
+    // During a mouse gesture the loop also changes where the gesture started from, so it survives its updates.
+    if (gestureOrigin != nullptr)
+        apply(*gestureOrigin);
+    modify(apply);
+}
+
+void ArrangementController::shiftLoop(int direction)
+{
+    if (! current.hasLoop())
+        return;
+    const auto length = current.loopEnd - current.loopStart;
+    const auto start = current.loopStart + (direction < 0 ? -length : length);
+    if (start < 0)
+        return;
+    const auto wasInside = audio.position() >= current.loopStart && audio.position() < current.loopEnd;
+    setLoop(current.loopEnabled, start, start + length);
+    // The same place one loop further: practising part after part without stopping.
+    if (current.loopStart == start && ! audio.isRecording() && (audio.isPlaying() ? current.loopEnabled : wasInside))
+        audio.setPosition(wasInside ? audio.position() + (direction < 0 ? -length : length) : start);
+    if (onChanged) onChanged();
+}
+
+void ArrangementController::scaleLoop(double factor)
+{
+    if (! current.hasLoop() || factor <= 0.0)
+        return;
+    const auto length = static_cast<juce::int64>(std::llround(static_cast<double>(current.loopEnd - current.loopStart) * factor));
+    if (length < static_cast<juce::int64>(current.sampleRate * 0.05))
+        return;
+    setLoop(current.loopEnabled, current.loopStart, current.loopStart + length);
+}
+
+std::vector<looptempo::Count> ArrangementController::loopCounts() const
+{
+    if (! current.hasLoop() || current.followsTempo() || current.isBlank())
+        return {};
+    return looptempo::counts(static_cast<double>(current.loopEnd - current.loopStart) / current.sampleRate, current.beatsPerBar, current.beatUnit);
+}
+
+bool ArrangementController::fitTempoToLoop(int bars)
+{
+    if (audio.isRecording() || ! current.hasLoop() || current.followsTempo())
+        return false;
+    std::optional<juce::int64> shift;
+    auto trial = current;
+    if (! edit::fitTempoToLoop(trial, bars, current.beatsPerBar, current.beatUnit))
+    {
+        message(text("Mit ") + juce::String(bars) + text(bars == 1 ? " Takt" : " Takten") + text(" läge das Tempo außerhalb von 20 bis 300 BPM."));
+        return false;
+    }
+    perform(text("Tempo aus dem Loop"), [&](ArrangementState& state) { shift = edit::fitTempoToLoop(state, bars, state.beatsPerBar, state.beatUnit); });
+    if (shift && *shift != 0)
+        audio.setPosition(std::max<juce::int64>(0, audio.position() + *shift));
+    message(text("Tempo ") + juce::String(current.bpm, 1) + text(" BPM – der Loop zählt jetzt als ") + juce::String(bars) + text(bars == 1 ? " Takt." : " Takte."));
+    return true;
+}
+
+bool ArrangementController::isTempoFree() const noexcept
+{
+    return ! current.tempoSet && ! audio.isMetronomeOn() && ! (current.loopEnabled && current.hasLoop()) && current.isBlank();
 }
 
 void ArrangementController::setExportRange(juce::int64 start, juce::int64 end)
@@ -1040,9 +1128,13 @@ void ArrangementController::setTempo(double bpm, int beatsPerBar, int beatUnit)
 {
     perform("Tempo", [&](ArrangementState& state)
     {
+        const auto before = TimeGrid::of(state);
+        if (std::abs(bpm - state.bpm) > 1.0e-9)
+            state.tempoSet = true; // typed, dragged or wheeled: this tempo is wanted
         state.bpm = juce::jlimit(20.0, 300.0, bpm);
         state.beatsPerBar = juce::jlimit(1, 16, beatsPerBar);
         state.beatUnit = juce::jlimit(1, 16, beatUnit);
+        edit::keepLoopOnGrid(state, before);
     });
 }
 
@@ -1105,6 +1197,8 @@ void ArrangementController::toggleRecord(int fallbackTrack)
                 + (print ? track.fx->processor->latencySamples() : 0);
         }
 
+    // Free tempo: no count-in (there is nothing to count by yet); what is played sets tempo, bars and loop.
+    recordFree = isTempoFree() && ! targets.empty() && ! armedMidi();
     // With the loop on, every pass becomes a take.
     const auto loopValid = current.loopEnabled && current.loopEnd > current.loopStart;
     recordLoopStart = loopValid ? current.loopStart : 0;
@@ -1114,7 +1208,7 @@ void ArrangementController::toggleRecord(int fallbackTrack)
     {
         punch = current.playStart(audio.position());
         audio.setPosition(punch);
-        if (countIn)
+        if (countIn && ! recordFree)
             audio.setPosition(punch - static_cast<juce::int64>(std::llround(grid().samplesPerBar())));
     }
     if (const auto result = audio.startRecording(targets, current.sampleRate, punch); result.failed())
@@ -1125,7 +1219,8 @@ void ArrangementController::toggleRecord(int fallbackTrack)
     audio.play();
     const auto recordingTracks = static_cast<int>(targets.size())
         + static_cast<int>(std::count_if(current.tracks.begin(), current.tracks.end(), [&](const Track& t) { return t.armed && midiRecordable(t); }));
-    message(juce::String(recordingTracks) + text(recordingTracks == 1 ? " Spur nimmt auf" : " Spuren nehmen auf"));
+    message(recordFree ? text("Freie Aufnahme – Tempo und Takte ergeben sich aus dem, was du spielst")
+                       : juce::String(recordingTracks) + text(recordingTracks == 1 ? " Spur nimmt auf" : " Spuren nehmen auf"));
     if (onChanged) onChanged();
 }
 
@@ -1169,6 +1264,8 @@ void ArrangementController::finishRecording()
 {
     const auto takes = audio.stopRecording();
     const auto midiCount = finishMidiRecording();
+    const auto free = recordFree;
+    recordFree = false;
     if (takes.empty())
     {
         if (midiCount == 0)
@@ -1181,13 +1278,15 @@ void ArrangementController::finishRecording()
     {
         if (take.overflowed)
             message(text("Warnung: Festplatte zu langsam, Aufnahme enthält Lücken."));
-        loadAsync(take.target.file, [this, take, remaining, loaded](AudioDataPtr data, juce::String error)
+        loadAsync(take.target.file, [this, take, remaining, loaded, free](AudioDataPtr data, juce::String error)
         {
             if (data != nullptr)
                 loaded->emplace_back(take, data);
             else
                 message(error);
             if (--*remaining > 0 || loaded->empty())
+                return;
+            if (free && placeFreeLoop(*loaded))
                 return;
             int takeCount = 0;
             perform("Aufnahme", [&](ArrangementState& state)
@@ -1214,6 +1313,44 @@ void ArrangementController::finishRecording()
                 message("Aufnahme gespeichert: " + juce::String(static_cast<int>(loaded->size())) + " Spur(en)");
         });
     }
+}
+
+bool ArrangementController::placeFreeLoop(const LoadedTakes& loaded)
+{
+    if (! isTempoFree())
+        return false; // something was made in the meantime
+    // The loudest take says where the loop begins and how long it is; the others were played along.
+    const auto loudness = [](const AudioDataPtr& data) { return data->peaks.empty() ? 0.0f : *std::max_element(data->peaks.begin(), data->peaks.end()); };
+    const auto* reference = &loaded.front();
+    for (const auto& entry : loaded)
+        if (loudness(entry.second) > loudness(reference->second))
+            reference = &entry;
+    const auto latencyOf = [this](const ArrangementEngine::Take& take) { return takeLatency[take.target.trackId]; };
+    const auto loop = looptempo::analyse(*reference->second, latencyOf(reference->first), reference->second->length(), current.beatsPerBar, current.beatUnit);
+    const auto seconds = static_cast<double>(loop.length) / current.sampleRate;
+    if (seconds < 0.5 || seconds > looptempo::longestLoopSeconds || loop.counts.empty())
+        return false; // a long take, not a loop: placed as recorded, the tempo stays
+    std::vector<edit::FreeTake> takes;
+    for (const auto& [take, data] : loaded)
+        if (const auto index = current.trackIndex(take.target.trackId); index >= 0)
+            takes.push_back({ index, take.target.file, data, loop.start - latencyOf(reference->first) + latencyOf(take),
+                              current.tracks[static_cast<size_t>(index)].name + " Loop" });
+    if (takes.empty())
+        return false;
+    const auto count = loop.counts.front();
+    juce::int64 start = 0;
+    perform(text("Freier Loop"), [&](ArrangementState& state)
+    {
+        start = edit::placeFreeLoop(state, takes, loop.length, count.bars, reference->first.startPosition);
+    });
+    // The loop plays from its start: at once when the recording was closed with REC, else on the next play.
+    audio.setPosition(start);
+    message(text("Loop erkannt: ") + juce::String(count.bars) + text(count.bars == 1 ? " Takt bei " : " Takte bei ")
+            + juce::String(current.bpm, 1) + text(" BPM. Anders gezählt? Die Loop-Leiste bietet andere Taktzahlen."));
+    if (onFreeLoop)
+        onFreeLoop(count.bars, current.bpm);
+    if (onChanged) onChanged();
+    return true;
 }
 
 int ArrangementController::finishMidiRecording()
@@ -1271,7 +1408,7 @@ void ArrangementController::newProject()
     auto dry = edit::makeTrack(current, "DI / Mikro");
     dry.inputChannel = 0;
     edit::addTrack(current, std::move(dry));
-    undoStack.clear(); undoNames.clear(); redoStack.clear(); redoNames.clear();
+    undoStack.clear(); undoNames.clear(); redoStack.clear(); redoNames.clear(); undoMovesLoop.clear(); redoMovesLoop.clear();
     gestureOrigin.reset();
     project = defaultProjectFile();
     afterChange(true);
@@ -1295,7 +1432,7 @@ juce::Result ArrangementController::openProject(const juce::File& file)
     audio.setMetronome(tree.getProperty("metronome", false));
     countIn = tree.getProperty("countIn", true);
     latencyOffsetMs = tree.getProperty("latencyOffsetMs", 0.0);
-    undoStack.clear(); undoNames.clear(); redoStack.clear(); redoNames.clear();
+    undoStack.clear(); undoNames.clear(); redoStack.clear(); redoNames.clear(); undoMovesLoop.clear(); redoMovesLoop.clear();
     gestureOrigin.reset();
     project = file;
     if (const auto rate = audio.preparedSampleRate(); rate > 0.0)
@@ -1522,7 +1659,7 @@ void ArrangementController::timerCallback()
         // The device changed its sample rate: keep musical positions, reload audio.
         const auto hadClips = current.endSample() > 0;
         changeSampleRate(current, rate);
-        undoStack.clear(); undoNames.clear(); redoStack.clear(); redoNames.clear();
+        undoStack.clear(); undoNames.clear(); redoStack.clear(); redoNames.clear(); undoMovesLoop.clear(); redoMovesLoop.clear();
         loadedFiles.clear();
         afterChange(true);
         if (hadClips)

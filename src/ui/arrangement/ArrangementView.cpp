@@ -84,6 +84,9 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
     addAndMakeVisible(timeline);
     addAndMakeVisible(exportRange);
     addAndMakeVisible(chordBar);
+    addChildComponent(loopBar);
+    timeline.onLoopCue = [this](TimelineComponent::LoopCue kind, int value) { loopBar.cue(kind, value); };
+    controller.onFreeLoop = [this](int bars, double bpm) { loopBar.freeLoopFound(bars, bpm); };
     chordBar.onAccompaniment = [this] { openJamTrack(); };
     chordBar.onOpenEditor = [this](int bar) { openProgressionEditor(bar); };
     for (auto* bar : { &horizontal, &vertical })
@@ -103,10 +106,12 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
     toStart.setTooltip("Zum Anfang (Pos1)");
     play.setTooltip("Abspielen / Stoppen (Leertaste)");
     stopButton.setTooltip(text("Stopp – zweimal: zurück zum Anfang"));
-    record.setTooltip(text("Aufnahme auf allen scharfen Spuren (F9). Ohne scharfe Spur wird die ausgewählte Spur verwendet."));
-    loop.setTooltip(text("Loop an/aus (Strg+L). Einschalten nimmt die ausgewählten Clips, sonst den bisherigen Bereich (wenn sichtbar), sonst 4 Takte ab dem Takt der Abspielposition. Im Lineal oben ziehen: Bereich neu, Mitte verschiebt, Enden ändern die Grenzen."));
-    metronome.setTooltip("Metronom (Klick)");
-    countIn.setTooltip(text("Ein Takt Vorzähler vor der Aufnahme"));
+    record.setTooltip(text("Aufnahme auf allen scharfen Spuren (F9). Ohne scharfe Spur wird die ausgewählte Spur verwendet. "
+                           "Leeres Projekt ohne Klick: Tempo und Takte richten sich nach dem ersten Loop."));
+    loop.setTooltip(text("Loop an/aus (Strg+L). Der Bereich liegt in der Loop-Spur über dem Taktlineal: dort ziehen, verschieben, Enden ändern. "
+                         "Umschalt+L legt ihn auf die ausgewählten Clips."));
+    metronome.setTooltip(text("Metronom (Klick). Aus und noch nichts aufgenommen: Das Tempo ergibt sich aus der ersten Aufnahme."));
+    countIn.setTooltip(text("Ein Takt Vorzähler vor der Aufnahme (entfällt, solange das Tempo frei ist)"));
     undo.setTooltip(text("Rückgängig (Strg+Z)"));
     redo.setTooltip("Wiederholen (Strg+Y / Strg+Umschalt+Z)");
     pointerTool.setTooltip(text("Zeiger (V): verschieben, Kanten ziehen = kürzen, Strg+Kante = Time-Stretch, Strg+Ziehen = kopieren, Ecken oben = Fades, Alt = ohne Raster"));
@@ -155,29 +160,23 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
     loop.onClick = [this]
     {
         const auto& state = controller.state();
+        if (controller.isRecordingFree())
+        {
+            controller.toggleRecord(timeline.selectedTrack()); // closes the free loop: it plays on
+            return;
+        }
         if (state.loopEnabled)
         {
             controller.setLoop(false, state.loopStart, state.loopEnd); // the range stays for next time
             return;
         }
-        // Switching on: the selected clips, else the previous range if it is in view,
-        // else four bars from the bar of the playhead (or the first bar in view).
-        auto start = state.loopStart, end = state.loopEnd;
+        // Switching on never moves a range that is in view. Without one (or with it out of sight):
+        // the selected clips, else the song part at the playhead, else four bars from there.
         const auto [viewFrom, viewTo] = timeline.visibleRange();
-        if (const auto selected = timeline.selectionRange())
-        {
-            start = selected->first;
-            end = selected->second;
-        }
-        else if (end <= start || end <= viewFrom || start >= viewTo)
-        {
-            const auto bar = controller.grid().samplesPerBar();
-            const auto barOf = [bar](juce::int64 at) { return static_cast<juce::int64>(std::floor(static_cast<double>(at) / bar) * bar); };
-            const auto playhead = controller.engine().position();
-            start = playhead >= viewFrom && playhead < viewTo ? barOf(playhead) : barOf(viewFrom + static_cast<juce::int64>(bar) - 1);
-            end = start + static_cast<juce::int64>(bar * 4.0);
-        }
-        controller.setLoop(true, start, end);
+        if (state.hasLoop() && state.loopEnd > viewFrom && state.loopStart < viewTo)
+            controller.setLoop(true, state.loopStart, state.loopEnd);
+        else
+            timeline.loopSelection();
     };
     metronome.onClick = [this] { controller.engine().setMetronome(! controller.engine().isMetronomeOn()); controller.markDirty(); updateTransportButtons(); };
     countIn.onClick = [this] { controller.setCountIn(! controller.isCountInEnabled()); controller.markDirty(); updateTransportButtons(); };
@@ -244,7 +243,9 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
     bpm.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 17.0f, juce::Font::bold));
     bpm.setColour(juce::Label::textColourId, Theme::text());
     bpm.setJustificationType(juce::Justification::centred);
-    bpm.setTooltip(text("Tempo: klicken und tippen, nach oben/unten ziehen oder Mausrad"));
+    bpm.setTooltip(text("Tempo: klicken und tippen, nach oben/unten ziehen oder Mausrad. "
+                        "AUTO: Noch ist nichts aufgenommen und der Klick ist aus – die erste Aufnahme bestimmt Tempo und Takte. "
+                        "Ein getipptes Tempo oder der Klick legen es fest."));
     bpm.onTextChange = [this]
     {
         const auto value = bpm.getText().getDoubleValue();
@@ -455,6 +456,7 @@ juce::ValueTree ArrangementView::saveState() const
     state.setProperty("exportFormat", static_cast<int>(exportFormat), nullptr);
     state.setProperty("exportDirectory", lastExportDirectory.getFullPathName(), nullptr);
     state.setProperty("ffmpeg", daw::codecs::findFfmpeg().getFullPathName(), nullptr);
+    state.setProperty("loopHints", loopBar.hintsShown(), nullptr);
     return state;
 }
 
@@ -470,6 +472,7 @@ void ArrangementView::restoreState(const juce::ValueTree& state)
     timeline.zoomBy(zoom / timeline.samplesPerPixel(), 0.0f);
     exportFormat = static_cast<daw::codecs::ExportFormat>(static_cast<int>(state.getProperty("exportFormat", 1)));
     lastExportDirectory = juce::File(state.getProperty("exportDirectory").toString());
+    loopBar.setHintsShown(state.getProperty("loopHints", true));
     if (const auto project = juce::File(state.getProperty("project").toString()); project.existsAsFile())
     {
         if (const auto result = controller.openProject(project); result.failed())
@@ -494,7 +497,7 @@ void ArrangementView::stateChanged()
     timeline.stateChanged();
     rebuildHeaders();
     if (! bpm.isBeingEdited())
-        bpm.setText(juce::String(state.bpm, state.bpm == std::round(state.bpm) ? 0 : 2), juce::dontSendNotification);
+        bpm.setText(juce::String(state.bpm, std::abs(state.bpm - std::round(state.bpm)) < 0.005 ? 0 : 1), juce::dontSendNotification);
     for (size_t index = 0; index < std::size(signatures); ++index)
         if (signatures[index].beats == state.beatsPerBar && signatures[index].unit == state.beatUnit)
             signature.setSelectedItemIndex(static_cast<int>(index), juce::dontSendNotification);
@@ -603,6 +606,21 @@ void ArrangementView::timerCallback()
     position.setText(grid.formatPosition(engine.position()), juce::dontSendNotification);
     clock.setText(formatTime(engine.position(), grid.sampleRate), juce::dontSendNotification);
     updateTransportButtons();
+    // The loop bar folds out and in with the loop; the tempo reads AUTO while the first recording will set it.
+    if (const auto height = loopBar.update(); height != loopBarHeight)
+    {
+        loopBarHeight = height;
+        resized();
+    }
+    if (controller.isRecordingFree())
+        loopBar.repaint();
+    if (const auto free = controller.isTempoFree(); free != tempoShownFree)
+    {
+        tempoShownFree = free;
+        bpmLabel.setText(free ? "AUTO" : "BPM", juce::dontSendNotification);
+        bpmLabel.setColour(juce::Label::textColourId, free ? Theme::amber() : Theme::subduedText());
+        bpm.setColour(juce::Label::textColourId, free ? Theme::subduedText() : Theme::text());
+    }
     for (auto& header : headers)
         header->updateMeter();
     if (engine.isPlaying() || controller.pendingWork() > 0 || controller.isInGesture())
@@ -687,15 +705,15 @@ void ArrangementView::resized()
     place(stopButton, 40);
     place(record, 46, 14);
 
-    displayArea = row.removeFromLeft(compact ? 330 : 370);
+    displayArea = row.removeFromLeft(compact ? 338 : 378);
     row.removeFromLeft(14);
     {
         auto display = displayArea.reduced(10, 3);
         position.setBounds(display.removeFromLeft(compact ? 70 : 84));
         clock.setBounds(display.removeFromLeft(compact ? 78 : 90).translated(0, 1));
         display.removeFromLeft(14);
-        auto tempo = display.removeFromLeft(compact ? 62 : 76);
-        bpmLabel.setBounds(tempo.removeFromLeft(28));
+        auto tempo = display.removeFromLeft(compact ? 70 : 84);
+        bpmLabel.setBounds(tempo.removeFromLeft(36));
         bpm.setBounds(tempo);
         display.removeFromLeft(14);
         signature.setBounds(display.withSizeKeepingCentre(display.getWidth(), 26));
@@ -728,12 +746,31 @@ void ArrangementView::resized()
     exportRange.setVisible(exportScope == ExportScope::custom);
     if (exportRange.isVisible())
         exportRange.setBounds(area.removeFromBottom(24).withTrimmedRight(12));
+    loopBar.setVisible(loopBarHeight > 0);
+    loopBar.setBounds(area.removeFromTop(loopBarHeight));
     chordBar.setBounds(area.removeFromTop(ChordTrackBar::preferredHeight).withTrimmedRight(12));
     vertical.setBounds(area.removeFromRight(12).withTrimmedTop(TimelineComponent::rulerHeight));
     headerColumn->setBounds(area.removeFromLeft(headerWidth));
     timeline.setBounds(area);
     layoutHeaders();
     updateScrollBars();
+}
+
+void ArrangementView::previewLoop(bool shown)
+{
+    const auto& state = controller.state();
+    if (shown)
+    {
+        loopBeforePreview = std::make_tuple(state.loopEnabled, state.loopStart, state.loopEnd);
+        const auto bar = controller.grid().samplesPerBar();
+        controller.setLoop(true, static_cast<juce::int64>(std::llround(bar * 2.0)), static_cast<juce::int64>(std::llround(bar * 6.0)));
+        loopBar.cue(TimelineComponent::LoopCue::ranged, 0);
+    }
+    else
+        controller.setLoop(std::get<0>(loopBeforePreview), std::get<1>(loopBeforePreview), std::get<2>(loopBeforePreview));
+    loopBar.openNow();
+    loopBarHeight = loopBar.update();
+    resized();
 }
 
 void ArrangementView::visibilityChanged()
@@ -760,6 +797,11 @@ bool ArrangementView::performCommand(juce::CommandID id)
         case cmd::record: controller.toggleRecord(selected); return true;
         case cmd::toStart: controller.locate(0); return true;
         case cmd::loop: loop.triggerClick(); return true;
+        case cmd::loopSelection: timeline.loopSelection(); return true;
+        case cmd::loopNext: controller.shiftLoop(1); return true;
+        case cmd::loopPrevious: controller.shiftLoop(-1); return true;
+        case cmd::loopDouble: controller.scaleLoop(2.0); return true;
+        case cmd::loopHalve: controller.scaleLoop(0.5); return true;
         case cmd::metronome: metronome.triggerClick(); return true;
         case cmd::countIn: countIn.triggerClick(); return true;
         case cmd::undo: controller.undo(); return true;

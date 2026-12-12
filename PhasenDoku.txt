@@ -26,7 +26,17 @@ Phase 55 abgeschlossen – Orgel mit Stabs und Glissando
 - Grenzen: Zwischenteile ohne Kurve laufen jetzt mit langsamem Leslie (vorher schnell). Bestehende verknüpfte Orgelspuren ändern sich beim nächsten Neuerzeugen; von Hand geänderte bleiben. Die Länge des Glissandos hängt am Tempo (eine Achtel).
 - Geprüft: Build und Tests unter Linux (Noten, Längen, Register je Lautstärkestufe, 6/8). Nicht geprüft: Klang gehört, Windows-Build, Dialogtexte im laufenden Programm.
 
-Phase 56 abgeschlossen – Updates aus den Einstellungen
+Phase 56 abgeschlossen – Loop neu bedienen: frei losspielen, Loop-Spur, Loop-Leiste
+- Frei losspielen: In einem leeren Projekt ohne Klick steht statt BPM „AUTO“. REC, spielen, noch einmal REC – der Loop läuft sofort weiter; Tempo und Takte ergeben sich aus dem Gespielten, die Aufnahme wird nicht gestreckt.
+- Eigene Loop-Spur über dem Lineal: ziehen legt an, Balken ziehen verschiebt, Enden ändern die Länge, Klick schaltet an/aus, Doppelklick nimmt Songteil oder Takt, Rechtsklick zeigt den Rest. Außerhalb des Loops sind die Spuren abgedunkelt.
+- Loop-Leiste klappt unter der Werkzeugleiste auf, solange ein Loop an ist: Position, ‹ › (eine Loop-Länge weiter, auch beim Abspielen), ÷2 ×2, „zählt als N Takte“ und eine Zeile Erklärung passend zur letzten Aktion („?“ blendet sie aus).
+- Clips wiederholen: Griff unten rechts im Clip nach rechts ziehen (×N) oder Rechtsklick → Wiederholen. Der Loop wandert mit, wenn er genau über den verschobenen Clips liegt.
+- Loop, Tempo, Takte: Nur mit Audio darf der Loop das Tempo setzen; mit Akkorden, Drums oder MIDI führt das Tempo und der Loop behält seine Takte. Strg+Z verstellt den Loop nicht mehr. Neue Tasten: Umschalt+L, Alt+Pfeiltasten.
+- Grenzen: Die Tempo-Erkennung ist eine Schätzung (halbes/doppeltes Tempo per „zählt als“ korrigieren); freie Aufnahmen über zwei Minuten bleiben gewöhnliche Takes. Wiederholungen sind eigene Clips, kein verknüpftes Muster. Kein langsameres Üben im Loop.
+- Geprüft: Build und Tests unter Linux, darunter die Erkennung an erzeugten Aufnahmen und eine freie Aufnahme von REC bis Undo über ein stilles Testgerät; Vorschaubilder; Mausgesten in der Loop-Spur und am Wiederholen-Griff mit simulierten Mausereignissen.
+- Nicht geprüft: echte Gitarre über ein echtes Audiogerät, Bedienung von Hand im laufenden Programm, die Loop-Leiste während einer freien Aufnahme im Bild, Windows-Build.
+
+Phase 57 abgeschlossen – Updates aus den Einstellungen
 - Neuer Reiter „Updates“ in den Einstellungen: installierte und neueste Version, alle Änderungen seit der installierten Version (aus den Release-Notizen auf GitHub), „Update starten“ mit Fortschritt und Abbrechen.
 - Gesucht wird nur beim Öffnen der Seite oder auf Knopfdruck, nie im Hintergrund.
 - „Update starten“ lädt die passende Datei (Installer, ZIP, AppImage, tar.gz), prüft ihre Prüfsumme, beendet das Programm normal und lässt ein Hilfsskript die neue Version einspielen und neu starten.

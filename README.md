@@ -30,6 +30,9 @@ arrangement view. The interface is in German.
   with count-in, metronome, punch-in and automatic latency compensation
 - **Loop recording with takes**: every pass of the loop becomes a take; pick the best one
   per clip (or per part after a split, for comping) with a click or `[` / `]`
+- **Play first, count later**: in an empty project without click the first recording sets
+  tempo and bars; a loop lane above the ruler (drag, move, resize, double-click a song part),
+  drag a clip's corner grip to repeat it, and step the loop through a song to practise parts
 - Move, copy, trim, split, fade, multi-select, snap, undo/redo; Ctrl + mouse wheel zoom
 - Time-stretch and transpose clips with Rubber Band
 - Per-track effect chains as insert (editable later) or printed while recording
