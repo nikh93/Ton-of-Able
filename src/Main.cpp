@@ -14,7 +14,7 @@ class JamFoundryApplication final : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "JamFoundry"; }
-    const juce::String getApplicationVersion() override { return "0.1.0"; }
+    const juce::String getApplicationVersion() override { return JAMFOUNDRY_VERSION; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise(const juce::String& commandLine) override
@@ -95,8 +95,12 @@ public:
         const auto plainStart = args.isEmpty() || (args.size() == 1 && args[0].endsWithIgnoreCase(".tonproj"));
         const auto forceSetup = setupDemo || (args.size() == 1 && args[0] == "--setup");
         if (auto* c = dynamic_cast<MainComponent*>(mainWindow->getContentComponent()))
+        {
             if (forceSetup || (plainStart && c->needsSetup()))
                 c->startSetup(true);
+            else if (plainStart)
+                c->playStartIntro();
+        }
         if (commandLine.startsWith("--design-preview="))
         {
             auto folder = juce::File(commandLine.fromFirstOccurrenceOf("=", false, false).unquoted());

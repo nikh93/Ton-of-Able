@@ -58,6 +58,8 @@ public:
     [[nodiscard]] bool needsSetup();
     /** Opens the setup assistant over the window. The first run loads the clean Fender amp to measure and play with. */
     void startSetup(bool firstRun);
+    /** An ordinary start: the logo is forged in two seconds and flies to its place. */
+    void playStartIntro();
     /** --setup-preview: runs the assistant on simulated devices and writes a picture of every step
         and of the closing animation into the folder, then calls done. */
     void exportSetupPreviews(const juce::File&, std::function<void()> done);
@@ -97,7 +99,8 @@ private:
     void showAudioSettings();
     void finishSetup(bool completed);
     /** The assistant turns into the app while the logo is forged. */
-    void playIntro(const juce::Image& assistant, juce::Rectangle<int> assistantCard);
+    void playIntro(const juce::Image& assistant, juce::Rectangle<int> assistantCard,
+                   nam::ui::IntroAnimation::Style = nam::ui::IntroAnimation::Style::full);
     void showSettings(int page);
     void adoptLinkedModels();
     void chooseFfmpeg();

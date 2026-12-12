@@ -2640,7 +2640,13 @@ void MainComponent::finishSetup(bool completed)
     });
 }
 
-void MainComponent::playIntro(const juce::Image& assistant, juce::Rectangle<int> assistantCard)
+void MainComponent::playStartIntro()
+{
+    if (setupWizard == nullptr && intro == nullptr)
+        playIntro({}, {}, nam::ui::IntroAnimation::Style::quick);
+}
+
+void MainComponent::playIntro(const juce::Image& assistant, juce::Rectangle<int> assistantCard, nam::ui::IntroAnimation::Style style)
 {
     // The app as it will look, up to date and without the logo that is about to fly in.
     brandHidden = true;
@@ -2655,12 +2661,13 @@ void MainComponent::playIntro(const juce::Image& assistant, juce::Rectangle<int>
     scene.topBar = topBar;
     scene.statusBar = statusBar;
     scene.brandArea = brandArea;
-    if (view == View::rig)
+    // Only the assistant's card has something to pour into the panels.
+    if (view == View::rig && style == nam::ui::IntroAnimation::Style::full)
         for (const auto& panel : { soundBar, chainCard, ampCard, effectParameters.getBounds(), sourceCard })
             if (! panel.isEmpty())
                 scene.panels.push_back((panel.toFloat() * rigScale).toNearestInt());
 
-    intro = std::make_unique<nam::ui::IntroAnimation>(std::move(scene));
+    intro = std::make_unique<nam::ui::IntroAnimation>(std::move(scene), style);
     intro->onFinished = [this]
     {
         intro.reset();
