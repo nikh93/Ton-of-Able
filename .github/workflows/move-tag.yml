@@ -1,0 +1,52 @@
+name: Move release tag
+
+# Points an unpublished version tag (e.g. v0.4.0) at a newer commit and starts the
+# Windows and Linux release workflows for it. Refuses tags that already have a
+# release, so nothing that was published can be changed this way.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to move, e.g. v0.4.0
+        required: true
+      ref:
+        description: Branch or commit the tag should point to
+        required: true
+        default: main
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag }}
+      REF: ${{ github.event.inputs.ref }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref }}
+          fetch-depth: 0
+
+      - name: Move the tag
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$TAG' is not a version tag like v0.4.0"; exit 1
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error::$TAG already has a release; published versions are not moved"; exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -f -a "$TAG" -m "JamFoundry ${TAG#v}" HEAD
+          git push -f origin "refs/tags/$TAG"
+          echo "::notice title=$TAG::now at $(git rev-parse --short HEAD) ($REF)"
+
+      # A tag pushed with the workflow token starts no workflows, so start them here.
+      - name: Start the release builds
+        run: |
+          gh workflow run release-windows.yml --ref "${{ github.event.repository.default_branch }}" -f tag="$TAG"
+          gh workflow run release-linux.yml --ref "${{ github.event.repository.default_branch }}" -f tag="$TAG"
