@@ -17,6 +17,9 @@ namespace nam::ui
     into the panels of the app, which fill with the real interface. Then the
     logo flies to its place in the top bar and the overlay is gone.
 
+    The forging and the flight play at playbackRate; the blow itself (flash, jolt,
+    shock wave, sparks) keeps its real speed.
+
     Everything is drawn from two snapshots, so it runs smoothly whatever the
     app is doing underneath. A click or a key skips to the end.
 */
@@ -40,8 +43,10 @@ public:
     /** The logo has landed: remove the overlay and show the app's own logo. */
     std::function<void()> onFinished;
 
+    /** Length of the timeline in seconds; it plays at playbackRate, so it lasts duration / playbackRate. */
     static constexpr double duration = 3.75;
-    /** Freezes the animation at a time in seconds (for previews). */
+    static constexpr double playbackRate = 0.5;
+    /** Freezes the animation at a time in seconds of the timeline (for previews). */
     void showTime(double seconds);
 
     void paint(juce::Graphics&) override;
@@ -51,8 +56,12 @@ public:
 private:
     struct Spark
     {
+        enum class Kind { scale, ember, landing };
+        Kind kind;       // glowing scale thrown from the anvil, an ember that drifts, the small burst in the top bar
         float angle, speed, life, size, delay;
-        bool landing; // the small burst when the logo reaches the top bar
+        float drag;      // air resistance: the small ones stop sooner
+        float phase;     // of its flicker
+        bool bursts;     // breaks into a small star when it dies
     };
 
     void tick();

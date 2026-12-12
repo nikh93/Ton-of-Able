@@ -11,7 +11,7 @@ namespace
 {
 using Theme = AmberTheme;
 
-// The timeline, in seconds.
+// The timeline, in seconds at playbackRate 1. What follows the blow runs in real seconds instead.
 constexpr double outlineStart = 0.25, outlineTime = 0.95;
 constexpr double barsStart = 0.75, barStagger = 0.07, barTime = 0.38;
 constexpr double anvilStart = 1.0, anvilTime = 0.58;
@@ -46,19 +46,30 @@ IntroAnimation::IntroAnimation(Scene sceneToPlay) : scene(std::move(sceneToPlay)
 {
     setOpaque(true);
     setWantsKeyboardFocus(true);
-    // The same sparks every time: a fan upwards from the anvil, a few all round.
+    // The same sparks every time. Scale bursts out sideways from under the hammer, low over the
+    // anvil: many slow pieces, a few very fast ones, and the small ones burn out first.
     juce::Random random(20261211);
-    for (int index = 0; index < 150; ++index)
+    constexpr auto pi = juce::MathConstants<float>::pi;
+    for (int index = 0; index < 260; ++index)
     {
-        const auto upward = index % 5 != 0;
-        sparks.push_back({ upward ? juce::jmap(random.nextFloat(), -2.75f, -0.4f) : random.nextFloat() * juce::MathConstants<float>::twoPi,
-                           juce::jmap(std::pow(random.nextFloat(), 1.6f), 190.0f, 1050.0f),
-                           juce::jmap(random.nextFloat(), 0.45f, 1.35f), juce::jmap(random.nextFloat(), 1.2f, 2.8f),
-                           random.nextFloat() * 0.07f, false });
+        const auto falling = index % 9 == 0; // drops over the anvil's edge
+        const auto elevation = falling ? -random.nextFloat() * 0.3f : std::pow(random.nextFloat(), 1.7f) * 1.3f;
+        const auto swiftness = std::pow(random.nextFloat(), 2.2f);
+        const auto size = juce::jmap(random.nextFloat(), 0.8f, 2.1f) * (1.0f - 0.35f * swiftness);
+        sparks.push_back({ Spark::Kind::scale, random.nextBool() ? -elevation : elevation - pi,
+                           juce::jmap(swiftness, 240.0f, 1750.0f), juce::jmap(random.nextFloat(), 0.22f, 0.6f) + 0.22f * size,
+                           size, random.nextFloat() * 0.045f, juce::jmap(random.nextFloat(), 1.7f, 3.3f),
+                           random.nextFloat() * 2.0f * pi, index % 7 == 0 });
     }
+    // Embers that rise a little, drift and take their time to go out.
+    for (int index = 0; index < 22; ++index)
+        sparks.push_back({ Spark::Kind::ember, juce::jmap(random.nextFloat(), -2.7f, -0.45f), juce::jmap(random.nextFloat(), 90.0f, 420.0f),
+                           juce::jmap(random.nextFloat(), 1.1f, 2.3f), juce::jmap(random.nextFloat(), 1.3f, 2.3f), random.nextFloat() * 0.08f,
+                           juce::jmap(random.nextFloat(), 3.0f, 4.5f), random.nextFloat() * 2.0f * pi, false });
     for (int index = 0; index < 26; ++index)
-        sparks.push_back({ random.nextFloat() * juce::MathConstants<float>::twoPi, juce::jmap(random.nextFloat(), 60.0f, 260.0f),
-                           juce::jmap(random.nextFloat(), 0.25f, 0.6f), juce::jmap(random.nextFloat(), 0.9f, 1.7f), random.nextFloat() * 0.04f, true });
+        sparks.push_back({ Spark::Kind::landing, random.nextFloat() * 2.0f * pi, juce::jmap(random.nextFloat(), 80.0f, 340.0f),
+                           juce::jmap(random.nextFloat(), 0.2f, 0.5f), juce::jmap(random.nextFloat(), 0.8f, 1.5f), random.nextFloat() * 0.03f,
+                           2.6f, random.nextFloat() * 2.0f * pi, false });
     frames = std::make_unique<juce::VBlankAttachment>(this, [this] { tick(); });
 }
 
@@ -78,7 +89,7 @@ void IntroAnimation::skip()
     // Straight to the landing, so the logo still arrives in its place.
     const auto clock = juce::Time::getMillisecondCounterHiRes() / 1000.0;
     if (now < flightStart)
-        startedAt = clock - flightStart;
+        startedAt = clock - flightStart / playbackRate;
 }
 
 void IntroAnimation::tick()
@@ -88,7 +99,7 @@ void IntroAnimation::tick()
     const auto clock = juce::Time::getMillisecondCounterHiRes() / 1000.0;
     if (startedAt < 0.0)
         startedAt = clock; // the clock starts with the first frame, not with the snapshots
-    now = clock - startedAt;
+    now = (clock - startedAt) * playbackRate;
     if (now >= duration)
     {
         finished = true;
@@ -195,33 +206,77 @@ void IntroAnimation::paintSparks(juce::Graphics& g, double t, juce::Point<float>
     const auto base = atLanding ? landing - 0.03 : strike;
     if (t < base)
         return;
-    constexpr float gravity = 1150.0f;
+    // Sparks fall as fast as sparks fall, however slowly the rest plays.
+    const auto since = static_cast<float>((t - base) / playbackRate);
+    constexpr float gravity = 980.0f, exposure = 0.028f, starTime = 0.2f;
     const auto scale = atLanding ? 1.0f : juce::jmax(0.7f, static_cast<float>(getHeight()) / 900.0f);
+    // From white heat through yellow and orange to a dying red.
+    const auto glow = [](float cooled)
+    {
+        const juce::Colour white(0xfffffbe8), yellow(0xffffd76a), orange(0xffff8a2a), red(0xffc4321a);
+        return cooled < 0.15f ? white
+             : cooled < 0.4f ? white.interpolatedWith(yellow, (cooled - 0.15f) / 0.25f)
+             : cooled < 0.72f ? yellow.interpolatedWith(orange, (cooled - 0.4f) / 0.32f)
+                              : orange.interpolatedWith(red, (cooled - 0.72f) / 0.28f);
+    };
     for (const auto& spark : sparks)
     {
-        if (spark.landing != atLanding)
+        if ((spark.kind == Spark::Kind::landing) != atLanding)
             continue;
-        const auto age = static_cast<float>(t - base) - spark.delay;
-        if (age <= 0.0f || age >= spark.life)
+        const auto age = since - spark.delay;
+        if (age <= 0.0f || age >= spark.life + (spark.bursts ? starTime : 0.0f))
             continue;
+        const auto ember = spark.kind == Spark::Kind::ember;
+        const auto weight = ember ? 0.2f : 1.0f;
         const auto position = [&](float time)
         {
-            // Air slows a spark down, gravity pulls it into an arc.
-            const auto travel = spark.speed * scale * (1.0f - std::exp(-2.4f * time)) / 2.4f;
-            return origin + juce::Point<float>(std::cos(spark.angle) * travel, std::sin(spark.angle) * travel + 0.5f * gravity * scale * time * time * 0.45f);
+            // Thrown, slowed by the air, pulled down into an arc.
+            const auto slowed = (1.0f - std::exp(-spark.drag * time)) / spark.drag;
+            auto point = origin + juce::Point<float>(std::cos(spark.angle) * spark.speed * scale * slowed,
+                                                     std::sin(spark.angle) * spark.speed * scale * slowed
+                                                         + gravity * weight * scale * (time - slowed) / spark.drag);
+            if (ember)
+                point.x += std::sin(time * 4.0f + spark.phase) * 7.0f * scale * juce::jmin(1.0f, time);
+            return point;
         };
+        if (age >= spark.life)
+        {
+            // It breaks apart: a small star of fragments, gone at once.
+            const auto starAge = age - spark.life;
+            const auto centre = position(spark.life);
+            const auto fade = 1.0f - starAge / starTime;
+            for (int ray = 0; ray < 3; ++ray)
+            {
+                const auto direction = spark.phase * (1.0f + 0.37f * static_cast<float>(ray)) + static_cast<float>(ray) * 2.3f;
+                const auto reach = [&](float time) { return 16.0f * scale * (1.0f - std::exp(-9.0f * juce::jmax(0.0f, time))) * (0.45f + 0.4f * static_cast<float>(ray)); };
+                const auto along = juce::Point<float>(std::cos(direction), std::sin(direction));
+                const auto drop = juce::Point<float>(0.0f, 0.5f * gravity * scale * starAge * starAge);
+                g.setColour(juce::Colour(0xffffe7a0).withAlpha(fade * fade));
+                g.drawLine(juce::Line<float>(centre + along * reach(starAge - 0.03f) + drop, centre + along * reach(starAge) + drop), spark.size * 0.55f);
+            }
+            continue;
+        }
         const auto fraction = age / spark.life;
+        const auto flicker = ember ? 0.6f + 0.4f * std::sin(age * 23.0f + spark.phase) * std::sin(age * 7.3f + spark.phase * 2.0f)
+                                   : 0.85f + 0.15f * std::sin(age * 55.0f + spark.phase);
+        const auto alpha = juce::jlimit(0.0f, 1.0f, (1.0f - fraction * fraction * fraction) * flicker);
+        const auto colour = glow(ember ? 0.35f + 0.65f * fraction : fraction);
         const auto head = position(age);
-        const auto tail = position(juce::jmax(0.0f, age - 0.035f));
-        // White-hot, then yellow, orange and a dying red.
-        const auto colour = fraction < 0.2f ? juce::Colour(0xfffff3c9)
-                          : fraction < 0.55f ? juce::Colour(0xffffb03b).interpolatedWith(juce::Colour(0xfffff3c9), 1.0f - (fraction - 0.2f) / 0.35f)
-                                             : juce::Colour(0xffe4572b).interpolatedWith(juce::Colour(0xffffb03b), 1.0f - (fraction - 0.55f) / 0.45f);
-        const auto alpha = 1.0f - fraction * fraction;
-        g.setColour(colour.withAlpha(0.25f * alpha));
-        g.drawLine(juce::Line<float>(tail, head), spark.size * 3.2f);
-        g.setColour(colour.withAlpha(alpha));
-        g.drawLine(juce::Line<float>(tail, head), spark.size);
+        const auto tail = position(juce::jmax(0.0f, age - exposure));
+        // The halo of its light, then the streak the eye sees: thin and dim behind, bright in front.
+        g.setColour(colour.withAlpha(0.16f * alpha));
+        g.drawLine(juce::Line<float>(tail, head), spark.size * 4.5f);
+        auto from = tail;
+        for (int part = 1; part <= 3; ++part)
+        {
+            const auto to = position(juce::jmax(0.0f, age - exposure * (1.0f - static_cast<float>(part) / 3.0f)));
+            g.setColour(colour.withAlpha(alpha * (part == 1 ? 0.25f : part == 2 ? 0.6f : 1.0f)));
+            g.drawLine(juce::Line<float>(from, to), spark.size * (0.4f + 0.2f * static_cast<float>(part)));
+            from = to;
+        }
+        const auto core = spark.size * (ember ? 1.5f : 1.2f);
+        g.setColour(colour.interpolatedWith(juce::Colours::white, 0.5f * (1.0f - fraction)).withAlpha(alpha));
+        g.fillEllipse(juce::Rectangle<float>(core, core).withCentre(head));
     }
 }
 
@@ -231,12 +286,13 @@ void IntroAnimation::paintLogo(juce::Graphics& g, double t) const
     const auto flight = easeInOut(unit(t, flightStart, flightTime));
 
     // The stage darkens around the forge and lights up again as the logo leaves.
-    const auto dim = smooth(unit(t, 0.05, 0.55)) * (1.0f - smooth(unit(t, flightStart - 0.15, 0.7)));
+    // The app stays in the half-dark behind it until then.
+    const auto dim = smooth(unit(t, 0.05, 0.55)) * (1.0f - smooth(unit(t, flightStart + 0.05, flightTime * 0.85)));
     const auto stage = juce::Point<float>(bounds.getCentreX(), bounds.getHeight() * 0.43f);
     if (dim > 0.0f)
     {
-        juce::ColourGradient shade(juce::Colour(0xff0a0807).withAlpha(0.86f * dim), stage.x, stage.y,
-                                   juce::Colour(0xff0a0807).withAlpha(0.42f * dim), stage.x, stage.y + bounds.getWidth() * 0.62f, true);
+        juce::ColourGradient shade(juce::Colour(0xff0a0807).withAlpha(0.9f * dim), stage.x, stage.y,
+                                   juce::Colour(0xff0a0807).withAlpha(0.72f * dim), stage.x, stage.y + bounds.getWidth() * 0.62f, true);
         g.setGradientFill(shade);
         g.fillRect(bounds);
     }
@@ -252,9 +308,11 @@ void IntroAnimation::paintLogo(juce::Graphics& g, double t) const
     const auto homeWord = BrandLogo::wordmarkBounds(scene.brandArea);
 
     // The blow: everything is white-hot for a moment and jolts.
+    // The blow keeps its real speed (sinceBlow); the metal cools with the timeline (sinceStrike).
     const auto sinceStrike = static_cast<float>(t - strike);
+    const auto sinceBlow = static_cast<float>((t - strike) / playbackRate);
     const auto struck = sinceStrike >= 0.0f;
-    const auto jolt = struck ? std::exp(-sinceStrike * 9.0f) : 0.0f;
+    const auto jolt = struck ? std::exp(-sinceBlow * 9.0f) : 0.0f;
     auto mark = between(bigMark, homeMark, flight);
     mark = mark.withSizeKeepingCentre(mark.getWidth() * (1.0f + 0.07f * jolt), mark.getHeight() * (1.0f + 0.07f * jolt));
 
@@ -265,7 +323,7 @@ void IntroAnimation::paintLogo(juce::Graphics& g, double t) const
     // Molten while it fills, white at the blow, cold on arrival.
     const auto molten = 0.4f * smooth(unit(t, anvilStart, anvilTime));
     pose.heat = (struck ? juce::jmax(molten * std::exp(-sinceStrike * 1.3f), std::exp(-sinceStrike * 2.6f)) : molten) * (1.0f - flight);
-    const auto lively = BrandLogo::livelyBars(t * 1.5, struck ? 1.6f * std::exp(-sinceStrike * 1.5f) * (1.0f - flight) : 0.0f);
+    const auto lively = BrandLogo::livelyBars(t / playbackRate * 1.5, struck ? 1.6f * std::exp(-sinceStrike * 1.5f) * (1.0f - flight) : 0.0f);
     for (int index = 0; index < BrandLogo::barCount; ++index)
     {
         const auto raw = unit(t, barsStart + barStagger * index, barTime);
@@ -276,7 +334,7 @@ void IntroAnimation::paintLogo(juce::Graphics& g, double t) const
     if (struck)
     {
         // A flash, then two rings that run to the edges of the window.
-        const auto flash = juce::jmax(0.0f, 1.0f - sinceStrike / 0.2f);
+        const auto flash = juce::jmax(0.0f, 1.0f - sinceBlow / 0.2f);
         if (flash > 0.0f)
         {
             juce::ColourGradient light(juce::Colour(0xfffff3c9).withAlpha(0.5f * flash), origin.x, origin.y,
@@ -286,7 +344,7 @@ void IntroAnimation::paintLogo(juce::Graphics& g, double t) const
         }
         for (int ring = 0; ring < 2; ++ring)
         {
-            const auto progress = unit(t, strike + 0.11 * ring, 1.0 + 0.2 * ring);
+            const auto progress = unit(sinceBlow, 0.11 * ring, 1.0 + 0.2 * ring);
             if (progress <= 0.0f || progress >= 1.0f)
                 continue;
             const auto radius = easeOut(progress) * juce::jmax(bounds.getWidth(), bounds.getHeight()) * 0.78f;
