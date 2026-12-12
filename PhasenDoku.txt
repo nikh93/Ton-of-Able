@@ -17,3 +17,11 @@ Phase 54 abgeschlossen – Umzug in ein sauberes Projekt „JamFoundry“
 - Die Übernahme des früheren Programmnamens entfällt: Einstellungen und Dokumente liegen nur noch unter „JamFoundry“, Projektdateien mit dem alten Typ öffnen nicht mehr.
 - Unverändert: Programmverhalten und Projektformat.
 - Geprüft: Build und Tests, Start mit Laden der Plugins. Nicht geprüft: Linux-Build, Installer.
+
+Phase 55 abgeschlossen – Orgel mit Stabs und Glissando
+- Die erzeugte Orgelstimme spielt nicht mehr nur liegende Akkorde: Die Dynamikkurve wählt je Takt zwischen Pause, liegenden Akkorden (leise), rhythmischen Stabs (mittel) und voller Orgel mit schnellem Leslie (laut).
+- Stabs: kurze Akkorde im vollen Register, erst sparsam neben den Schlägen, dann dichter im 3-3-2; am Ende einer Phrase ein Nachdrücker. Ganz oben wird der liegende Akkord im Takt neu angeschlagen.
+- Vor einem vollen Teil läuft auf der letzten Achtel ein Glissando über die weißen Tasten in den neuen Akkord – auch aus einer Pause heraus (etwa nach einer leisen Bridge).
+- Ohne Dynamikkurve gilt die Art des Teils: erste Strophe liegend, spätere Strophen und Zwischenteile Stabs, Refrain voll; das Glissando führt in den Refrain.
+- Grenzen: Zwischenteile ohne Kurve laufen jetzt mit langsamem Leslie (vorher schnell). Bestehende verknüpfte Orgelspuren ändern sich beim nächsten Neuerzeugen; von Hand geänderte bleiben. Die Länge des Glissandos hängt am Tempo (eine Achtel).
+- Geprüft: Build und Tests unter Linux (Noten, Längen, Register je Lautstärkestufe, 6/8). Nicht geprüft: Klang gehört, Windows-Build, Dialogtexte im laufenden Programm.
