@@ -51,7 +51,7 @@ juce::String machineDetails()
 juce::String megabytes(juce::int64 bytes)
 {
     if (bytes < 1024 * 1024)
-        return juce::String(juce::jmax<juce::int64>(1, bytes / 1024)) + " KB";
+        return juce::String(bytes / 1024 + 1) + " KB";
     return juce::String(static_cast<double>(bytes) / (1024.0 * 1024.0), 1).replaceCharacter('.', ',') + " MB";
 }
 }
