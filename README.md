@@ -7,6 +7,29 @@ A guitar amp modeler and multitrack recorder for Windows 10/11 and Linux: play l
 effects and VST3 plugins, and record, edit and mix whole songs in an
 arrangement view. The interface is in German.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/rig.png" width="900" alt="Live rig: the signal chain as one row of blocks, the amp card with the picture of the selected amp, and the drive pedal">
+  <br><em>Live rig: the whole signal chain in one row, the selected amp with its picture, drive pedal</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/arrangement.png" width="900" alt="Arrangement view with song parts, chords, drums, bass, two rhythm guitars and organ">
+  <br><em>Arrangement: a generated rock song with song parts, chords, drums, bass, doubled guitars and organ</em>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/jam-track.png" alt="Jam-Track dialog"><br><em>One dialog for a chord progression, drums or the whole band</em></td>
+    <td width="50%"><img src="docs/screenshots/song-parts.png" alt="Song parts and chord editor"><br><em>Song parts and chords, with a library of progressions</em></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/drum-machine.png" alt="Drum machine step sequencer"><br><em>Drum machine with sampled acoustic kits</em></td>
+    <td width="50%"><img src="docs/screenshots/organ.png" alt="Hammond organ drawbar editor"><br><em>Tonewheel organ: drawbars for verse and chorus, Leslie, overdrive</em></td>
+  </tr>
+</table>
+
 ## Features
 
 **Live rig**
@@ -21,8 +44,12 @@ arrangement view. The interface is in German.
   (with levels) — e.g. guitar → audio-to-MIDI VST3 (TONIQ, MIDI Guitar, Transkr, MiGiC) → Vital,
   parallel effects, synth only. MIDI keyboards and virtual MIDI ports play along. Track effect
   chains in the arrangement use the same editor. A plugin manager imports single `.vst3` files,
-  adds search folders, hides plugins and lists the ones that failed to load. Bundled: the **Ton Tuner** tuner plugin (VST3, also for other hosts), BYOD, Valhalla Supermassive, Freq Echo and Space Modulator, Dragonfly Hall/Room/Plate Reverb and Early Reflections
+  adds search folders, hides plugins and lists the ones that failed to load. Bundled: the **Ton Tuner** tuner plugin (VST3, also for other hosts), BYOD, Valhalla Supermassive, Freq Echo and Space Modulator, Dragonfly Hall/Room/Plate Reverb and Early Reflections, and the official **TONE3000** NAM plugin (A2 captures straight from the TONE3000 library)
 - Presets with A/B, complete rigs
+- Optional **picture of the selected amp**: the small picture beside AMP unfolds into the amp card
+  and the controls rearrange around it. Pictures come from the amps' public TONE3000 pages, are
+  fetched once at start and kept on the computer; an amp without a picture is remembered and only
+  looked up again on request (Einstellungen → Amp-Bilder). A right-click sets an own picture
 - ASIO first, WASAPI exclusive as fallback; meters, latency and CPU diagnostics
 
 **Arrangement (multitrack)**
@@ -30,6 +57,9 @@ arrangement view. The interface is in German.
   with count-in, metronome, punch-in and automatic latency compensation
 - **Loop recording with takes**: every pass of the loop becomes a take; pick the best one
   per clip (or per part after a split, for comping) with a click or `[` / `]`
+- **Play first, count later**: in an empty project without click the first recording sets
+  tempo and bars; a loop lane above the ruler (drag, move, resize, double-click a song part),
+  drag a clip's corner grip to repeat it, and step the loop through a song to practise parts
 - Move, copy, trim, split, fade, multi-select, snap, undo/redo; Ctrl + mouse wheel zoom
 - Time-stretch and transpose clips with Rubber Band
 - Per-track effect chains as insert (editable later) or printed while recording
@@ -70,9 +100,16 @@ release runs without installing.
 
 The installer is not code-signed: at the SmartScreen warning choose *More info* → *Run anyway*.
 
+**Updates:** *Settings → Updates* asks GitHub for a newer release when the page is opened, lists
+the changes since the installed version and installs it with one click: the app downloads the
+file for the way it was installed (installer, portable ZIP, AppImage or tar.gz), checks its
+SHA-256 digest, quits normally and lets a small helper put the new version in place and start it
+again. Settings, projects, the model folder, presets and plugins live outside the program folder
+and stay as they are.
+
 **Linux (x86_64):** download `JamFoundry-<version>-x86_64.AppImage` (or the `.tar.gz`), make it
-executable and start it. Audio runs through ALSA or JACK (PipeWire works). BYOD and Dragonfly
-Reverb ship as Linux plugins; Valhalla Supermassive and other Windows VST3 plugins run through
+executable and start it. Audio runs through ALSA or JACK (PipeWire works). BYOD, Dragonfly
+Reverb and TONE3000 ship as Linux plugins; Valhalla Supermassive and other Windows VST3 plugins run through
 the bundled [yabridge](https://github.com/robbert-vdh/yabridge) once Wine (Staging) is installed.
 See [packaging/LIESMICH-Linux.txt](packaging/LIESMICH-Linux.txt).
 
@@ -121,22 +158,35 @@ On Linux (Ubuntu 22.04 or newer):
 
 ```sh
 sudo apt install ninja-build libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev \
-  libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libgl1-mesa-dev
+  libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libgl1-mesa-dev \
+  libcurl4-openssl-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
+
+libcurl is only needed for its headers: the app opens it at run time, for the update check and
+the amp pictures.
+
+Amp pictures need no key for amps with a known TONE3000 page (all bundled ones that have a
+picture there). Searching TONE3000 for other models goes through its API and needs an app key from
+a TONE3000 account: configure with `-DJAMFOUNDRY_TONE3000_CLIENT_ID=<publishable key>` or set the
+environment variable of the same name; the settings then offer the one-time sign-in.
 
 Every push runs [.github/workflows/release-windows.yml](.github/workflows/release-windows.yml):
 it builds with MSVC, runs the tests and packs the portable ZIP and the Inno Setup installer
 ([packaging/installer](packaging/installer)) as workflow artifacts. Publishing a GitHub release
 for a tag such as `v0.2.0` attaches both to the release.
 [.github/workflows/release-linux.yml](.github/workflows/release-linux.yml) does the same for Linux
-(AppImage and tar.gz, with BYOD, Dragonfly, yabridge and Supermassive).
+(AppImage and tar.gz, with BYOD, Dragonfly, TONE3000, yabridge and Supermassive).
+The in-app update reads the release notes (`packaging/release-notes-<tag>.md`): it shows the
+section under a heading such as `## New in 0.5.0`, or the whole text when there is none, and it
+finds the downloads by their names (`-setup.exe`, `-win64.zip`, `x86_64.AppImage`,
+`linux-x86_64.tar.gz`), so keep those suffixes.
 
 ## Licences
 
 JamFoundry links the Rubber Band Library and the sound core of the setBfree tonewheel organ
-(both GPL-2.0-or-later), so builds are distributed under the GPL. Further components: JUCE, NeuralAmpModelerCore (MIT), FFmpeg (LGPL build), BYOD
+(both GPL-2.0-or-later), so builds are distributed under the GPL. Further components: JUCE, NeuralAmpModelerCore (MIT), FFmpeg (LGPL build), the TONE3000 plugin (MIT), BYOD
 and Valhalla Supermassive (see `licenses` in the package). The NAM_models captures are GPL-3.0.
 The TONE3000 models and IRs are bundled for personal use only; check each tone's licence before
 publishing builds — see [resources/defaults/README.md](resources/defaults/README.md).

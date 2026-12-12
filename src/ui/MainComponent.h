@@ -32,8 +32,12 @@
 #include "daw/Synth.h"
 #include "ui/shortcuts/Shortcuts.h"
 #include "ui/rig/SignalChainStrip.h"
+#include "ui/rig/AmpImagePanel.h"
+#include "library/AmpImageStore.h"
+#include "library/AmpImageFetcher.h"
 #include "ui/onboarding/SetupWizard.h"
 #include "ui/onboarding/IntroAnimation.h"
+#include "update/Updater.h"
 
 class MainComponent final : public juce::Component, public juce::FileDragAndDropTarget, public juce::ApplicationCommandTarget,
                             private juce::Timer, private juce::ChangeListener
@@ -58,6 +62,8 @@ public:
     [[nodiscard]] bool needsSetup();
     /** Opens the setup assistant over the window. The first run loads the clean Fender amp to measure and play with. */
     void startSetup(bool firstRun);
+    /** An ordinary start: the logo is forged in two seconds and flies to its place. */
+    void playStartIntro();
     /** --setup-preview: runs the assistant on simulated devices and writes a picture of every step
         and of the closing animation into the folder, then calls done. */
     void exportSetupPreviews(const juce::File&, std::function<void()> done);
@@ -97,7 +103,8 @@ private:
     void showAudioSettings();
     void finishSetup(bool completed);
     /** The assistant turns into the app while the logo is forged. */
-    void playIntro(const juce::Image& assistant, juce::Rectangle<int> assistantCard);
+    void playIntro(const juce::Image& assistant, juce::Rectangle<int> assistantCard,
+                   nam::ui::IntroAnimation::Style = nam::ui::IntroAnimation::Style::full);
     void showSettings(int page);
     void adoptLinkedModels();
     void chooseFfmpeg();
@@ -107,6 +114,38 @@ private:
     /** Lays out the live rig below the top bar: sound bar, signal chain, amp, source, effects.
         The area is in the rig's own (unscaled) coordinates, see rigScale. */
     void layoutRig(juce::Rectangle<int> area);
+
+    // The amp's picture (from TONE3000, or chosen by hand), folded out of the amp card.
+    struct AmpIdentity { juce::String key, name, pageUrl; };
+    /** Positions of everything on the amp card, with the picture folded or open. */
+    struct AmpCardLayout
+    {
+        juce::Rectangle<float> picture, caption, amp, arrow, configuration, cabinet, inputMeter, outputMeter;
+        std::array<juce::Rectangle<float>, 5> knobs; // INPUT, BASS, MID, TREBLE, OUTPUT
+        std::vector<juce::Line<float>> dividers;
+        bool stacked = false;                        // the knobs sit in two rows
+    };
+    [[nodiscard]] static AmpCardLayout ampCardLayout(juce::Rectangle<int> card, bool pictureOpen);
+    /** Places the amp card's controls between the folded and the open layout (ampImageReveal). */
+    void layoutAmpCard();
+    void setAmpImageShown(bool shown, bool animate = true);
+    void animateAmpImage();
+    [[nodiscard]] AmpIdentity ampIdentityFor(const juce::File& namFile) const;
+    [[nodiscard]] AmpIdentity currentAmpIdentity() const;
+    [[nodiscard]] std::vector<AmpIdentity> allAmpIdentities() const;
+    /** Queues a lookup for every amp that has neither a picture nor a "not found". */
+    void startAmpImageLookup(bool evenIfSwitchedOff = false);
+    void retryAmpImages();
+    void handleAmpImageResult(const AmpImageFetcher::Result&);
+    /** Shows the current amp's picture, or why there is none. */
+    void refreshAmpImage();
+    void showAmpImageMenu();
+    void chooseAmpImage();
+    [[nodiscard]] juce::String ampImageSummary() const;
+    [[nodiscard]] juce::File tone3000SessionFile();
+    void setTone3000Session(const tone3000::Session&);
+    void connectTone3000();
+    void tone3000SignInChanged();
     void configureArrangement();
     /** Main views, chosen with the tabs in the header. */
     enum class View { rig, arrangement, library };
@@ -227,17 +266,35 @@ private:
         [this] { return audioEngine.performanceSnapshot(); },
         [this] { return audioEngine.recentLogEntries(); }
     };
+    // Before the settings window, whose update page listens to it.
+    std::unique_ptr<update::Updater> updater;
     std::unique_ptr<juce::DocumentWindow> settingsWindow;
     std::shared_ptr<juce::FileChooser> namChooser;
     std::shared_ptr<juce::FileChooser> irChooser;
     nam::ui::StudioLookAndFeel lookAndFeel;
     // Painted surfaces of the current layout (empty while their view is hidden).
     juce::Rectangle<int> topBar, statusBar, soundBar, chainCard, ampCard, sourceCard;
-    juce::Rectangle<int> brandArea, selectorArrow;
+    juce::Rectangle<int> brandArea, selectorArrow, ampCaption;
     /** On large windows the whole rig is drawn enlarged instead of leaving empty margins. */
     float rigScale = 1.0f;
-    std::vector<int> knobDividers;      // x positions between INPUT | tone | OUTPUT
-    juce::Rectangle<int> knobZone;
+    struct AmpDivider { juce::Line<float> line; float alpha; };
+    std::vector<AmpDivider> ampDividers; // between INPUT | tone | OUTPUT, or between the two rows of knobs
+    float ampCaptionAlpha = 1.0f;        // the caption fades while the picture unfolds past it
+    AmpImageStore ampImages { audioEngine.appSettings().settingsFile().getSiblingFile("amp-images") };
+    AmpImageFetcher ampImageFetcher;
+    Tone3000SignIn tone3000SignIn;
+    tone3000::Session tone3000Session;
+    std::unique_ptr<juce::AlertWindow> tone3000Prompt;
+    nam::ui::AmpImagePanel ampImagePanel;
+    juce::String shownAmpImageState;     // what the panel currently shows: amp key and lookup state
+    juce::StringArray ampImagesUnreachable; // lookups that failed for lack of a connection in this session
+    bool ampImagesAuto = true;           // look up missing pictures on start
+    bool ampImageShown = false;          // unfolded
+    float ampImageReveal = 0.0f, ampImageVelocity = 0.0f;
+    bool ampImageAnimating = false;
+    double ampImageLastFrame = 0.0;
+    std::shared_ptr<juce::FileChooser> ampImageChooser;
+    juce::VBlankAttachment ampImageFrames { this, [this] { animateAmpImage(); } };
     juce::String chainHint;
     juce::TextButton chainHelp { "?" }; // the chain's gestures as a tooltip instead of a permanent line
     juce::StringArray curatedAmpIds;

@@ -50,6 +50,7 @@ bool RigLibrary::load(const juce::File& catalog, const juce::File& resourcesRoot
                 return fail(prefix + "embeddedEffects labels must be nonempty strings");
             entry.embeddedEffects.add(label.toString());
         }
+        entry.source = object->getProperty("source").toString();
         if (entry.ampRelativePath.isEmpty()) return fail(prefix + "ampFile is required");
         if (entry.routing == "full-rig")
         {

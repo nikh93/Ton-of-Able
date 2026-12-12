@@ -764,9 +764,49 @@ std::vector<int> closeVoicing(const std::vector<int>& classes, const std::vector
     return best;
 }
 
+// Where the level of a bar (SongForm::steadyLevel) changes what the hand plays. Without dynamics
+// the kind of part says it: a first verse lies, later verses and driven parts stab, the chorus is full.
+constexpr double organStabsFrom = 0.5;    // from here: the full registration, short chords in a rhythm
+constexpr double organBusyFrom = 0.64;    // from here: the stabs get denser
+constexpr double organFullFrom = 0.78;    // from here: chords held with the octave on top, the speaker fast
+constexpr double organPushFrom = 0.9;     // from here: the held chord is struck again within the bar
+constexpr double organStabLength = 0.3;   // quarters
+constexpr double glissandoQuarters = 0.5; // the palm runs up the keys over the last eighth before a full part
+constexpr int glissandoKeys = 7;
+
+/** The eighths of a bar on which the organ strikes, bit n = the n-th eighth: stabs below
+    organFullFrom, above it the held chord struck again. Two bars make a phrase (answer: the second). */
+juce::uint64 organSteps(double level, int eighths, const std::vector<int>& accents, bool answer, bool variation)
+{
+    const auto bits = [](std::initializer_list<int> steps)
+    {
+        juce::uint64 mask = 0;
+        for (const auto step : steps)
+            mask |= juce::uint64 { 1 } << step;
+        return mask;
+    };
+    const auto full = level >= organFullFrom;
+    if (eighths != 8)
+    {
+        // Other metres: on the accents of the bar.
+        juce::uint64 mask = 0;
+        for (size_t index = 0; index < accents.size(); ++index)
+            if (full ? index == 0 || (level >= organPushFrom && index == 1) : index > 0 || level >= organBusyFrom || accents.size() == 1)
+                mask |= juce::uint64 { 1 } << accents[index];
+        return mask;
+    }
+    if (full)
+        return level >= organPushFrom ? (answer ? bits({ 0, 3, 6 }) : bits({ 0, 3 })) : (answer ? bits({ 0, 3 }) : bits({ 0 }));
+    // Off the beat while there is room, the 3-3-2 of rock when it gets busy; a phrase ends with a push.
+    const auto steps = level >= organBusyFrom ? (answer ? bits({ 0, 3, 5 }) : bits({ 0, 3, 6 })) : (answer ? bits({ 3, 5 }) : bits({ 3, 6 }));
+    return variation ? steps | bits({ 6, 7 }) : steps;
+}
+
 MidiNotes generateOrgan(const std::vector<ChordSymbol>& chords, const AccompanimentStyle& style, double quartersPerBar, double fromBar, const SongForm* form)
 {
     MidiNotes notes;
+    const auto eighths = juce::jlimit(2, 64, static_cast<int>(std::llround(quartersPerBar * 2.0)));
+    const auto accents = accentSteps(eighths);
     const auto toQuarters = [&](double bar) { return (bar - fromBar) * quartersPerBar; };
     const auto energyAt = [&](int bar)
     {
@@ -776,25 +816,45 @@ MidiNotes generateOrgan(const std::vector<ChordSymbol>& chords, const Accompanim
         return style.rhythm == 0 ? Energy::verse : style.rhythm == 2 ? Energy::chorus : energy;
     };
     const auto dynamic = form != nullptr && form->hasDynamics();
-    std::vector<int> previous;
-    auto previousEnd = -1.0e9;
+
+    // The voicings first: a glissando leads to the chord that follows.
+    std::vector<std::vector<int>> voicings(chords.size());
+    {
+        std::vector<int> previous;
+        auto previousEnd = -1.0e9;
+        for (size_t index = 0; index < chords.size(); ++index)
+        {
+            const auto chord = parse(chords[index].name);
+            if (! chord || chords[index].length <= 0.0)
+            {
+                previous.clear();
+                continue;
+            }
+            if (std::abs(chords[index].bar - previousEnd) > gridTolerance)
+                previous.clear(); // after a rest the hand starts anew
+            previousEnd = chords[index].end();
+            voicings[index] = previous = closeVoicing(organClasses(*chord), previous);
+        }
+    }
+
     auto louderBefore = false;
     auto scanned = 0;
-    for (const auto& symbol : chords)
+    for (size_t index = 0; index < chords.size(); ++index)
     {
-        const auto chord = parse(symbol.name);
-        if (! chord || symbol.length <= 0.0)
-        {
-            previous.clear();
+        const auto& symbol = chords[index];
+        const auto& voicing = voicings[index];
+        if (voicing.empty())
             continue;
-        }
-        if (std::abs(symbol.bar - previousEnd) > gridTolerance)
-            previous.clear(); // after a rest the hand starts anew
-        previousEnd = symbol.end();
-        const auto voicing = closeVoicing(organClasses(*chord), previous);
-        previous = voicing;
         const auto chordEnd = toQuarters(symbol.end());
+        // The same chord written again goes on: stabs do not mark it.
+        const auto goesOn = index > 0 && voicings[index - 1] == voicing && std::abs(chords[index - 1].end() - symbol.bar) <= gridTolerance;
         std::vector<size_t> held;
+        const auto release = [&](double at)
+        {
+            for (const auto key : held)
+                notes[key].length = std::max(0.05, std::min(notes[key].length, at - chordLift - notes[key].start));
+            held.clear();
+        };
         // The three ways the hand, the drawbars and the speaker switch go together:
         // soft: the soft registration, speaker slow; built: the full registration with the octave on top,
         // speaker still slow; full: the same, and the speaker spins up.
@@ -802,9 +862,7 @@ MidiNotes generateOrgan(const std::vector<ChordSymbol>& chords, const Accompanim
         const auto strike = [&](double position, Touch touch, double until)
         {
             const auto at = toQuarters(position);
-            for (const auto index : held)
-                notes[index].length = std::max(0.05, std::min(notes[index].length, at - chordLift - notes[index].start));
-            held.clear();
+            release(at);
             auto pitches = voicing;
             if (touch != Touch::soft)
                 pitches.push_back(voicing.front() + 12);
@@ -815,48 +873,123 @@ MidiNotes generateOrgan(const std::vector<ChordSymbol>& chords, const Accompanim
                                   touch == Touch::full ? organFastVelocity : touch == Touch::built ? organSlowVelocity : organSoftVelocity });
             }
         };
+        // A stab: the chord with the octave on top, let go at once.
+        const auto stab = [&](double position)
+        {
+            const auto at = toQuarters(position);
+            release(at);
+            auto pitches = voicing;
+            pitches.push_back(voicing.front() + 12);
+            for (const auto pitch : pitches)
+                notes.push_back({ at, std::max(0.05, std::min(organStabLength, chordEnd - chordLift - at)), pitch, organSlowVelocity });
+        };
+        // The palm glissando: white keys up to just below the top of the chord that follows.
+        const auto glissando = [&](double position, double until)
+        {
+            const auto next = index + 1 < chords.size() && ! voicings[index + 1].empty() && std::abs(chords[index + 1].bar - symbol.end()) <= gridTolerance
+                                ? voicings[index + 1].front() : voicing.front();
+            std::vector<int> keys;
+            for (int pitch = next + 11; static_cast<int>(keys.size()) < glissandoKeys; --pitch)
+                if (const auto key = pitch % 12; key == 0 || key == 2 || key == 4 || key == 5 || key == 7 || key == 9 || key == 11)
+                    keys.push_back(pitch);
+            const auto start = toQuarters(position), end = until - chordLift;
+            release(start);
+            const auto spacing = (end - start) / glissandoKeys;
+            for (int key = 0; key < glissandoKeys; ++key)
+            {
+                const auto at = start + spacing * key;
+                notes.push_back({ at, std::max(0.02, std::min(spacing * 1.5, end - at)), keys[static_cast<size_t>(glissandoKeys - 1 - key)], organFastVelocity });
+            }
+        };
         auto first = true;
         auto last = Touch::soft;
         for (auto bar = static_cast<int>(std::floor(symbol.bar + gridTolerance)); bar < symbol.end() - gridTolerance; ++bar)
         {
             const auto energy = energyAt(bar);
             const auto from = std::max(symbol.bar, static_cast<double>(bar)), to = std::min(symbol.end(), bar + 1.0);
-            auto full = energy != Energy::verse;
             // A verse that follows a louder part keeps the drawbars of that part: the song builds.
             for (; scanned < bar; ++scanned)
                 louderBefore = louderBefore || (energyAt(scanned) != Energy::verse && energyAt(scanned) != Energy::ending);
-            auto touch = full ? Touch::full : louderBefore ? Touch::built : Touch::soft;
+            auto touch = energy == Energy::chorus || energy == Energy::ending ? Touch::full
+                       : energy == Energy::drive || louderBefore ? Touch::built : Touch::soft;
+            auto level = touch == Touch::full ? 0.82 : 0.7;
+            auto rests = false;
             if (dynamic && energy != Energy::ending)
             {
-                // With dynamics the level says it: out, the soft registration, the full one, the speaker fast.
-                const auto level = form->steadyLevel(bar);
-                if (level < dynamicsSparse)
-                {
-                    for (const auto index : held)
-                        notes[index].length = std::max(0.05, std::min(notes[index].length, toQuarters(from) - chordLift - notes[index].start));
-                    held.clear();
-                    first = true;
-                    continue;
-                }
-                touch = level < 0.5 ? Touch::soft : level < 0.78 ? Touch::built : Touch::full;
-                full = touch == Touch::full;
+                // With dynamics the level says it: out, the soft registration, stabs, held and the speaker fast.
+                level = form->steadyLevel(bar);
+                rests = level < dynamicsSparse;
+                touch = level < organStabsFrom ? Touch::soft : level < organFullFrom ? Touch::built : Touch::full;
             }
-            // A verse chord is held across the bar lines; the louder parts strike every bar.
-            if (first || full || touch != last)
-                strike(from, touch, full && energy != Energy::ending ? toQuarters(to) : chordEnd);
+            const auto full = touch == Touch::full;
+            const auto variation = form != nullptr && form->variation(bar) && energy != Energy::ending;
+            // Into a part that is all out: the last beat is struck full - the rotary speaker already speeds
+            // up, as an organist switches it a beat early - and the palm runs up the keys into it.
+            const auto next = energyAt(bar + 1);
+            const auto intoFull = dynamic ? form->lift(bar) && form->steadyLevel(bar + 1) >= organFullFrom
+                                          : variation && ! full && next == Energy::chorus;
+            const auto beat = bar + 1.0 - 1.0 / quartersPerBar;
+            const auto runFrom = bar + 1.0 - glissandoQuarters / quartersPerBar;
+            const auto run = intoFull && to > bar + 1.0 - gridTolerance && runFrom > from + gridTolerance;
+            if (rests)
+            {
+                release(toQuarters(from));
+                first = true;
+                if (run)
+                    glissando(runFrom, toQuarters(to)); // out of the silence
+                continue;
+            }
+            // The last beat of a phrase is struck again where the organ is full or about to be.
+            const auto pickup = variation && (full || intoFull || (! dynamic && next == Energy::ending))
+                                && beat > from + gridTolerance && beat < to - gridTolerance;
+            const auto until = pickup ? beat : run ? runFrom : to;
+            const auto steps = organSteps(level, eighths, accents, form != nullptr && form->partBar(bar) % 2 == 1, variation);
+            auto struck = from;
+            const auto again = [&](int step, double& position)
+            {
+                position = bar + static_cast<double>(step) / eighths;
+                // (not right after a chord that starts between the steps)
+                return ((steps >> step) & 1) != 0 && position >= from - gridTolerance && position < until - gridTolerance && position >= struck + 0.75 / eighths;
+            };
+            if (touch == Touch::built && energy != Energy::ending)
+            {
+                // Stabs: a new chord is heard at once, then the rhythm of the bar.
+                release(toQuarters(from));
+                if (first && ! goesOn)
+                    stab(from);
+                else
+                    struck = -1.0e9;
+                for (int step = 0; step < eighths; ++step)
+                    if (double position = 0.0; again(step, position))
+                    {
+                        stab(position);
+                        struck = position;
+                    }
+            }
+            else
+            {
+                // A soft chord is held across the bar lines; a full one is struck every bar, and again where it pushes.
+                if (first || full || touch != last)
+                    strike(from, touch, full && energy != Energy::ending ? toQuarters(to) : chordEnd);
+                if (full && energy != Energy::ending)
+                    for (int step = 1; step < eighths; ++step)
+                        if (double position = 0.0; again(step, position))
+                        {
+                            strike(position, touch, toQuarters(to));
+                            struck = position;
+                        }
+            }
             first = false;
             last = touch;
-            if (form == nullptr || ! form->variation(bar) || energy == Energy::ending)
-                continue;
-            // The last beat of a phrase is struck again - and before a louder part the
-            // rotary speaker already speeds up, as an organist switches it a beat early.
-            const auto beat = bar + 1.0 - 1.0 / quartersPerBar;
-            // (With dynamics: only into a part that is all out.)
-            const auto intoLouder = dynamic ? form->lift(bar) && form->steadyLevel(bar + 1) >= 0.78 : energyAt(bar + 1) != Energy::verse;
-            if ((full || intoLouder) && beat > from + gridTolerance && beat < to - gridTolerance)
+            if (pickup)
             {
-                strike(beat, Touch::full, full ? toQuarters(to) : chordEnd);
+                strike(beat, Touch::full, run ? toQuarters(runFrom) : full ? toQuarters(to) : chordEnd);
                 last = Touch::full;
+            }
+            if (run)
+            {
+                glissando(runFrom, toQuarters(to));
+                first = true;
             }
         }
     }

@@ -38,6 +38,14 @@ while the repository is private. Their redistribution terms were **not**
 verified; see `resources/defaults/README.md` for authors and source pages,
 and check each tone's licence before any public release.
 
+### Amp pictures
+
+No pictures are bundled. `ampImages` in the catalogs (and `sourceUrl` of single models) only
+name the public TONE3000 page whose preview picture shows the amp; the app loads it from there
+on the user's computer and shows it with the creator's name and a link to the page. The pages
+were chosen by hand for the amp they show, not for the bundled capture, which often has another
+author.
+
 ## Bundled cabinet IRs
 
 The initial install includes three 48 kHz WAV IRs from Jester Dyne

@@ -4,6 +4,7 @@
 
 #include "daw/DawText.h"
 #include "ui/components/AmberTheme.h"
+#include "ui/components/Icons.h"
 
 namespace nam::ui
 {
@@ -79,7 +80,9 @@ TimelineComponent::Hit TimelineComponent::hitTest(juce::Point<float> point) cons
         const auto fadeInX = bounds.getX() + static_cast<float>(static_cast<double>(clip.fadeIn) / zoom);
         const auto fadeOutX = bounds.getRight() - static_cast<float>(static_cast<double>(clip.fadeOut) / zoom);
         const auto inHandleRow = point.y < bounds.getY() + fadeHandleZone;
-        if (inHandleRow && std::abs(point.x - fadeInX) < 6.0f && bounds.getWidth() > 30.0f)
+        if (currentTool == Tool::pointer && hasRepeatHandle(bounds) && repeatHandle(bounds).expanded(1.0f).contains(point))
+            hit.zone = Zone::repeat;
+        else if (inHandleRow && std::abs(point.x - fadeInX) < 6.0f && bounds.getWidth() > 30.0f)
             hit.zone = Zone::fadeIn;
         else if (inHandleRow && std::abs(point.x - fadeOutX) < 6.0f && bounds.getWidth() > 30.0f)
             hit.zone = Zone::fadeOut;
@@ -358,14 +361,6 @@ void TimelineComponent::paint(juce::Graphics& g)
         }
         paintGrid(g, lanes);
 
-        if (state.loopEnabled && state.loopEnd > state.loopStart)
-        {
-            g.setColour(Theme::amber().withAlpha(0.05f));
-            g.fillRect(juce::Rectangle<float>(sampleToX(static_cast<double>(state.loopStart)), static_cast<float>(rulerHeight),
-                                              sampleToX(static_cast<double>(state.loopEnd)) - sampleToX(static_cast<double>(state.loopStart)),
-                                              static_cast<float>(getHeight() - rulerHeight)));
-        }
-
         for (size_t index = 0; index < state.tracks.size(); ++index)
         {
             const auto top = laneTop(static_cast<int>(index));
@@ -395,6 +390,22 @@ void TimelineComponent::paint(juce::Graphics& g)
             }
         }
 
+        // The loop: what lies outside steps back, its ends run down through the tracks.
+        if (state.loopEnabled && state.hasLoop())
+        {
+            const auto x0 = sampleToX(static_cast<double>(state.loopStart));
+            const auto x1 = sampleToX(static_cast<double>(state.loopEnd));
+            const auto top = static_cast<float>(rulerHeight), height = static_cast<float>(getHeight() - rulerHeight);
+            g.setColour(juce::Colours::black.withAlpha(0.28f));
+            if (x0 > 0.0f)
+                g.fillRect(juce::Rectangle<float>(0.0f, top, x0, height));
+            if (x1 < static_cast<float>(getWidth()))
+                g.fillRect(juce::Rectangle<float>(std::max(0.0f, x1), top, static_cast<float>(getWidth()) - std::max(0.0f, x1), height));
+            g.setColour(Theme::amber().withAlpha(0.55f));
+            for (const auto x : { x0, x1 })
+                g.fillRect(juce::Rectangle<float>(std::round(x) - 0.5f, top, 1.0f, height));
+        }
+
         // Growing take while recording.
         auto& engine = controller.engine();
         if (engine.isRecording() && engine.punchInPosition() != daw::ArrangementEngine::punchAtNextBlock && engine.position() > engine.punchInPosition())
@@ -411,7 +422,8 @@ void TimelineComponent::paint(juce::Graphics& g)
                     AmberTheme::strokeRounded(g, area, 4.0f, 1.2f);
                     g.setColour(juce::Colours::white);
                     g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
-                    g.drawText("REC", area.reduced(6.0f, 2.0f).removeFromTop(14.0f), juce::Justification::topLeft);
+                    g.drawText(controller.isRecordingFree() ? text("REC · freies Tempo") : juce::String("REC"),
+                               area.reduced(6.0f, 2.0f).removeFromTop(14.0f), juce::Justification::topLeft);
                 }
         }
 
@@ -426,9 +438,13 @@ void TimelineComponent::paint(juce::Graphics& g)
             g.setFont(juce::FontOptions(16.0f, juce::Font::bold));
             g.drawText(text("Noch keine Aufnahmen"), area.removeFromTop(26), juce::Justification::centred);
             g.setFont(juce::FontOptions(14.0f));
-            g.drawFittedText(text("Spur scharf schalten (●) und REC drücken (F9) · Audio- oder Videodateien hierher ziehen · "
-                                  "+ Spur → Drum-Spur für den Drumcomputer · F1 zeigt alle Tastenkürzel"),
-                             area.reduced(40, 0), juce::Justification::centredTop, 3);
+            // Free tempo: the first thing to know is that no click and no tempo are needed.
+            g.drawFittedText((controller.isTempoFree()
+                                  ? text("REC drücken (F9) und losspielen – ohne Klick richten sich Tempo und Takte nach deinem ersten Loop.\n")
+                                  : text("Spur scharf schalten (●) und REC drücken (F9) · "))
+                                 + text("Audio- oder Videodateien hierher ziehen · "
+                                        "+ Spur → Drum-Spur für den Drumcomputer · F1 zeigt alle Tastenkürzel"),
+                             area.reduced(40, 0), juce::Justification::centredTop, 4, 1.0f);
         }
 
         if (drag == Drag::marquee)
@@ -437,6 +453,21 @@ void TimelineComponent::paint(juce::Graphics& g)
             g.fillRect(marquee);
             g.setColour(Theme::amber());
             g.drawRect(marquee, 1.0f);
+        }
+
+        // Repeating a clip: how many copies the drag makes, at the mouse.
+        if (drag == Drag::repeat && dragMoved)
+        {
+            const auto label = repeatCount > 0 ? juce::String(juce::CharPointer_UTF8("\xc3\x97")) + juce::String(repeatCount + 1)
+                                               : text("nach rechts ziehen");
+            g.setFont(juce::FontOptions(12.5f, juce::Font::bold));
+            const auto width = static_cast<float>(juce::GlyphArrangement::getStringWidthInt(g.getCurrentFont(), label)) + 14.0f;
+            const auto bubble = juce::Rectangle<float>(hoverX + 14.0f, mouseDownPosition.y - 24.0f, width, 20.0f)
+                                    .constrainedWithin(getLocalBounds().toFloat().withTrimmedTop(static_cast<float>(rulerHeight)));
+            g.setColour(Theme::amber());
+            AmberTheme::fillRounded(g, bubble, 5.0f);
+            g.setColour(Theme::onText());
+            g.drawText(label, bubble, juce::Justification::centred, false);
         }
 
         if (dropTrack > -2)
@@ -485,22 +516,8 @@ void TimelineComponent::paintRuler(juce::Graphics& g)
     auto ruler = getLocalBounds().removeFromTop(rulerHeight);
     g.setColour(juce::Colour(0xff23201c));
     g.fillRect(ruler);
-    auto loopStrip = ruler.removeFromTop(12);
-    g.setColour(juce::Colour(0xff1c1a17));
-    g.fillRect(loopStrip);
-
-    if (state.loopEnd > state.loopStart)
-    {
-        const auto x0 = sampleToX(static_cast<double>(state.loopStart));
-        const auto x1 = sampleToX(static_cast<double>(state.loopEnd));
-        g.setColour(state.loopEnabled ? Theme::amber() : Theme::subduedText().withAlpha(0.5f));
-        AmberTheme::fillRounded(g, juce::Rectangle<float>(x0, 1.0f, x1 - x0, 10.0f), 3.0f);
-        // Grips at both ends: drag them to change start or end alone.
-        g.setColour(juce::Colours::black.withAlpha(0.45f));
-        for (const auto x : { x0 + 3.0f, x1 - 4.0f })
-            if (x1 - x0 > 12.0f)
-                g.fillRect(juce::Rectangle<float>(x, 3.0f, 1.0f, 6.0f));
-    }
+    ruler.removeFromTop(loopLaneHeight);
+    paintLoopLane(g);
 
     const auto bar = grid.samplesPerBar();
     const auto pixelsPerBar = bar / zoom;
@@ -514,9 +531,9 @@ void TimelineComponent::paintRuler(juce::Graphics& g)
         const auto x = sampleToX(static_cast<double>(number) * bar);
         const auto labelled = number % labelEvery == 0;
         g.setColour(Theme::subduedText().withAlpha(labelled ? 0.8f : 0.3f));
-        g.drawVerticalLine(static_cast<int>(std::round(x)), static_cast<float>(ruler.getY() + (labelled ? 0 : 12)), static_cast<float>(ruler.getBottom()));
+        g.drawVerticalLine(static_cast<int>(std::round(x)), static_cast<float>(ruler.getY() + (labelled ? 2 : 14)), static_cast<float>(ruler.getBottom()));
         if (labelled)
-            g.drawText(juce::String(number + 1), static_cast<int>(x) + 3, ruler.getY(), 40, 14, juce::Justification::left);
+            g.drawText(juce::String(number + 1), static_cast<int>(x) + 4, ruler.getY() + 3, 40, 14, juce::Justification::left);
         if (pixelsPerBar > 60.0)
             for (int beat = 1; beat < grid.beatsPerBar; ++beat)
             {
@@ -527,6 +544,70 @@ void TimelineComponent::paintRuler(juce::Graphics& g)
     }
     g.setColour(juce::Colours::black.withAlpha(0.5f));
     g.drawHorizontalLine(rulerHeight - 1, 0.0f, static_cast<float>(getWidth()));
+}
+
+void TimelineComponent::paintLoopLane(juce::Graphics& g)
+{
+    const auto& state = controller.state();
+    const auto lane = getLocalBounds().removeFromTop(loopLaneHeight).toFloat();
+    g.setColour(juce::Colour(0xff1a1815));
+    g.fillRect(lane);
+    g.setColour(juce::Colours::black.withAlpha(0.35f));
+    g.fillRect(lane.withTop(lane.getBottom() - 1.0f));
+    const auto hovered = loopHover != LoopPart::none && drag == Drag::none;
+
+    if (! state.hasLoop())
+    {
+        // Nothing set yet: say what the lane is for, where the mouse is.
+        if (hovered)
+        {
+            g.setColour(Theme::subduedText());
+            g.setFont(juce::FontOptions(11.5f));
+            g.drawText(text("ziehen = Loop-Bereich · Doppelklick = Songteil oder Takt"),
+                       lane.withLeft(hoverX + 12.0f).toNearestInt(), juce::Justification::centredLeft, false);
+        }
+        return;
+    }
+
+    const auto x0 = sampleToX(static_cast<double>(state.loopStart));
+    const auto x1 = sampleToX(static_cast<double>(state.loopEnd));
+    const auto bar = juce::Rectangle<float>(x0, 2.0f, std::max(3.0f, x1 - x0), lane.getHeight() - 5.0f);
+    const auto on = state.loopEnabled;
+    const auto lit = hovered && loopHover != LoopPart::lane;
+    if (on)
+    {
+        g.setColour(lit ? Theme::amberBright() : Theme::amber());
+        AmberTheme::fillRounded(g, bar, 3.5f);
+    }
+    else
+    {
+        // Switched off: the range stays as an outline, ready to be switched on again.
+        g.setColour(Theme::control().brighter(lit ? 0.25f : 0.05f));
+        AmberTheme::fillRounded(g, bar, 3.5f);
+        g.setColour(Theme::subduedText().withAlpha(lit ? 0.9f : 0.55f));
+        AmberTheme::strokeRounded(g, bar.reduced(0.5f), 3.5f, 1.0f);
+    }
+    // Grips at both ends: drag them to change start or end alone.
+    if (bar.getWidth() > 18.0f)
+        for (const auto part : { LoopPart::start, LoopPart::end })
+        {
+            const auto x = part == LoopPart::start ? bar.getX() + 3.0f : bar.getRight() - 6.0f;
+            const auto active = hovered && loopHover == part;
+            g.setColour(on ? juce::Colours::black.withAlpha(active ? 0.85f : 0.4f) : Theme::subduedText().withAlpha(active ? 1.0f : 0.6f));
+            for (const auto offset : { 0.0f, 2.5f })
+                g.fillRect(juce::Rectangle<float>(x + offset, bar.getY() + 3.0f, active ? 1.5f : 1.0f, bar.getHeight() - 6.0f));
+        }
+    // Its length, so that bars need not be counted in the ruler.
+    auto label = barsText(controller.grid(), state.loopEnd - state.loopStart);
+    if (! on)
+        label = text("Loop aus · ") + label;
+    g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+    const auto visible = bar.getIntersection(lane.reduced(2.0f, 0.0f)).reduced(11.0f, 0.0f);
+    if (visible.getWidth() >= static_cast<float>(juce::GlyphArrangement::getStringWidthInt(g.getCurrentFont(), label)))
+    {
+        g.setColour(on ? Theme::onText() : Theme::subduedText());
+        g.drawText(label, visible, juce::Justification::centred, false);
+    }
 }
 
 void TimelineComponent::paintClip(juce::Graphics& g, const daw::Clip& clip, int track, const daw::Track& owner)
@@ -620,6 +701,31 @@ void TimelineComponent::paintClip(juce::Graphics& g, const daw::Clip& clip, int 
     g.setFont(juce::FontOptions(12.5f, juce::Font::bold));
     g.drawText(label, labelArea, juce::Justification::centredLeft, true);
 
+    // The repeat grip in the lower right corner: on the clip below the mouse and on selected ones.
+    if (currentTool == Tool::pointer && hasRepeatHandle(bounds) && (selected || hoverClip == clip.id) && (drag == Drag::none || drag == Drag::repeat))
+    {
+        const auto handle = repeatHandle(bounds);
+        const auto active = (hoverRepeat && hoverClip == clip.id) || (drag == Drag::repeat && dragClip == clip.id);
+        g.setColour(active ? Theme::amber() : juce::Colour(0xff1a140f).withAlpha(0.8f));
+        AmberTheme::fillRounded(g, handle, 3.5f);
+        drawIcon(g, Icon::loop, handle.reduced(1.0f), active ? Theme::onText() : colour.brighter(0.8f));
+        if (active && drag == Drag::none)
+        {
+            // Said where it is done: what the grip is for.
+            const auto label = text("ziehen = wiederholen");
+            g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+            const auto width = static_cast<float>(juce::GlyphArrangement::getStringWidthInt(g.getCurrentFont(), label)) + 12.0f;
+            if (handle.getX() - width - 4.0f > bounds.getX())
+            {
+                const auto bubble = juce::Rectangle<float>(handle.getX() - width - 4.0f, handle.getY(), width, handle.getHeight());
+                g.setColour(juce::Colour(0xff1a140f).withAlpha(0.9f));
+                AmberTheme::fillRounded(g, bubble, 3.5f);
+                g.setColour(Theme::amberBright());
+                g.drawText(label, bubble, juce::Justification::centred, false);
+            }
+        }
+    }
+
     g.setColour(selected ? Theme::amberBright() : juce::Colours::black.withAlpha(0.6f));
     AmberTheme::strokeRounded(g, bounds.reduced(0.5f), 4.0f, selected ? 1.8f : 1.0f);
 }
@@ -688,20 +794,87 @@ void TimelineComponent::paintPattern(juce::Graphics& g, const daw::Clip& clip, c
 }
 
 //==============================================================================
-int TimelineComponent::loopEdgeAt(float x) const
+TimelineComponent::LoopPart TimelineComponent::loopPartAt(juce::Point<float> point) const
 {
+    if (point.y < 0.0f || point.y >= static_cast<float>(loopLaneHeight))
+        return LoopPart::none;
     const auto& state = controller.state();
-    if (state.loopEnd <= state.loopStart)
-        return 0;
+    if (! state.hasLoop())
+        return LoopPart::lane;
     const auto x0 = sampleToX(static_cast<double>(state.loopStart));
     const auto x1 = sampleToX(static_cast<double>(state.loopEnd));
-    // On a very short loop the inner half stays for moving it.
-    const auto grab = std::min(7.0f, (x1 - x0) / 3.0f);
-    if (std::abs(x - x0) <= std::max(grab, 3.0f) && x < x0 + grab)
-        return -1;
-    if (std::abs(x - x1) <= std::max(grab, 3.0f) && x > x1 - grab)
-        return 1;
-    return 0;
+    // On a very short loop the inner part stays for moving it.
+    const auto grab = std::min(8.0f, (x1 - x0) / 3.0f);
+    if (std::abs(point.x - x0) <= std::max(grab, 3.0f) && point.x < x0 + grab)
+        return LoopPart::start;
+    if (std::abs(point.x - x1) <= std::max(grab, 3.0f) && point.x > x1 - grab)
+        return LoopPart::end;
+    return point.x >= x0 && point.x <= x1 ? LoopPart::body : LoopPart::lane;
+}
+
+juce::Rectangle<float> TimelineComponent::repeatHandle(juce::Rectangle<float> bounds) const
+{
+    return { bounds.getRight() - 18.0f, bounds.getBottom() - 17.0f, 15.0f, 14.0f };
+}
+
+bool TimelineComponent::hasRepeatHandle(juce::Rectangle<float> bounds) const
+{
+    return bounds.getWidth() > 44.0f && bounds.getHeight() >= 36.0f;
+}
+
+void TimelineComponent::setHover(LoopPart part, const juce::Uuid& clip, bool onRepeatHandle, float x)
+{
+    const auto changed = part != loopHover || clip != hoverClip || onRepeatHandle != hoverRepeat
+                      || (part == LoopPart::lane && ! controller.state().hasLoop() && std::abs(x - hoverX) > 2.0f);
+    loopHover = part;
+    hoverClip = clip;
+    hoverRepeat = onRepeatHandle;
+    hoverX = x;
+    if (changed)
+        repaint();
+}
+
+juce::String TimelineComponent::barsText(const daw::TimeGrid& grid, juce::int64 length)
+{
+    const auto bars = static_cast<double>(length) / grid.samplesPerBar();
+    const auto whole = std::round(bars);
+    if (std::abs(bars - whole) * grid.samplesPerBar() < 8.0) // whole bars but for rounding
+        return juce::String(static_cast<int>(whole)) + text(whole == 1.0 ? " Takt" : " Takte");
+    return juce::String(bars, std::abs(bars * 4.0 - std::round(bars * 4.0)) < 0.01 ? (std::abs(bars * 2.0 - std::round(bars * 2.0)) < 0.01 ? 1 : 2) : 2)
+               .replaceCharacter('.', ',') + text(" Takte");
+}
+
+std::optional<std::pair<juce::int64, juce::int64>> TimelineComponent::partRangeAt(juce::int64 position) const
+{
+    const auto bar = controller.grid().samplesPerBar();
+    const auto at = static_cast<int>(std::floor(static_cast<double>(position) / bar + 1.0e-6));
+    for (const auto& part : controller.state().chordSections)
+        if (at >= part.firstBar && at < part.firstBar + part.bars)
+            return std::make_pair(static_cast<juce::int64>(std::llround(part.firstBar * bar)),
+                                  static_cast<juce::int64>(std::llround((part.firstBar + part.bars) * bar)));
+    return std::nullopt;
+}
+
+std::pair<juce::int64, juce::int64> TimelineComponent::suggestedLoop() const
+{
+    if (const auto selected = selectionRange())
+        return *selected;
+    // Nothing selected: where the playhead is, if it is in view, else where the view begins.
+    const auto bar = controller.grid().samplesPerBar();
+    const auto [viewFrom, viewTo] = visibleRange();
+    const auto playhead = controller.engine().position();
+    const auto at = playhead >= viewFrom && playhead < viewTo ? playhead : viewFrom + static_cast<juce::int64>(bar) - 1;
+    if (const auto part = partRangeAt(at))
+        return *part;
+    const auto start = static_cast<juce::int64>(std::llround(std::floor(static_cast<double>(at) / bar + 1.0e-6) * bar));
+    return { start, start + static_cast<juce::int64>(std::llround(bar * 4.0)) };
+}
+
+void TimelineComponent::loopSelection()
+{
+    const auto [start, end] = suggestedLoop();
+    controller.setLoop(true, start, end);
+    cue(LoopCue::ranged);
 }
 
 std::pair<juce::int64, juce::int64> TimelineComponent::visibleRange() const noexcept
@@ -725,18 +898,23 @@ void TimelineComponent::mouseMove(const juce::MouseEvent& event)
 {
     if (event.y < rulerHeight)
     {
-        setMouseCursor(event.y < 12 && loopEdgeAt(event.position.x) != 0 ? juce::MouseCursor::LeftRightResizeCursor
-                                                                         : juce::MouseCursor::NormalCursor);
+        const auto part = loopPartAt(event.position);
+        setHover(part, {}, false, event.position.x);
+        setMouseCursor(part == LoopPart::start || part == LoopPart::end ? juce::MouseCursor::LeftRightResizeCursor
+                       : part == LoopPart::body ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
         return;
     }
     if (currentTool == Tool::split)
     {
+        setHover(LoopPart::none, {}, false, event.position.x);
         setMouseCursor(juce::MouseCursor::IBeamCursor);
         return;
     }
     const auto hit = hitTest(event.position);
+    setHover(LoopPart::none, hit.clip != nullptr ? hit.clip->id : juce::Uuid(), hit.zone == Zone::repeat, event.position.x);
     switch (hit.zone)
     {
+        case Zone::repeat: setMouseCursor(juce::MouseCursor::CopyingCursor); break;
         case Zone::leftEdge:
         case Zone::rightEdge:
             setMouseCursor(currentTool == Tool::stretch || event.mods.isCommandDown() ? juce::MouseCursor::UpDownLeftRightResizeCursor
@@ -747,6 +925,11 @@ void TimelineComponent::mouseMove(const juce::MouseEvent& event)
         case Zone::body: setMouseCursor(juce::MouseCursor::DraggingHandCursor); break;
         case Zone::none: setMouseCursor(juce::MouseCursor::NormalCursor); break;
     }
+}
+
+void TimelineComponent::mouseExit(const juce::MouseEvent& event)
+{
+    setHover(LoopPart::none, {}, false, event.position.x);
 }
 
 void TimelineComponent::mouseDown(const juce::MouseEvent& event)
@@ -761,13 +944,19 @@ void TimelineComponent::mouseDown(const juce::MouseEvent& event)
     if (event.y < rulerHeight)
     {
         if (event.mods.isPopupMenu())
-            return;
-        if (event.y < 12)
         {
-            const auto inside = state.loopEnd > state.loopStart && at >= state.loopStart && at <= state.loopEnd;
-            const auto edge = loopEdgeAt(event.position.x);
-            drag = edge < 0 ? Drag::loopStart : edge > 0 ? Drag::loopEnd : inside ? Drag::loopMove : Drag::loopCreate;
-            dragAnchorSample = inside ? at : snap(at, event.mods);
+            if (event.y < loopLaneHeight)
+                showLoopMenu(at);
+            return;
+        }
+        if (event.y < loopLaneHeight)
+        {
+            if (controller.engine().isRecording())
+                return; // the loop stays as it is while it is recorded into
+            const auto part = loopPartAt(event.position);
+            drag = part == LoopPart::start ? Drag::loopStart : part == LoopPart::end ? Drag::loopEnd
+                 : part == LoopPart::body ? Drag::loopMove : Drag::loopCreate;
+            dragAnchorSample = part == LoopPart::body ? at : snap(at, event.mods);
             loopDragStart = state.loopStart;
             loopDragEnd = state.loopEnd;
         }
@@ -831,6 +1020,7 @@ void TimelineComponent::mouseDown(const juce::MouseEvent& event)
     const auto stretching = (currentTool == Tool::stretch || event.mods.isCommandDown()) && ! hit.clip->isGenerated();
     switch (hit.zone)
     {
+        case Zone::repeat: drag = Drag::repeat; break;
         case Zone::leftEdge: drag = stretching ? Drag::stretchStart : Drag::trimStart; break;
         case Zone::rightEdge: drag = stretching ? Drag::stretchEnd : Drag::trimEnd; break;
         case Zone::fadeIn: drag = Drag::fadeIn; break;
@@ -845,7 +1035,7 @@ void TimelineComponent::mouseDown(const juce::MouseEvent& event)
     }
     else if (! isSelected(dragClip))
         selection = { dragClip };
-    if (drag != Drag::move)
+    if (drag != Drag::move && drag != Drag::repeat)
         selection = { dragClip };
 
     origins.clear();
@@ -856,6 +1046,15 @@ void TimelineComponent::mouseDown(const juce::MouseEvent& event)
             origins.push_back({ id, juce::Uuid(), clip->start, track });
     }
     dragCopies = drag == Drag::move && event.mods.isCommandDown();
+    // The span of the selection: what a repeat repeats, and what the loop must cover to move along.
+    const auto span = selectionRange().value_or(std::make_pair(hit.clip->start, hit.clip->end()));
+    repeatFrom = span.second;
+    repeatPeriod = span.second - span.first;
+    repeatCount = 0;
+    loopFollowsClips = drag == Drag::move && ! dragCopies && state.hasLoop()
+                    && std::abs(state.loopStart - span.first) <= 2 && std::abs(state.loopEnd - span.second) <= 2;
+    loopDragStart = state.loopStart;
+    loopDragEnd = state.loopEnd;
     repaint();
 }
 
@@ -944,6 +1143,12 @@ void TimelineComponent::mouseDrag(const juce::MouseEvent& event)
             const auto moves = origins;
             controller.updateGesture([&](daw::ArrangementState& s)
             {
+                if (loopFollowsClips)
+                {
+                    // The loop that lies exactly over these clips is theirs: it moves along.
+                    s.loopStart = loopDragStart + delta;
+                    s.loopEnd = loopDragEnd + delta;
+                }
                 if (copies)
                 {
                     for (const auto& origin : moves)
@@ -967,6 +1172,18 @@ void TimelineComponent::mouseDrag(const juce::MouseEvent& event)
                 for (const auto& origin : moves)
                     selection.add(origin.copyId);
             }
+            break;
+        }
+        case Drag::repeat:
+        {
+            // A quarter into the next round is enough to add it.
+            hoverX = event.position.x;
+            repeatCount = repeatPeriod > 0 ? juce::jlimit(0, 63, static_cast<int>(std::floor(static_cast<double>(at - repeatFrom) / static_cast<double>(repeatPeriod) + 0.75))) : 0;
+            std::vector<juce::Uuid> ids;
+            for (const auto& origin : origins)
+                ids.push_back(origin.id);
+            controller.updateGesture([&](daw::ArrangementState& s) { daw::edit::repeat(s, ids, repeatCount); });
+            repaint();
             break;
         }
         case Drag::trimStart: controller.updateGesture([&](daw::ArrangementState& s) { daw::edit::trimStart(s, id, snap(at, mods)); }); break;
@@ -999,11 +1216,11 @@ void TimelineComponent::mouseUp(const juce::MouseEvent& event)
     {
         if (finished == Drag::marquee)
             controller.locate(snap(xToSample(event.position.x), event.mods)); // click on empty space sets the insert marker
-        if (finished == Drag::loopCreate || finished == Drag::loopMove || finished == Drag::loopStart || finished == Drag::loopEnd)
+        if ((finished == Drag::loopMove || finished == Drag::loopStart || finished == Drag::loopEnd) && event.getNumberOfClicks() < 2)
         {
-            // A click on the loop strip toggles the loop.
+            // A click on the loop bar switches the loop on or off.
             const auto& state = controller.state();
-            if (state.loopEnd > state.loopStart)
+            if (state.hasLoop())
                 controller.setLoop(! state.loopEnabled, state.loopStart, state.loopEnd);
         }
         repaint();
@@ -1013,7 +1230,24 @@ void TimelineComponent::mouseUp(const juce::MouseEvent& event)
 
     switch (finished)
     {
-        case Drag::move: controller.endGesture(dragCopies ? "Kopieren" : "Verschieben"); break;
+        case Drag::loopCreate:
+        case Drag::loopMove:
+        case Drag::loopStart:
+        case Drag::loopEnd: cue(LoopCue::ranged); break;
+        case Drag::repeat:
+            if (repeatCount > 0)
+            {
+                controller.endGesture(text("Wiederholen"));
+                cue(LoopCue::repeated, repeatCount);
+            }
+            else
+                controller.cancelGesture();
+            break;
+        case Drag::move:
+            controller.endGesture(dragCopies ? "Kopieren" : "Verschieben");
+            if (loopFollowsClips && controller.state().loopStart != loopDragStart)
+                cue(LoopCue::movedWithClips);
+            break;
         case Drag::trimStart:
         case Drag::trimEnd: controller.endGesture(text("Clip kürzen")); break;
         case Drag::stretchStart:
@@ -1029,6 +1263,18 @@ void TimelineComponent::mouseUp(const juce::MouseEvent& event)
 
 void TimelineComponent::mouseDoubleClick(const juce::MouseEvent& event)
 {
+    if (event.y < loopLaneHeight && ! controller.engine().isRecording())
+    {
+        // The loop over the song part below the mouse; without parts over this bar.
+        const auto at = xToSample(event.position.x);
+        const auto bar = controller.grid().samplesPerBar();
+        const auto start = static_cast<juce::int64>(std::llround(std::floor(static_cast<double>(at) / bar + 1.0e-6) * bar));
+        const auto part = partRangeAt(at);
+        const auto range = part.value_or(std::make_pair(start, start + static_cast<juce::int64>(std::llround(bar))));
+        controller.setLoop(true, range.first, range.second);
+        cue(LoopCue::part, part ? 1 : 0);
+        return;
+    }
     if (event.y < rulerHeight)
         return;
     const auto hit = hitTest(event.position);
@@ -1192,6 +1438,12 @@ void TimelineComponent::showClipMenu(const daw::Clip& clip, juce::int64 at)
     menu.addItem("Ausschneiden\tStrg+X", [this] { cutSelection(); });
     menu.addItem(text("Löschen\tEntf"), [this] { deleteSelection(); });
     menu.addSeparator();
+    juce::PopupMenu repeats;
+    for (const auto times : { 2, 3, 4, 8, 16 })
+        repeats.addItem(juce::String(times) + juce::String(juce::CharPointer_UTF8("\xc3\x97")) + text(" hintereinander"), [this, times] { repeatSelection(times - 1); });
+    menu.addSubMenu(text("Wiederholen (oder Griff unten rechts ziehen)"), repeats);
+    menu.addItem(text("Loop auf Auswahl\tUmschalt+L"), ! controller.engine().isRecording(), false, [this] { loopSelection(); });
+    menu.addSeparator();
     menu.addItem("Fades entfernen", [this]
     {
         const auto ids = selection;
@@ -1249,12 +1501,87 @@ void TimelineComponent::showLaneMenu(int track, juce::int64 at)
     }
     menu.addItem(text("Abspielposition hierher"), [this, at] { controller.locate(at); });
     if (track >= 0 && track < static_cast<int>(controller.state().tracks.size()))
-        menu.addItem("Loop auf diesen Takt", [this, at]
+        menu.addItem("Loop auf diesen Takt", ! controller.engine().isRecording(), false, [this, at]
         {
-            const auto bar = static_cast<juce::int64>(controller.grid().samplesPerBar());
-            const auto start = controller.grid().snap(at - bar / 2, 1.0);
-            controller.setLoop(true, start, start + bar);
+            const auto bar = controller.grid().samplesPerBar();
+            const auto start = static_cast<juce::int64>(std::llround(std::floor(static_cast<double>(at) / bar + 1.0e-6) * bar));
+            controller.setLoop(true, start, start + static_cast<juce::int64>(std::llround(bar)));
+            cue(LoopCue::ranged);
         });
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition());
+}
+
+void TimelineComponent::repeatSelection(int copies)
+{
+    std::vector<juce::Uuid> ids;
+    for (const auto& id : selection)
+        ids.push_back(id);
+    if (ids.empty() || copies <= 0)
+        return;
+    controller.perform(text("Wiederholen"), [&](daw::ArrangementState& s) { daw::edit::repeat(s, ids, copies); });
+    cue(LoopCue::repeated, copies);
+}
+
+void TimelineComponent::showLoopMenu(juce::int64 at)
+{
+    const auto& state = controller.state();
+    const auto grid = controller.grid();
+    const auto idle = ! controller.engine().isRecording();
+    const auto has = state.hasLoop();
+    juce::PopupMenu menu;
+    menu.addItem(text("Loop an\tStrg+L"), has && idle, state.loopEnabled, [this]
+    {
+        const auto& s = controller.state();
+        controller.setLoop(! s.loopEnabled, s.loopStart, s.loopEnd);
+    });
+    menu.addSeparator();
+    menu.addItem(selection.isEmpty() ? text("Loop an die Abspielposition\tUmschalt+L") : text("Loop auf die ausgewählten Clips\tUmschalt+L"),
+                 idle, false, [this] { loopSelection(); });
+    if (! state.chordSections.empty())
+    {
+        juce::PopupMenu parts;
+        for (const auto& part : state.chordSections)
+        {
+            const auto bar = grid.samplesPerBar();
+            const auto start = static_cast<juce::int64>(std::llround(part.firstBar * bar));
+            const auto end = static_cast<juce::int64>(std::llround((part.firstBar + part.bars) * bar));
+            parts.addItem((part.name.isEmpty() ? text("Teil") : part.name) + text("  ·  Takt ") + juce::String(part.firstBar + 1)
+                              + text("–") + juce::String(part.firstBar + part.bars),
+                          true, has && state.loopStart == start && state.loopEnd == end, [this, start, end]
+            {
+                controller.setLoop(true, start, end);
+                cue(LoopCue::part, 1);
+            });
+        }
+        menu.addSubMenu(text("Loop auf Songteil (oder Doppelklick)"), parts, idle);
+    }
+    menu.addItem(text("Loop auf diesen Takt"), idle, false, [this, at]
+    {
+        const auto bar = controller.grid().samplesPerBar();
+        const auto start = static_cast<juce::int64>(std::llround(std::floor(static_cast<double>(at) / bar + 1.0e-6) * bar));
+        controller.setLoop(true, start, start + static_cast<juce::int64>(std::llround(bar)));
+        cue(LoopCue::ranged);
+    });
+    menu.addSeparator();
+    menu.addItem(text("Eine Loop-Länge weiter\tAlt+→"), has && idle, false, [this] { controller.shiftLoop(1); });
+    menu.addItem(text("Eine Loop-Länge zurück\tAlt+←"), has && idle, false, [this] { controller.shiftLoop(-1); });
+    menu.addItem(text("Verdoppeln\tAlt+↑"), has && idle, false, [this] { controller.scaleLoop(2.0); });
+    menu.addItem(text("Halbieren\tAlt+↓"), has && idle, false, [this] { controller.scaleLoop(0.5); });
+    if (const auto counts = controller.loopCounts(); ! counts.empty() && idle)
+    {
+        // Only audio in the project: the loop may say what the tempo is.
+        juce::PopupMenu tempo;
+        const auto bars = static_cast<double>(state.loopEnd - state.loopStart) / grid.samplesPerBar();
+        for (const auto bar : { 1, 2, 3, 4, 6, 8, 12, 16, 24, 32 })
+        {
+            const auto bpm = daw::looptempo::tempoFor(state.loopEnd - state.loopStart, state.sampleRate, bar, state.beatsPerBar, state.beatUnit);
+            if (bpm >= 40.0 && bpm <= 240.0)
+                tempo.addItem(juce::String(bar) + text(bar == 1 ? " Takt  →  " : " Takte  →  ") + juce::String(bpm, 1).replaceCharacter('.', ',') + " BPM",
+                              true, std::abs(bars - bar) < 0.002, [this, bar] { controller.fitTempoToLoop(bar); });
+        }
+        menu.addSeparator();
+        menu.addSubMenu(text("Tempo aus dem Loop: Er zählt als"), tempo);
+    }
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition());
 }
 

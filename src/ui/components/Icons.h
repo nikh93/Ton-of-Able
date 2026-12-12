@@ -37,7 +37,10 @@ enum class Icon
     info,
     pause,
     save,
-    chevronRight
+    chevronRight,
+    amp,
+    collapse,
+    chevronLeft
 };
 
 /** Draws an icon centred in the area with the given colour. */

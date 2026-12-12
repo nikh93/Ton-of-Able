@@ -16,6 +16,7 @@ struct CuratedAmpModel
     juce::String recommendedIrFile;
     juce::String description;
     juce::String metadataJson;
+    juce::String sourceUrl; // where the capture comes from, e.g. its page on TONE3000
     juce::StringArray tags;
 };
 
@@ -26,7 +27,11 @@ public:
     const juce::Array<CuratedAmpModel>& models() const noexcept { return entries; }
     const CuratedAmpModel* find(const juce::String& ampId, const juce::String& configurationId) const noexcept;
     const CuratedAmpModel* findByFile(const juce::String& fileName) const noexcept;
+    /** A TONE3000 page that shows this amp: the catalog's "ampImages" entry, else
+        the page one of the amp's captures comes from. Empty if none is known. */
+    juce::String imagePage(const juce::String& ampId) const;
 
 private:
     juce::Array<CuratedAmpModel> entries;
+    juce::StringPairArray imagePages; // ampId -> page
 };

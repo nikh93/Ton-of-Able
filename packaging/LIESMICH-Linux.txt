@@ -24,8 +24,8 @@ Mit reinem JACK den Server (z. B. mit QjackCtl) vorher starten.
 
 Plugins
 -------
-Mitgeliefert als Linux-Plugins: BYOD und Dragonfly Reverb (Hall, Room,
-Plate, Early Reflections). Gesucht wird ausserdem in ~/.vst3, /usr/lib/vst3
+Mitgeliefert als Linux-Plugins: BYOD, Dragonfly Reverb (Hall, Room,
+Plate, Early Reflections) und TONE3000 (offizielles NAM-Plugin). Gesucht wird ausserdem in ~/.vst3, /usr/lib/vst3
 und /usr/local/lib/vst3 (z. B. Vital, Surge XT).
 
 Windows-Plugins (Valhalla Supermassive und eigene)
@@ -50,3 +50,12 @@ Fenster koennen anders skaliert sein. Hilfe: https://github.com/robbert-vdh/yabr
 
 Projekte, NAM-Modelle, IRs und Presets sind zwischen Windows und Linux
 austauschbar.
+
+Updates
+-------
+Einstellungen > Updates sucht nach einer neuen Version und installiert sie:
+Das AppImage wird unter seinem bisherigen Namen ersetzt (Verknuepfungen
+bleiben gueltig), beim tar.gz werden die Dateien im Ordner ersetzt; danach
+startet JamFoundry neu. Dazu muss der Ordner beschreibbar sein. Fuer die
+Verbindung zu GitHub braucht es libcurl (auf Desktop-Systemen vorhanden).
+Einstellungen, Projekte, Modelle, Presets und Plugins bleiben erhalten.

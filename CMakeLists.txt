@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(JamFoundry VERSION 0.2.2 LANGUAGES C CXX)
+project(JamFoundry VERSION 0.4.0 LANGUAGES C CXX)
 
 # Keep the standalone application portable: embed the MSVC runtime instead of
 # requiring the Visual C++ Redistributable on the target machine. Third-party
@@ -18,6 +18,10 @@ if (NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 add_subdirectory(third_party/JUCE)
+
+# The app's publishable key for the TONE3000 API (tone3000.com, account settings). It only
+# identifies the app and may be public. Empty: the picture search for own models is not offered.
+set(JAMFOUNDRY_TONE3000_CLIENT_ID "" CACHE STRING "TONE3000 publishable key (client_id) of this app")
 
 # NeuralAmpModelerCore currently exposes source files and tools, rather than a
 # consumer library target. Keep this integration local and explicit so its API
@@ -82,6 +86,8 @@ set(DAW_SOURCES
     src/daw/DrumStyles.h
     src/daw/Harmony.cpp
     src/daw/Harmony.h
+    src/daw/LoopTempo.cpp
+    src/daw/LoopTempo.h
     src/daw/Accompaniment.cpp
     src/daw/Accompaniment.h
     src/daw/Synth.cpp
@@ -107,6 +113,9 @@ juce_add_gui_app(JamFoundry
     # one without it. The small image must stay narrower than 256 px, or JUCE uses it for every size.
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/app-icon-small.png"
+    # HTTPS for the update check and the amp pictures on Linux. libcurl is loaded only when it is needed
+    # (JUCE_LOAD_CURL_SYMBOLS_LAZILY), so the app still starts without it.
+    NEEDS_CURL TRUE
 )
 
 target_sources(JamFoundry PRIVATE
@@ -152,6 +161,12 @@ target_sources(JamFoundry PRIVATE
     src/library/IRLibrary.h
     src/library/CuratedAmpLibrary.cpp
     src/library/RigLibrary.cpp
+    src/library/AmpImageStore.cpp
+    src/library/AmpImageStore.h
+    src/library/Tone3000.cpp
+    src/library/Tone3000.h
+    src/library/AmpImageFetcher.cpp
+    src/library/AmpImageFetcher.h
     src/library/CuratedAmpLibrary.h
     src/presets/PresetManager.cpp
     src/presets/PresetManager.h
@@ -196,6 +211,8 @@ target_sources(JamFoundry PRIVATE
     src/ui/rig/ChainBlocks.cpp
     src/ui/rig/ChainBlocks.h
     src/ui/rig/SignalChainStrip.cpp
+    src/ui/rig/AmpImagePanel.cpp
+    src/ui/rig/AmpImagePanel.h
     src/ui/rig/SignalChainStrip.h
     src/ui/shortcuts/Shortcuts.cpp
     src/ui/shortcuts/Shortcuts.h
@@ -216,6 +233,8 @@ target_sources(JamFoundry PRIVATE
     src/ui/arrangement/TrackHeaderComponent.cpp
     src/ui/arrangement/ExportRangeBar.cpp
     src/ui/arrangement/ExportRangeBar.h
+    src/ui/arrangement/LoopBar.cpp
+    src/ui/arrangement/LoopBar.h
     src/ui/arrangement/ChordTrackBar.cpp
     src/ui/arrangement/ChordTrackBar.h
     src/ui/arrangement/ChordProgressionEditor.cpp
@@ -227,6 +246,12 @@ target_sources(JamFoundry PRIVATE
     src/ui/arrangement/OrganEditor.cpp
     src/ui/arrangement/OrganEditor.h
     src/ui/arrangement/TrackHeaderComponent.h
+    src/ui/settings/UpdatePage.cpp
+    src/ui/settings/UpdatePage.h
+    src/update/UpdateLogic.cpp
+    src/update/UpdateLogic.h
+    src/update/Updater.cpp
+    src/update/Updater.h
     ${DAW_SOURCES}
     ${RUBBERBAND_SOURCES}
     ${NAM_CORE_SOURCES}
@@ -241,6 +266,7 @@ target_include_directories(JamFoundry PRIVATE
 )
 
 target_compile_definitions(JamFoundry PRIVATE
+    JAMFOUNDRY_VERSION="${PROJECT_VERSION}"
     JUCE_PLUGINHOST_VST3=1
     $<$<PLATFORM_ID:Windows>:JUCE_ASIO=1>
     # ASIO driver diagnostics go to the log file (see AudioEngine).
@@ -251,7 +277,8 @@ target_compile_definitions(JamFoundry PRIVATE
     $<$<PLATFORM_ID:Linux>:JUCE_ALSA=1>
     $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
+    JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
+    JAMFOUNDRY_TONE3000_CLIENT_ID="${JAMFOUNDRY_TONE3000_CLIENT_ID}"
     JUCE_MODAL_LOOPS_PERMITTED=1
     NAM_ENABLE_A2_FAST
     NAM_SAMPLE_FLOAT
@@ -264,6 +291,7 @@ target_link_libraries(JamFoundry PRIVATE
     juce::juce_audio_basics
     juce::juce_audio_devices
     juce::juce_audio_utils
+    juce::juce_cryptography
     juce::juce_dsp
     juce::juce_gui_basics
     juce::juce_gui_extra
@@ -271,6 +299,9 @@ target_link_libraries(JamFoundry PRIVATE
 
 if (MSVC)
     target_compile_options(JamFoundry PRIVATE /W4 /permissive- /utf-8)
+elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # libcurl is only opened at runtime (see NEEDS_CURL above); no hard dependency in the binary.
+    target_link_options(JamFoundry PRIVATE "LINKER:--as-needed")
 endif()
 
 # "Ton Tuner": the tuner as a VST3 plugin, shipped next to the app (and usable in other hosts).
@@ -304,12 +335,18 @@ if (JAMFOUNDRY_BUILD_TESTS)
         src/library/LibraryManager.cpp
         src/library/ModelFolder.cpp
         src/library/CuratedAmpLibrary.cpp
+        src/library/AmpImageStore.cpp
+        src/library/Tone3000.cpp
+        src/library/AmpImageFetcher.cpp
+        tests/AmpImageTests.cpp
         src/presets/PresetManager.cpp
         src/playback/FilePlayer.cpp
         src/playback/Recorder.cpp
         src/diagnostics/PerformanceMonitor.cpp
         src/audio/effects/DriveProcessor.cpp
         tests/ArrangementTests.cpp
+        tests/LoopTests.cpp
+        src/daw/ArrangementController.cpp
         tests/BundledModelTests.cpp
         tests/MixingTests.cpp
         tests/DrumKitTests.cpp
@@ -318,6 +355,8 @@ if (JAMFOUNDRY_BUILD_TESTS)
         tests/ChainLayoutTests.cpp
         tests/TunerTests.cpp
         tests/SetupTests.cpp
+        tests/UpdateTests.cpp
+        src/update/UpdateLogic.cpp
         src/audio/setup/SetupLogic.cpp
         src/audio/plugins/PluginCatalog.cpp
         src/audio/plugins/WindowsPluginBridge.cpp
@@ -329,7 +368,8 @@ if (JAMFOUNDRY_BUILD_TESTS)
     )
     target_include_directories(JamFoundryTests PRIVATE src third_party/rubberband third_party/NeuralAmpModelerCore
         third_party/NeuralAmpModelerCore/Dependencies/eigen third_party/NeuralAmpModelerCore/Dependencies/nlohmann)
-    target_compile_definitions(JamFoundryTests PRIVATE JUCE_USE_CURL=0 NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST NOMINMAX WIN32_LEAN_AND_MEAN
+    # JUCE_MODAL_LOOPS_PERMITTED: tests that wait for work handed to the message thread run its loop themselves.
+    target_compile_definitions(JamFoundryTests PRIVATE JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST NOMINMAX WIN32_LEAN_AND_MEAN
         JAMFOUNDRY_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources")
     target_link_libraries(JamFoundryTests PRIVATE
         setbfree_core

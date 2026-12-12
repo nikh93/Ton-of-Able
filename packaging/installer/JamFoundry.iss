@@ -13,8 +13,6 @@
   #define OutputName "JamFoundry-setup"
 #endif
 #define AppExe "JamFoundry.exe"
-; ASIO4ALL is optional: the task only exists when the CI found the installer.
-#define HaveAsio4All FileExists(SourceDir + "\Treiber\ASIO4ALL-setup.exe")
 
 [Setup]
 ; Never change the AppId: updates and the uninstaller find earlier installs by it.
@@ -59,12 +57,6 @@ de.PresetTask=Werks-Presets für Valhalla Supermassive installieren
 en.PresetTask=Install the factory presets for Valhalla Supermassive
 de.PluginGroup=Plugins:
 en.PluginGroup=Plugins:
-de.DriverGroup=Treiber:
-en.DriverGroup=Drivers:
-de.AsioTask=ASIO4ALL installieren (ASIO-Treiber für Interfaces ohne eigenen ASIO-Treiber)
-en.AsioTask=Install ASIO4ALL (ASIO driver for interfaces without their own)
-de.AsioStatus=ASIO4ALL wird installiert …
-en.AsioStatus=Installing ASIO4ALL …
 de.ProjectType=JamFoundry Projekt
 en.ProjectType=JamFoundry project
 de.ReadMe=JamFoundry – Liesmich
@@ -74,10 +66,6 @@ en.ReadMe=JamFoundry – Read me
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "tonproj"; Description: "{cm:AssocTask}"; GroupDescription: "{cm:AssocGroup}"
 Name: "presets"; Description: "{cm:PresetTask}"; GroupDescription: "{cm:PluginGroup}"
-#if HaveAsio4All
-; Off by default: interfaces with their own ASIO driver (Focusrite, Steinberg, RME …) do not need it.
-Name: "asio4all"; Description: "{cm:AsioTask}"; GroupDescription: "{cm:DriverGroup}"; Flags: unchecked
-#endif
 
 [Files]
 ; The app finds its resources, FFmpeg and the bundled VST3 plugins next to the exe.
@@ -86,3 +74,20 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "Supermassive-Presets"; Fl
 Source: "{#SourceDir}\Supermassive-Presets\Factory\*"; DestDir: "{commonappdata}\Valhalla DSP, LLC\ValhallaSupermassive\Presets\Factory"; \
     Tasks: presets; Flags: recursesubdirs createallsubdirs onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 
+[Icons]
+Name: "{autoprograms}\JamFoundry"; Filename: "{app}\{#AppExe}"
+Name: "{autoprograms}\{cm:ReadMe}"; Filename: "{app}\LIESMICH.txt"
+Name: "{autodesktop}\JamFoundry"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[Registry]
+Root: HKA; Subkey: "Software\Classes\.tonproj"; ValueType: string; ValueName: ""; ValueData: "JamFoundry.Project"; Flags: uninsdeletevalue; Tasks: tonproj
+Root: HKA; Subkey: "Software\Classes\JamFoundry.Project"; ValueType: string; ValueName: ""; ValueData: "{cm:ProjectType}"; Flags: uninsdeletekey; Tasks: tonproj
+Root: HKA; Subkey: "Software\Classes\JamFoundry.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"; Tasks: tonproj
+Root: HKA; Subkey: "Software\Classes\JamFoundry.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: tonproj
+
+[Run]
+#if HaveAsio4All
+; The driver installer (NSIS) runs silently; shellexec lets it ask for admin rights in a per-user install.
+Filename: "{app}\Treiber\ASIO4ALL-setup.exe"; Parameters: "/S"; StatusMsg: "{cm:AsioStatus}"; Tasks: asio4all; Flags: shellexec waituntilterminated skipifdoesntexist
+#endif
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,JamFoundry}"; Flags: nowait postinstall skipifsilent

@@ -12,6 +12,7 @@ struct RigEntry
     juce::String pedalPath, ampPath, cabPath;
     juce::String pedalRelativePath, ampRelativePath, cabRelativePath;
     juce::StringArray embeddedEffects; // Labels only; never enables host effects.
+    juce::String source;               // Optional: the page the captures come from.
 };
 
 class RigLibrary final

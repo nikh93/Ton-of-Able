@@ -26,11 +26,12 @@ Audio / Latenz
 - Ohne ASIO laeuft die App im Windows-Exklusiv-Modus (geringe Latenz).
   Dann sind andere Programme (YouTube, Discord ...) stumm, solange die App
   laeuft. Umstellen kannst du das in den Audio-Einstellungen der App.
-- Interface ohne eigenen ASIO-Treiber? ASIO4ALL liegt bei: im Installer
-  als Option "ASIO4ALL installieren", sonst im Ordner "Treiber"
-  (ASIO4ALL-setup.exe). Danach in den Audio-Einstellungen "ASIO" und
-  "ASIO4ALL v2" waehlen und im ASIO4ALL-Fenster (Schraubenschluessel-Symbol
-  in der Taskleiste) Eingang und Ausgang anhaken. Hinweis: ASIO4ALL ist
+- Interface ohne eigenen ASIO-Treiber? ASIO4ALL ist ein kostenloser
+  Universal-Treiber, den es nur auf der offiziellen Seite gibt:
+  https://asio4all.org/ (er darf nicht mitgeliefert werden). Nach der
+  Installation in den Audio-Einstellungen "ASIO" und "ASIO4ALL v2"
+  waehlen und im ASIO4ALL-Fenster (Schraubenschluessel-Symbol in der
+  Taskleiste) Eingang und Ausgang anhaken. Hinweis: ASIO4ALL ist
   EIN Geraet fuer Ein- und Ausgang; getrennte Auswahl gibt es dann nur dort.
   Hat dein Interface einen eigenen ASIO-Treiber, nimm lieber den.
 
@@ -117,6 +118,9 @@ Mitgeliefert und direkt neben der exe (werden automatisch gefunden):
   Echo), Valhalla Space Modulator (Flanger)
 - Dragonfly Reverb: Hall Reverb, Room Reverb, Plate Reverb und Early
   Reflections - natuerliche Raeume, gut fuer die Return-Spuren
+- TONE3000 (offizielles NAM-Plugin): spielt NAM-Aufnahmen der neuen
+  Generation (A2) und laedt sie direkt aus der TONE3000-Bibliothek
+  (Internet noetig); aeltere NAM-Dateien (A1) laedt es nicht
 In der Signalkette ueber "+" -> "Effekt / Audio -> MIDI" einfuegen.
 
 Supermassive-Presets: Der Installer richtet sie auf Wunsch ein. Beim ZIP
@@ -124,11 +128,22 @@ den Ordner "Supermassive-Presets\Factory" selbst hierhin kopieren:
   C:\ProgramData\Valhalla DSP, LLC\ValhallaSupermassive\Presets\Factory
 Alternativ Supermassive kostenlos von valhalladsp.com installieren.
 
+Updates
+-------
+Einstellungen (Zahnrad) > Updates zeigt die installierte und die neueste
+Version und listet, was sich seitdem geaendert hat. Gesucht wird nur, wenn
+du diese Seite oeffnest. "Update starten" laedt die neue Version herunter,
+beendet JamFoundry und startet es nach dem Einspielen neu - beim Installer
+eventuell mit einer Abfrage nach Administratorrechten. Einstellungen,
+Projekte, Modellordner, Presets und Plugins bleiben erhalten; das offene
+Projekt wird wie beim normalen Beenden gespeichert. Die ZIP-Version wird
+ebenso aktualisiert, sofern ihr Ordner beschreibbar ist.
+
 Lizenzen
 --------
 Siehe Ordner "licenses" und resources\defaults\README.md.
 NAM-Modelle aus NAM_models: GPL-3.0. TONE3000-Modelle (Dateien "T3K ..."):
 nur fuer den privaten Gebrauch, nicht weitergeben.
-Rubber Band: GPL. setBfree (Hammond-Orgel): GPL. FFmpeg: LGPL. BYOD: siehe licenses. Dragonfly Reverb: GPL-3.
+Rubber Band: GPL. setBfree (Hammond-Orgel): GPL. FFmpeg: LGPL. BYOD: siehe licenses. Dragonfly Reverb: GPL-3. TONE3000-Plugin: MIT.
 Valhalla Supermassive, Freq Echo und Space Modulator sind Freeware von
 Valhalla DSP, LLC.

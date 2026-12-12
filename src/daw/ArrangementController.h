@@ -11,6 +11,7 @@
 #include "Arrangement.h"
 #include "ArrangementEngine.h"
 #include "AudioCodecs.h"
+#include "LoopTempo.h"
 #include "Organ.h"
 #include "TimeStretcher.h"
 
@@ -144,7 +145,30 @@ public:
     void stepTakes(const std::vector<juce::Uuid>& clipIds, int direction);
     void dropOtherTakes(const juce::Uuid& clipId);
     void locate(juce::int64 position);
+
+    // Loop. The range is no undo step of its own and survives undo, unless the undone step moved it itself.
+    // While a recording runs the loop stays as it is.
     void setLoop(bool enabled, juce::int64 start, juce::int64 end);
+    /** Moves the loop on by its own length (+1) or back (-1); a running playback jumps along. */
+    void shiftLoop(int direction);
+    /** Doubles (2) or halves (0.5) the loop from its start. */
+    void scaleLoop(double factor);
+    /** How the loop can be counted in bars when the tempo may follow it (see
+        ArrangementState::followsTempo), most plausible first; empty otherwise. */
+    [[nodiscard]] std::vector<looptempo::Count> loopCounts() const;
+    /** The loop sets the tempo: it counts as bars bars from now on (one undo step). */
+    bool fitTempoToLoop(int bars);
+
+    /** Free tempo: nothing is recorded or written yet, the click is off, no loop is set
+        and no tempo was typed. The first recording then starts without count-in, and
+        tempo, bars and loop are taken from what was played (see looptempo). */
+    [[nodiscard]] bool isTempoFree() const noexcept;
+    /** A recording in free tempo is running. */
+    [[nodiscard]] bool isRecordingFree() const noexcept { return recordFree && audio.isRecording(); }
+    /** A recording runs round the loop; every pass becomes a take. */
+    [[nodiscard]] bool isRecordingLoop() const noexcept { return recordLoopEnd > recordLoopStart && audio.isRecording(); }
+    /** Called when a free recording became the first loop: bars and tempo as counted. */
+    std::function<void(int bars, double bpm)> onFreeLoop;
     /** The range exports render (both 0: the whole song). */
     void setExportRange(juce::int64 start, juce::int64 end);
     /** Re-amping: plays this track into the live rig instead of the guitar (null: off). */
@@ -194,6 +218,10 @@ private:
     void forEachState(const std::function<void(ArrangementState&)>& visit);
     void loadAsync(const juce::File& file, std::function<void(AudioDataPtr, juce::String)> done);
     void finishRecording();
+    /** A recording in free tempo as the first loop; false if it is none (too long, too short, its tracks gone). */
+    using LoadedTakes = std::vector<std::pair<ArrangementEngine::Take, AudioDataPtr>>;
+    bool placeFreeLoop(const LoadedTakes&);
+    void pushUndo(ArrangementState before, const juce::String& description);
     /** Turns the notes played during the recording into clips on the armed MIDI tracks; returns the note count. */
     int finishMidiRecording();
     void message(const juce::String& text) const { if (onMessage) onMessage(text); }
@@ -219,6 +247,7 @@ private:
     ArrangementState current;
     std::vector<ArrangementState> undoStack, redoStack;
     std::vector<juce::String> undoNames, redoNames;
+    std::vector<char> undoMovesLoop, redoMovesLoop; // the step itself changed the loop: undoing it restores the loop too
     std::unique_ptr<ArrangementState> gestureOrigin;
     juce::File project;
     bool dirty = false;
@@ -226,6 +255,7 @@ private:
     double latencyOffsetMs = 0.0;
     std::map<juce::Uuid, juce::int64> takeLatency;
     juce::int64 recordLoopStart = 0, recordLoopEnd = 0; // loop at the start of the recording (empty: none)
+    bool recordFree = false;   // the running recording was started in free tempo
     FxFactory fxFactory;
     FxConfigurator fxConfigurator;
     InstrumentFactory instrumentFactory;

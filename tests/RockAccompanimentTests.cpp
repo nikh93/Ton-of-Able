@@ -533,11 +533,34 @@ public:
             expectEquals(static_cast<int>(chordAt(song, 6.0).size()), 3);
             for (const auto& note : startsIn(0.0, 31.0))
                 expectEquals(note.velocity, accompaniment::organSoftVelocity);    // the soft registration, the speaker slow
-            // The last beat of the verse: struck again, and the speaker speeds up for the chorus.
-            const auto pickup = startsIn(31.0, 32.0);
+            // The last beat of the verse: struck again, and the speaker speeds up for the chorus ...
+            const auto pickup = startsIn(31.0, 31.5);
             expectEquals(static_cast<int>(pickup.size()), 4);
             for (const auto& note : pickup)
+            {
                 expectEquals(note.velocity, accompaniment::organFastVelocity);
+                expectLessThan(note.end(), 31.5);                             // the hand leaves the chord
+            }
+            // ... then the palm runs up the white keys into it: a glissando over the last eighth, to just below the top of the chorus chord.
+            const auto run = startsIn(31.5, 32.0);
+            expectEquals(static_cast<int>(run.size()), 7);
+            for (size_t index = 0; index < run.size(); ++index)
+            {
+                const auto key = run[index].pitch % 12;
+                expect(key == 0 || key == 2 || key == 4 || key == 5 || key == 7 || key == 9 || key == 11);
+                expectEquals(run[index].velocity, accompaniment::organFastVelocity);
+                expectLessThan(run[index].end(), 32.0);
+                if (index > 0)
+                {
+                    expectGreaterThan(run[index].pitch, run[index - 1].pitch);
+                    expectGreaterThan(run[index].start, run[index - 1].start);
+                }
+            }
+            if (! run.empty() && ! chordAt(song, 33.0).empty())
+            {
+                expectLessThan(run.back().pitch, chordAt(song, 33.0).back());
+                expectGreaterOrEqual(run.back().pitch, chordAt(song, 33.0).back() - 2);
+            }
             for (int bar = 8; bar < 15; ++bar)
             {
                 const auto struck = startsIn(bar * 4.0, bar * 4.0 + 1.0);
@@ -547,7 +570,9 @@ public:
                 for (const auto& note : struck)
                     expectEquals(note.velocity, accompaniment::organFastVelocity);
             }
-            expectEquals(static_cast<int>(startsIn(47.0, 48.0).size()), 4);   // the fourth bar of the chorus: the last beat again
+            expectEquals(static_cast<int>(startsIn(47.0, 48.0).size()), 4);   // the fourth bar of the chorus: the last beat again, no glissando within it
+            expectEquals(static_cast<int>(startsIn(36.0, 40.0).size()), 4 + 4); // every second bar the held chord is pushed on the "and" of two
+            expectEquals(static_cast<int>(startsIn(37.5, 38.0).size()), 4);
             const auto ending = startsIn(60.0, 64.0);
             expectEquals(static_cast<int>(ending.size()), 4);
             for (const auto& note : ending)
@@ -575,6 +600,92 @@ public:
                 else if (note.start < 28.0)
                     expectEquals(note.velocity, accompaniment::organSoftVelocity);
             expectGreaterThan(built, 5);
+            // ... and is played in stabs: short chords with the octave on top in the 3-3-2 of rock, nothing held.
+            const auto later = accompaniment::generate(longer.chords, organ, 4.0, 0.0, &longerForm);
+            for (const auto& note : later)
+                if (note.start >= 64.0 - 1.0e-6 && note.start < 80.0)
+                    expectLessThan(note.length, 0.5);
+            std::vector<double> stabs;
+            for (const auto& note : later)
+                if (note.start >= 64.0 - 1.0e-6 && note.start < 72.0 && (stabs.empty() || note.start - 64.0 > stabs.back() + 1.0e-6))
+                    stabs.push_back(note.start - 64.0);
+            expect(stabs == std::vector<double> { 0.0, 1.5, 3.0, 4.0, 5.5, 6.5 });
+
+            // Other metres: stabs on the accents of the bar (6/8: two groups of three).
+            for (const auto& note : accompaniment::generate(longer.chords, organ, 3.0, 0.0, &longerForm))
+                if (note.start >= 48.0 - 1.0e-6 && note.start < 60.0)
+                {
+                    const auto inBar = std::fmod(note.start, 3.0);
+                    expect(std::abs(inBar) < 1.0e-6 || std::abs(inBar - 1.5) < 1.0e-6 || inBar >= 2.0 - 1.0e-6, juce::String(note.start));
+                }
+        }
+
+        beginTest("Organ: the dynamics choose between held chords, stabs and the full organ");
+        {
+            AccompanimentStyle organ;
+            organ.layer = AccompanimentStyle::Layer::organ;
+            const auto played = [&](float level, float levelEnd, float after)
+            {
+                ArrangementState state;
+                state.chordSections = { { "Strophe", 0, 4, "A | D | A | D", {}, level, levelEnd }, { "Refrain", 4, 4, "E | D | E | D", {}, after, after },
+                                        { "Outro", 8, 4, "A", {}, after, after } };
+                for (const auto& section : state.chordSections)
+                    harmony::apply(state, section);
+                const auto form = accompaniment::songForm(state);
+                return accompaniment::generate(state.chords, organ, 4.0, 0.0, &form);
+            };
+            const auto starts = [](const MidiNotes& notes, int bar)
+            {
+                std::vector<double> found;
+                for (const auto& note : notes)
+                    if (note.start >= bar * 4.0 - 1.0e-6 && note.start < bar * 4.0 + 4.0 - 1.0e-6 && (found.empty() || note.start - bar * 4.0 > found.back() + 1.0e-6))
+                        found.push_back(note.start - bar * 4.0);
+                return found;
+            };
+            const auto longest = [](const MidiNotes& notes, int fromBar, int toBar)
+            {
+                double length = 0.0;
+                for (const auto& note : notes)
+                    if (note.start >= fromBar * 4.0 - 1.0e-6 && note.start < toBar * 4.0 - 1.0e-6)
+                        length = std::max(length, note.length);
+                return length;
+            };
+            using Starts = std::vector<double>;
+            // Soft: one chord a bar, held.
+            const auto soft = played(0.4f, 0.4f, 0.45f);
+            expect(starts(soft, 0) == Starts { 0.0 } && starts(soft, 1) == Starts { 0.0 });
+            expectGreaterThan(longest(soft, 0, 4), 3.5);
+            // A little more: stabs off the beat - a new chord is heard on the one, then the "and" of two and the four (the three and: every second bar).
+            const auto sparse = played(0.55f, 0.55f, 0.55f);
+            expect(starts(sparse, 0) == Starts { 0.0, 1.5, 3.0 });
+            expect(starts(sparse, 1) == Starts { 0.0, 1.5, 2.5 });
+            expect(starts(sparse, 3) == Starts { 0.0, 1.5, 2.5, 3.0, 3.5 });      // the phrase ends with a push
+            expectLessThan(longest(sparse, 0, 4), 0.5);
+            // A chord that lasts: the following bars have no stab on the one.
+            expect(starts(sparse, 9) == Starts { 1.5, 2.5 });
+            // Busier: the 3-3-2.
+            const auto busy = played(0.7f, 0.7f, 0.7f);
+            expect(starts(busy, 0) == Starts { 0.0, 1.5, 3.0 } && starts(busy, 1) == Starts { 0.0, 1.5, 2.5 });
+            expect(starts(busy, 10) == Starts { 0.0, 1.5, 3.0 });
+            for (const auto& note : busy)
+                if (note.start < 44.0 - 1.0e-6)
+                    expectEquals(note.velocity, accompaniment::organSlowVelocity);    // the full registration, the speaker slow
+            // All out: held, and struck again within the bar; no glissando where it does not get louder.
+            const auto full = played(0.95f, 0.95f, 0.95f);
+            expect(starts(full, 0) == Starts { 0.0, 1.5 } && starts(full, 1) == Starts { 0.0, 1.5, 3.0 });
+            expectGreaterThan(longest(full, 0, 3), 2.0);
+            // A build-up into the chorus: stabs that get denser, the last beat full, then the glissando.
+            const auto build = played(0.5f, 0.76f, 0.95f);
+            expect(starts(build, 0) == Starts { 0.0, 1.5, 3.0 });
+            const auto last = starts(build, 3);
+            expectEquals(static_cast<int>(last.size()), 3 + 1 + 7);
+            expect(last.size() == 11 && std::abs(last[3] - 3.0) < 1.0e-6 && std::abs(last[4] - 3.5) < 1.0e-6);
+            for (const auto& note : build)
+                if (note.start >= 15.0 - 1.0e-6 && note.start < 16.0)
+                {
+                    expectEquals(note.velocity, accompaniment::organFastVelocity);
+                    expectLessThan(note.end(), 16.0);
+                }
         }
 
         beginTest("Song form: verse, chorus and ending as on the drums");
@@ -864,11 +975,23 @@ public:
             const auto organ = accompaniment::generate(state.chords, organStyle, 4.0, 0.0, &form);
             for (const auto& note : in(organ, 4, 8))
                 expectEquals(note.velocity, accompaniment::organSoftVelocity);
-            expect(in(organ, 0, 4).empty() && ! in(organ, 4, 8).empty() && in(organ, 16, 20).empty());
+            expect(in(organ, 0, 4).empty() && ! in(organ, 4, 8).empty() && in(organ, 16, 19).empty());
             for (const auto& note : in(organ, 12, 16))
                 expectEquals(note.velocity, accompaniment::organFastVelocity);
-            for (const auto& note : in(organ, 16, 20))
-                expect(false, "organ in the bridge");
+            // The pre-chorus is played in stabs; its last beat is full, and a glissando runs into the chorus.
+            for (const auto& note : in(organ, 8, 11))
+            {
+                expectEquals(note.velocity, accompaniment::organSlowVelocity);
+                expectLessThan(note.length, 0.5);
+            }
+            int runs = 0;
+            for (const auto& note : in(organ, 11, 12))
+                runs += note.start >= 47.5 - 1.0e-6 ? 1 : 0;
+            expectEquals(runs, 7);
+            // Out of the silent bridge only the glissando into the last chorus is heard.
+            expectEquals(static_cast<int>(in(organ, 19, 20).size()), 7);
+            for (const auto& note : in(organ, 19, 20))
+                expect(note.start >= 79.5 - 1.0e-6 && note.start + note.length < 80.0);
             for (const auto& note : in(organ, 12, 16))
                 expect(note.start + note.length <= 64.0 + 1.0e-6);
 
