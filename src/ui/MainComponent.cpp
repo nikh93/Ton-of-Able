@@ -2907,7 +2907,18 @@ void MainComponent::layoutAmpCard()
 
 void MainComponent::setAmpImageShown(bool shown, bool animate)
 {
+    const auto changed = ampImageShown != shown;
     ampImageShown = shown;
+    // Kept at once, not only on an orderly close.
+    if (changed && animate)
+    {
+        auto& settings = audioEngine.appSettings();
+        auto uiState = settings.loadUiState();
+        if (! uiState.isValid())
+            uiState = juce::ValueTree("uiState");
+        uiState.setProperty("ampImageShown", ampImageShown, nullptr);
+        settings.saveUiState(uiState);
+    }
     ampImageLastFrame = 0.0;
     if (animate && isShowing() && view == View::rig)
     {
@@ -3306,6 +3317,7 @@ void MainComponent::startSetup(bool firstRun)
             uiState = juce::ValueTree("uiState");
         uiState.setProperty("setupPending", true, nullptr);
         settings.saveUiState(uiState);
+        unfoldAmpImageAfterIntro = true;
         // Measured and first played with a clean Fender: the Twin Reverb with its cabinet.
         setView(View::rig);
         if (const auto index = curatedAmpIds.indexOf("fender-twin-reverb"); index >= 0)
@@ -3339,7 +3351,9 @@ void MainComponent::finishSetup(bool completed)
     uiState.setProperty("setupDone", true, nullptr);
     uiState.removeProperty("setupPending", nullptr);
     settings.saveUiState(uiState);
-    settings.flush();
+    // The rig the assistant set up, and the picture that opens after the animation, are what the
+    // next start shows, even if this one never closes cleanly.
+    saveRigState();
     audioEngine.diagnosticLog().log(Logger::Level::info, juce::String("[Setup] assistant ") + (completed ? "completed" : "skipped")
                                     + "; " + audioSummary());
     // Not from inside the assistant's own button callback: it is about to go.
@@ -3352,6 +3366,21 @@ void MainComponent::finishSetup(bool completed)
         safe->setupWizard.reset();
         safe->playIntro(assistant, card);
     });
+}
+
+void MainComponent::saveRigState()
+{
+    auto& settings = audioEngine.appSettings();
+    auto uiState = settings.loadUiState();
+    if (! uiState.isValid())
+        uiState = juce::ValueTree("uiState");
+    uiState.setProperty("ampImageShown", ampImageShown || unfoldAmpImageAfterIntro, nullptr);
+    uiState.removeChild(uiState.getChildWithName("lastRigSound"), nullptr);
+    juce::ValueTree lastRig("lastRigSound");
+    lastRig.addChild(captureSoundState().toValueTree(), -1, nullptr);
+    uiState.addChild(lastRig, -1, nullptr);
+    settings.saveUiState(uiState);
+    settings.flush();
 }
 
 void MainComponent::playStartIntro()
@@ -3388,6 +3417,12 @@ void MainComponent::playIntro(const juce::Image& assistant, juce::Rectangle<int>
         brandHidden = false;
         repaint();
         grabKeyboardFocus();
+        // After the first-run assistant the amp's picture unfolds; from then on it stays as the player leaves it.
+        if (std::exchange(unfoldAmpImageAfterIntro, false))
+        {
+            setView(View::rig);
+            setAmpImageShown(true);
+        }
     };
     addAndMakeVisible(*intro);
     intro->setBounds(getLocalBounds());
@@ -3463,8 +3498,15 @@ void MainComponent::exportSetupPreviews(const juce::File& folder, std::function<
             self->intro->showTime(time);
             shot("intro-" + juce::String(++index).paddedLeft('0', 2) + "-" + juce::String(juce::roundToInt(time * 1000.0)) + "ms");
         }
-        if (done)
-            done();
+        // Then the end of the animation as it plays: the amp's picture unfolds.
+        if (auto finish = self->intro->onFinished)
+            finish();
+        juce::Timer::callAfterDelay(1500, [shot, done]
+        {
+            shot("intro-end-amp-image-open");
+            if (done)
+                done();
+        });
     };
     startSetup(true);
     juce::Timer::callAfterDelay(1500, [run] { (*run)(); });

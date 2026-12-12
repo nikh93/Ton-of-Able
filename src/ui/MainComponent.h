@@ -102,6 +102,8 @@ private:
     void switchAB(bool useA);
     void showAudioSettings();
     void finishSetup(bool completed);
+    /** Writes the live rig and whether the amp picture is open, so the next start shows them as they are. */
+    void saveRigState();
     /** The assistant turns into the app while the logo is forged. */
     void playIntro(const juce::Image& assistant, juce::Rectangle<int> assistantCard,
                    nam::ui::IntroAnimation::Style = nam::ui::IntroAnimation::Style::full);
@@ -290,6 +292,7 @@ private:
     juce::StringArray ampImagesUnreachable; // lookups that failed for lack of a connection in this session
     bool ampImagesAuto = true;           // look up missing pictures on start
     bool ampImageShown = false;          // unfolded
+    bool unfoldAmpImageAfterIntro = false; // the first-run assistant opens the picture once its animation ends
     float ampImageReveal = 0.0f, ampImageVelocity = 0.0f;
     bool ampImageAnimating = false;
     double ampImageLastFrame = 0.0;

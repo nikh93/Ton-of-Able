@@ -54,3 +54,12 @@ Phase 58 abgeschlossen – Amp-Bilder im Rig
 - Grenzen: Ohne Anmeldung gibt es Bilder nur für Amps mit bekannter TONE3000-Seite – das sind die mitgelieferten, soweit dort ein Bild existiert (für KSR Ceres, KSR Vesta, Splawn und den Hiwatt gibt es keins). Die Suche für eigene Modelle läuft über die TONE3000-API und braucht einen App-Schlüssel beim Bauen sowie eine einmalige Anmeldung; ohne beides bleiben solche Amps offen, bis man selbst ein Bild wählt. Unter Linux wird libcurl gebraucht; fehlt es, bleibt alles ohne Bild.
 - Geprüft unter Linux: Build und Tests; im laufenden Programm das Laden aller 18 bekannten Bilder von TONE3000, Auf- und Einklappen per Klick, Rechtsklick-Menü, Fenstergrößen, Speichern des Zustands; Vorschaubilder der Zwischenstände in vier Fensterbreiten.
 - Nicht geprüft: Suche und Anmeldung über die TONE3000-API gegen den echten Dienst (kein Schlüssel vorhanden, nur mit nachgestellten Antworten getestet), Windows-Build, eigenes Bild wählen im Dateidialog.
+
+Phase 59 abgeschlossen – Amp-Bild nach dem Einrichtungsassistenten
+- Endet beim ersten Start (oder mit --setup) die Animation des Assistenten, klappt das Bild des Amps im Rig gleich auf.
+- Rig und Bildzustand werden schon beim Ende des Assistenten gespeichert, nicht erst beim Beenden; ein späterer Start zeigt das Rig wie zuletzt.
+- Jedes Auf- und Einklappen von Hand wird sofort gespeichert und beim nächsten Start übernommen.
+- Wird der Assistent später aus den Audio-Einstellungen geöffnet, bleibt der Bildzustand, wie er ist.
+- --setup-preview hält zusätzlich das Ende der Animation mit aufgeklapptem Bild fest.
+- Geprüft unter Windows: Build und Tests, --setup-preview, Neustart danach (Bild bleibt aufgeklappt, kein Assistent).
+- Nicht geprüft: Durchlauf mit echtem Interface und Neustart nach einem Absturz.
