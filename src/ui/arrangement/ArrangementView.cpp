@@ -25,7 +25,7 @@ juce::String formatTime(juce::int64 samples, double rate)
     return juce::String(minutes).paddedLeft('0', 2) + ":" + juce::String(seconds - minutes * 60.0, 3).paddedLeft('0', 6);
 }
 
-// The tracks of a MIDI export, one tick box each, all ticked.
+// The tracks of a MIDI export, one tick box each, all ticked; scrolls when there are many.
 class MidiTrackPicker final : public juce::Component
 {
 public:
@@ -36,10 +36,18 @@ public:
             const auto& track = state.tracks[static_cast<size_t>(index)];
             auto box = std::make_unique<juce::ToggleButton>(track.name + (track.drums ? text("  (Drums, Kanal 10)") : juce::String()));
             box->setToggleState(true, juce::dontSendNotification);
-            addAndMakeVisible(*box);
+            list.addAndMakeVisible(*box);
             boxes.push_back({ track.id, std::move(box) });
         }
-        setSize(360, rowHeight * static_cast<int>(boxes.size()));
+        const auto rows = static_cast<int>(boxes.size());
+        list.setSize(width - (rows > visibleRows ? viewport.getScrollBarThickness() : 0), rowHeight * rows);
+        auto area = list.getLocalBounds();
+        for (auto& entry : boxes)
+            entry.second->setBounds(area.removeFromTop(rowHeight));
+        viewport.setViewedComponent(&list, false);
+        viewport.setScrollBarsShown(true, false);
+        addAndMakeVisible(viewport);
+        setSize(width, rowHeight * std::min(rows, visibleRows));
     }
 
     [[nodiscard]] std::vector<juce::Uuid> chosen() const
@@ -51,15 +59,12 @@ public:
         return ids;
     }
 
-    void resized() override
-    {
-        auto area = getLocalBounds();
-        for (auto& entry : boxes)
-            entry.second->setBounds(area.removeFromTop(rowHeight));
-    }
+    void resized() override { viewport.setBounds(getLocalBounds()); }
 
 private:
-    static constexpr int rowHeight = 26;
+    static constexpr int rowHeight = 26, visibleRows = 12, width = 360;
+    juce::Viewport viewport;
+    juce::Component list;
     std::vector<std::pair<juce::Uuid, std::unique_ptr<juce::ToggleButton>>> boxes;
 };
 } // namespace
@@ -160,7 +165,7 @@ ArrangementView::ArrangementView(daw::ArrangementController& c) : controller(c)
     zoomOut.setTooltip("Herauszoomen (Strg+Mausrad / Strg+-)");
     zoomFit.setTooltip(text("Ganzes Projekt zeigen"));
     importButton.setTooltip(text("Audio oder Video importieren (Strg+I) – auch per Drag & Drop auf die Timeline"));
-    exportButton.setTooltip(text("Mix, Stems oder einzelne Spuren exportieren – im Bereich des Export-Balkens unten"));
+    exportButton.setTooltip(text("Mix, Stems, einzelne Spuren oder MIDI exportieren – im Bereich des Export-Balkens unten"));
     projectButton.setTooltip(text("Projekt: Neu, Öffnen, Speichern, Speichern unter …"));
 
     for (auto* button : { &toStart, &play, &stopButton, &record, &loop, &metronome, &countIn, &pointerTool, &splitTool, &stretchTool,

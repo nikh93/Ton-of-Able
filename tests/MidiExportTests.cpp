@@ -137,6 +137,22 @@ public:
             }
         }
 
+        beginTest("Swing as played: every second sixteenth comes late by swing x step");
+        {
+            auto swung = edit::makeDrumTrack(state, "Swing");
+            DrumPattern groove;
+            groove.steps = 4;
+            groove.swing = 0.5f;
+            groove.velocity[1][1] = 100; // second sixteenth
+            swung.patterns = { groove };
+            swung.clips.push_back(edit::makePatternClip(0, "Swing", 0, quarter));
+            const auto index = edit::addTrack(state, swung);
+            const auto hits = noteOns(midiexport::makeFile(state, { state.tracks[static_cast<size_t>(index)].id }, 0, quarter), 1);
+            expectEquals(static_cast<int>(hits.size()), 1);
+            if (! hits.empty())
+                expectEquals(hits[0].tick, 1.5 * midiexport::ticksPerQuarter / 4.0);
+        }
+
         beginTest("An export range moves time zero to its start and cuts what lies outside");
         {
             const auto ranged = midiexport::makeFile(state, { state.tracks[static_cast<size_t>(keysIndex)].id }, 5 * quarter, 7 * quarter);
