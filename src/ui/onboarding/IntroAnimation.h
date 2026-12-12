@@ -17,8 +17,11 @@ namespace nam::ui
     into the panels of the app, which fill with the real interface. Then the
     logo flies to its place in the top bar and the overlay is gone.
 
-    The forging and the flight play at playbackRate; the blow itself (flash, jolt,
-    shock wave, sparks) keeps its real speed.
+    The forging and the flight follow a pace (see Style); the blow itself (flash,
+    jolt, shock wave, sparks) keeps its real speed.
+
+    An ordinary start of the app plays the quick version: no assistant, the logo
+    is forged in a moment and flies to its place.
 
     Everything is drawn from two snapshots, so it runs smoothly whatever the
     app is doing underneath. A click or a key skips to the end.
@@ -37,15 +40,22 @@ public:
         juce::Rectangle<int> brandArea;           // where the logo lands
     };
 
-    explicit IntroAnimation(Scene);
+    enum class Style
+    {
+        full, // after the assistant: 7.5 seconds
+        quick // an ordinary start: 2 seconds
+    };
+
+    explicit IntroAnimation(Scene, Style = Style::full);
     ~IntroAnimation() override;
 
     /** The logo has landed: remove the overlay and show the app's own logo. */
     std::function<void()> onFinished;
 
-    /** Length of the timeline in seconds; it plays at playbackRate, so it lasts duration / playbackRate. */
+    /** Length of the timeline in seconds; how long that takes is the style's pace. */
     static constexpr double duration = 3.75;
-    static constexpr double playbackRate = 0.5;
+    /** Real seconds from the first frame to the end. */
+    double length() const { return pace.back().real; }
     /** Freezes the animation at a time in seconds of the timeline (for previews). */
     void showTime(double seconds);
 
@@ -64,14 +74,20 @@ private:
         bool bursts;     // breaks into a small star when it dies
     };
 
+    /** A moment of the timeline and the real second at which it plays; in between it runs evenly. */
+    struct Beat { double real, timeline; };
+
+    double timelineAt(double real) const;
+    double realAt(double timeline) const;
     void tick();
     void skip();
     void paintApp(juce::Graphics&, double t) const;
     void paintLogo(juce::Graphics&, double t) const;
-    void paintSparks(juce::Graphics&, double t, juce::Point<float> origin, bool landing) const;
+    void paintSparks(juce::Graphics&, double t, juce::Point<float> origin, bool landing, float brightness) const;
     void drawApp(juce::Graphics&, float opacity) const;
 
     Scene scene;
+    std::vector<Beat> pace;
     std::vector<Spark> sparks;
     double startedAt = -1.0, frozenAt = -1.0, now = 0.0;
     bool finished = false;
