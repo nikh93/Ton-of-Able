@@ -108,3 +108,9 @@ Phase 64 abgeschlossen – MIDI-Export
 - Es gilt derselbe Export-Bereich wie für Audio. Klang, Instrument und Effekte stecken nicht in der Datei.
 - Geprüft unter Linux: Build von App und Tests, alle Tests grün (neue Tests für Noten, Drums, Bereich, Datei).
 - Nicht geprüft: das Fenster im laufenden Programm, Build unter Windows, Import in andere DAWs.
+
+Phase 65 abgeschlossen – Erklärtexte im Export-Menü
+- Unter jedem Eintrag des Export-Menüs (Mix, Stems, MIDI-Datei, ausgewählte Spur) stehen zwei bis drei Zeilen: was genau drin ist und wofür man es weiterverwenden kann.
+- Der Menüeintrag mit Erklärung ist ein eigenes Bauteil und lässt sich in anderen Menüs wiederverwenden.
+- Geprüft unter Linux: Build von App und Tests, die Einträge als Bild gerendert (Umbruch, Farben, Hervorhebung).
+- Nicht geprüft: das Menü im laufenden Programm, Build unter Windows.

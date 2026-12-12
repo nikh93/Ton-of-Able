@@ -4,6 +4,7 @@
 #include "daw/DawText.h"
 #include "daw/MidiExport.h"
 #include "ui/components/AmberTheme.h"
+#include "ui/components/ExplainedMenuItem.h"
 #include "ui/shortcuts/Shortcuts.h"
 
 namespace nam::ui
@@ -941,12 +942,23 @@ void ArrangementView::showExportMenu()
         resized();
     });
     menu.addSeparator();
-    menu.addItem(text("Mix exportieren …"), [this] { exportTo(false); });
-    menu.addItem(text("Alle Spuren einzeln (Stems) …"), [this] { exportTo(true); });
-    menu.addItem(text("MIDI-Datei (MIDI- und Drum-Spuren) …"), [this] { exportMidi(); });
+    addExplainedItem(menu, text("Mix exportieren …"),
+                     text("Alle Spuren zusammen in einer Datei, so wie du sie hörst: mit Effekten, Returns, Mute/Solo und Master-Lautstärke. "
+                          "Zum Anhören und Teilen, zum Hochladen oder als Vorlage fürs Mastering."),
+                     [this] { exportTo(false); });
+    addExplainedItem(menu, text("Alle Spuren einzeln (Stems) …"),
+                     text("Jede Spur als eigene Datei, mit Effekten, Lautstärke und Pan (ohne Mute/Solo), Returns einzeln. "
+                          "Alle gleich lang ab demselben Start: in einer anderen DAW an Takt 1 legen und weitermischen, abmischen lassen oder remixen."),
+                     [this] { exportTo(true); });
+    addExplainedItem(menu, text("MIDI-Datei (MIDI- und Drum-Spuren) …"),
+                     text("Die Noten der MIDI- und Drum-Spuren mit Tempo und Taktart, aber ohne Klang – den macht das Instrument am Ziel (Drums auf Kanal 10, General MIDI). "
+                          "Für andere DAWs, eigene Synths und Drum-Plugins oder Notenprogramme."),
+                     [this] { exportMidi(); });
     if (const auto track = timeline.selectedTrack(); track >= 0 && track < static_cast<int>(controller.state().tracks.size()))
-        menu.addItem(text("Ausgewählte Spur \"") + controller.state().tracks[static_cast<size_t>(track)].name + text("\" …"),
-                     [this, id = controller.state().tracks[static_cast<size_t>(track)].id] { exportTo(false, id); });
+        addExplainedItem(menu, text("Ausgewählte Spur \"") + controller.state().tracks[static_cast<size_t>(track)].name + text("\" …"),
+                         text("Nur diese Spur als Datei, mit Effekten, Lautstärke und Pan; Mute/Solo zählen nicht. "
+                              "Um sie in ein anderes Projekt zu übernehmen oder als Sample oder Backing-Track zu nutzen."),
+                         [this, id = controller.state().tracks[static_cast<size_t>(track)].id] { exportTo(false, id); });
     menu.addSeparator();
     menu.addSubMenu("Format", formats);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&exportButton));
