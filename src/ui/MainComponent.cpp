@@ -3498,15 +3498,8 @@ void MainComponent::exportSetupPreviews(const juce::File& folder, std::function<
             self->intro->showTime(time);
             shot("intro-" + juce::String(++index).paddedLeft('0', 2) + "-" + juce::String(juce::roundToInt(time * 1000.0)) + "ms");
         }
-        // Then the end of the animation as it plays: the amp's picture unfolds.
-        if (auto finish = self->intro->onFinished)
-            finish();
-        juce::Timer::callAfterDelay(1500, [shot, done]
-        {
-            shot("intro-end-amp-image-open");
-            if (done)
-                done();
-        });
+        if (done)
+            done();
     };
     startSetup(true);
     juce::Timer::callAfterDelay(1500, [run] { (*run)(); });
